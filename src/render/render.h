@@ -45,9 +45,9 @@ void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y);
 void draw_sky_clouds(Canvas* canvas, const GameState* state);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
-// Seafloor snag spots (SNAG_SPOTS): a small 1-bit object per spot, world x
-// with the camera offset; a spot being hauled is skipped here so play.c can
-// draw it at the lure instead.
+// Seafloor snags (random per-save placement, loot_snag_present / loot_snag_x):
+// a small 1-bit object per present snag, world x with the camera offset; a
+// snag being hauled is skipped here so play.c can draw it at the lure instead.
 void draw_snags(Canvas* canvas, const GameState* state);
 // One snag object attached at the lure's screen position (haul animation).
 void draw_snag_at(Canvas* canvas, uint8_t snag_id, int32_t lx, int32_t ly);
