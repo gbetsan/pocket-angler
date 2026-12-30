@@ -45,6 +45,12 @@ void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y);
 void draw_sky_clouds(Canvas* canvas, const GameState* state);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
+// Seafloor snag spots (SNAG_SPOTS): a small 1-bit object per spot, world x
+// with the camera offset; a spot being hauled is skipped here so play.c can
+// draw it at the lure instead.
+void draw_snags(Canvas* canvas, const GameState* state);
+// One snag object attached at the lure's screen position (haul animation).
+void draw_snag_at(Canvas* canvas, uint8_t snag_id, int32_t lx, int32_t ly);
 void draw_landmarks(Canvas* canvas, const GameState* state);
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty);
@@ -96,6 +102,7 @@ void draw_mode_select(Canvas* canvas, const GameState* state);
 void draw_dock(Canvas* canvas, const GameState* state);
 void draw_log(Canvas* canvas, const GameState* state);
 void draw_shop(Canvas* canvas, const GameState* state);
+void draw_gear(Canvas* canvas, const GameState* state);
 void draw_result(Canvas* canvas, const GameState* state);
 void draw_log_detail(Canvas* canvas, const GameState* state);
 void draw_summary(Canvas* canvas, const GameState* state);

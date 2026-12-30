@@ -27,6 +27,10 @@
 #define ROD_COST_3 400u
 #define LINE_COST_2 100u
 #define LINE_COST_3 350u
+// One-time shop lures (loot-ui): SPOON / JIG are bought once, then selected on
+// the GEAR screen.
+#define LURE_COST_SPOON 180u
+#define LURE_COST_JIG 260u
 
 #define POWER_MAX 1000
 #define ZONE_NEAR_END 334
@@ -155,6 +159,19 @@ typedef enum {
 } TrinketId;
 #define NO_TRINKET 0xFFu
 
+// GEAR screen tabs and rows (shared by game.c input and render/menus.c).
+#define GEAR_SECTION_TRINKETS 0u
+#define GEAR_SECTION_LURES 1u
+#define GEAR_SECTION_BAITS 2u
+#define GEAR_SECTION_COUNT 3u
+#define GEAR_TRINKET_ROWS (TrinketCount + 1u) // row 0 = NONE, row id+1 = TrinketId
+
+// Fish log pages (shared by game.c paging and render/menus.c): the species
+// cards first (two per page), then the collection cards (trinkets, snags,
+// trophies).
+#define LOG_PAGES_SPECIES ((SPECIES_COUNT + 1u) / 2u)
+#define LOG_PAGES_TOTAL (LOG_PAGES_SPECIES + 3u)
+
 typedef enum {
     LureFloat = 0, // neutral
     LureSpoon, // predator bias
@@ -236,6 +253,7 @@ typedef enum {
     ScreenLog,
     ScreenShop,
     ScreenLogDetail,
+    ScreenGear,
     ScreenCast,
     ScreenWait,
     ScreenFight,
@@ -287,6 +305,7 @@ typedef enum {
 
 typedef enum {
     DockActionCast = 0,
+    DockActionGear,
     DockActionShop,
     DockActionLog,
     DockActionCount,
@@ -302,6 +321,8 @@ typedef enum {
     ShopItemRod = 0,
     ShopItemLine,
     ShopItemBait,
+    ShopItemLureSpoon,
+    ShopItemLureJig,
     ShopItemCount,
 } ShopItem;
 
@@ -349,6 +370,12 @@ typedef struct {
     uint8_t dock_cursor; // DockAction on the hub
     uint8_t shop_cursor;
     uint8_t log_cursor;
+    // --- LOOT UI (added by agent/loot-ui; merge, do not reorder) --------------
+    uint8_t log_page; // fish log page: 0..2 species, 3 trinkets, 4 snags, 5 trophies
+    uint8_t gear_section; // GEAR tab: 0 trinkets, 1 lures, 2 baits
+    uint8_t gear_cursor[3]; // row within each GEAR section
+    uint16_t gear_denied_ms; // >0 while the denied feedback flash runs
+    // -------------------------------------------------------------------------
     ShopFeedback shop_feedback;
     uint16_t shop_feedback_ms; // ms since the last Bought / Denied cue
 

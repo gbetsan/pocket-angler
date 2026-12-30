@@ -357,6 +357,11 @@ uint32_t game_shop_price(const GameState* state, ShopItem item) {
     case ShopItemBait:
     default:
         return BAIT_PRICE;
+    // --- loot-ui: one-time lure purchases ------------------------------------
+    case ShopItemLureSpoon:
+        return LURE_COST_SPOON;
+    case ShopItemLureJig:
+        return LURE_COST_JIG;
     }
 }
 
@@ -399,6 +404,23 @@ static ShopFeedback shop_buy(GameState* state) {
         }
         queue_sfx(state, GameSfxDenied);
         return ShopFeedbackDenied;
+    // --- loot-ui: one-time lures (SPOON / JIG) -------------------------------
+    case ShopItemLureSpoon:
+    case ShopItemLureJig: {
+        uint8_t lure = (item == ShopItemLureSpoon) ? LureSpoon : LureJig;
+        uint8_t bit = (uint8_t)(1u << lure);
+        if(save->lures_mask & bit) return ShopFeedbackNone;
+        if(save->coins >= game_shop_price(state, item)) {
+            save->coins -= game_shop_price(state, item);
+            save->lures_mask |= bit;
+            save->lure_selected = lure;
+            state->save_dirty = true;
+            queue_sfx(state, GameSfxBuy);
+            return ShopFeedbackBought;
+        }
+        queue_sfx(state, GameSfxDenied);
+        return ShopFeedbackDenied;
+    }
     }
 }
 
@@ -501,6 +523,12 @@ void game_update(GameState* state, uint32_t dt_ms) {
             state->shop_feedback_ms = (uint16_t)elapsed;
         }
     }
+    // --- loot-ui: GEAR denied flash countdown --------------------------------
+    if(state->gear_denied_ms > 0) {
+        state->gear_denied_ms =
+            (uint16_t)(state->gear_denied_ms > dt_ms ? state->gear_denied_ms - dt_ms : 0);
+    }
+    // -------------------------------------------------------------------------
 
     if(state->paused) return;
     state->step_accum_ms += (int32_t)dt_ms;
@@ -537,12 +565,16 @@ static void dock_on_key(GameState* state, InputKey key) {
     case InputKeyOk:
         if(state->dock_cursor == DockActionCast) {
             start_trip(state);
+        } else if(state->dock_cursor == DockActionGear) {
+            state->screen = ScreenGear;
+            queue_sfx(state, GameSfxUi);
         } else if(state->dock_cursor == DockActionShop) {
             shop_clear_feedback(state);
             state->screen = ScreenShop;
             queue_sfx(state, GameSfxUi);
         } else if(state->dock_cursor == DockActionLog) {
             if(state->log_cursor >= SPECIES_COUNT) state->log_cursor = 0;
+            state->log_page = (uint8_t)(state->log_cursor / 2u);
             state->screen = ScreenLog;
             queue_sfx(state, GameSfxUi);
         }
@@ -555,27 +587,51 @@ static void dock_on_key(GameState* state, InputKey key) {
     }
 }
 
+// Fish log paging (loot-ui): species pages first (2 cards each), then the
+// trinket / snag / trophy collection pages. `log_page` holds the visible page;
+// `log_cursor` stays the species index so the detail card is unchanged.
+static void log_set_species_cursor(GameState* state, uint8_t page, uint8_t row) {
+    uint8_t c = (uint8_t)(page * 2u + row);
+    if(c >= SPECIES_COUNT) c = (uint8_t)(SPECIES_COUNT - 1u);
+    state->log_cursor = c;
+}
+
 static void log_on_key(GameState* state, InputKey key) {
     if(state->log_cursor >= SPECIES_COUNT) state->log_cursor = 0;
-    uint8_t page = (uint8_t)(state->log_cursor / 2u);
+    uint8_t page = state->log_page;
+    if(page >= LOG_PAGES_TOTAL) page = 0;
     uint8_t row = (uint8_t)(state->log_cursor % 2u);
+    if(page < LOG_PAGES_SPECIES && (uint8_t)(state->log_cursor / 2u) != page) {
+        log_set_species_cursor(state, page, row);
+    }
     switch(key) {
     case InputKeyUp:
-        if(state->log_cursor > 0) state->log_cursor--;
+        if(page < LOG_PAGES_SPECIES) {
+            log_set_species_cursor(state, page, 0);
+        }
         break;
     case InputKeyDown:
-        if((uint32_t)state->log_cursor + 1u < SPECIES_COUNT) state->log_cursor++;
+        if(page < LOG_PAGES_SPECIES && (uint32_t)page * 2u + 1u < SPECIES_COUNT) {
+            log_set_species_cursor(state, page, 1);
+        }
         break;
     case InputKeyLeft:
-        if(page > 0) state->log_cursor = (uint8_t)((page - 1u) * 2u + row);
+        if(page > 0) {
+            page--;
+            state->log_page = page;
+            if(page < LOG_PAGES_SPECIES) log_set_species_cursor(state, page, row);
+        }
         break;
     case InputKeyRight:
-        if(page + 1u < (SPECIES_COUNT + 1u) / 2u) {
-            state->log_cursor = (uint8_t)((page + 1u) * 2u + row);
+        if(page + 1u < LOG_PAGES_TOTAL) {
+            page++;
+            state->log_page = page;
+            if(page < LOG_PAGES_SPECIES) log_set_species_cursor(state, page, row);
         }
         break;
     case InputKeyOk:
-        if(state->save.seen_mask & (1u << state->log_cursor)) {
+        if(page < LOG_PAGES_SPECIES && state->log_cursor < SPECIES_COUNT &&
+           (state->save.seen_mask & (1u << state->log_cursor))) {
             state->screen = ScreenLogDetail;
             queue_sfx(state, GameSfxUi);
         }
@@ -583,6 +639,119 @@ static void log_on_key(GameState* state, InputKey key) {
     case InputKeyBack:
         state->screen = ScreenDock;
         state->dock_cursor = DockActionLog;
+        break;
+    default:
+        break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GEAR screen input (loot-ui): equip a trinket, pick a lure, pick a bait.
+// ---------------------------------------------------------------------------
+
+static uint8_t gear_section_rows(uint8_t section) {
+    switch(section) {
+    case GEAR_SECTION_TRINKETS:
+        return (uint8_t)GEAR_TRINKET_ROWS;
+    case GEAR_SECTION_LURES:
+        return (uint8_t)LureCount;
+    case GEAR_SECTION_BAITS:
+        return (uint8_t)BaitCount;
+    default:
+        return 0;
+    }
+}
+
+static void gear_deny(GameState* state) {
+    state->gear_denied_ms = (uint16_t)SHOP_DENIED_MS;
+    queue_sfx(state, GameSfxDenied);
+}
+
+static void gear_on_ok(GameState* state) {
+    SaveData* save = &state->save;
+    uint8_t section = state->gear_section;
+    if(section >= GEAR_SECTION_COUNT) section = GEAR_SECTION_TRINKETS;
+    uint8_t row = state->gear_cursor[section];
+
+    if(section == GEAR_SECTION_TRINKETS) {
+        if(row == 0) {
+            // NONE: unequip whatever is worn.
+            if(save->trinket_equipped != NO_TRINKET) {
+                save->trinket_equipped = NO_TRINKET;
+                state->save_dirty = true;
+                queue_sfx(state, GameSfxUi);
+            }
+            return;
+        }
+        uint8_t id = (uint8_t)(row - 1u);
+        if(id >= TrinketCount || !(save->trinkets_mask & (1u << id))) {
+            gear_deny(state);
+            return;
+        }
+        // OK on the equipped trinket takes it off (same as NONE).
+        save->trinket_equipped = (save->trinket_equipped == id) ? (uint8_t)NO_TRINKET : id;
+        state->save_dirty = true;
+        queue_sfx(state, GameSfxUi);
+        return;
+    }
+    if(section == GEAR_SECTION_LURES) {
+        if(row >= LureCount) return;
+        if(!(save->lures_mask & (uint8_t)(1u << row))) {
+            gear_deny(state);
+            return;
+        }
+        if(save->lure_selected != row) {
+            save->lure_selected = row;
+            state->save_dirty = true;
+            queue_sfx(state, GameSfxUi);
+        }
+        return;
+    }
+    // BAITS: a bait with no charges left is denied like an unaffordable shop item.
+    if(row >= BaitCount) return;
+    if(save->bait_count[row] == 0) {
+        gear_deny(state);
+        return;
+    }
+    if(save->bait_selected != row) {
+        save->bait_selected = row;
+        state->save_dirty = true;
+        queue_sfx(state, GameSfxUi);
+    }
+}
+
+static void gear_on_key(GameState* state, InputKey key) {
+    uint8_t section = state->gear_section;
+    if(section >= GEAR_SECTION_COUNT) section = GEAR_SECTION_TRINKETS;
+    state->gear_section = section;
+    switch(key) {
+    case InputKeyLeft:
+        state->gear_section =
+            (uint8_t)((section + GEAR_SECTION_COUNT - 1u) % GEAR_SECTION_COUNT);
+        break;
+    case InputKeyRight:
+        state->gear_section = (uint8_t)((section + 1u) % GEAR_SECTION_COUNT);
+        break;
+    case InputKeyUp:
+    case InputKeyDown: {
+        uint8_t rows = gear_section_rows(section);
+        if(rows == 0) break;
+        uint8_t cur = state->gear_cursor[section];
+        if(cur >= rows) cur = 0;
+        if(key == InputKeyUp) {
+            cur = (uint8_t)((cur + rows - 1u) % rows);
+        } else {
+            cur = (uint8_t)((cur + 1u) % rows);
+        }
+        state->gear_cursor[section] = cur;
+        break;
+    }
+    case InputKeyOk:
+        gear_on_ok(state);
+        break;
+    case InputKeyBack:
+        state->screen = ScreenDock;
+        state->dock_cursor = DockActionGear;
         break;
     default:
         break;
@@ -802,6 +971,10 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
         if(pressed && (key == InputKeyOk || key == InputKeyBack)) {
             state->screen = ScreenLog;
         }
+        return false;
+
+    case ScreenGear:
+        if(pressed) gear_on_key(state, key);
         return false;
 
     case ScreenCast:

@@ -339,10 +339,28 @@ static const char* const DOCK_SPR_LOG[12] = {
     "............",
 };
 
+// GEAR: a round reel / gear wheel.
+static const char* const DOCK_SPR_GEAR[12] = {
+    "............",
+    "....####....",
+    "...#....#...",
+    "..#.#..#.#..",
+    "..#..##..#..",
+    "..#......#..",
+    "..#..##..#..",
+    "...#....#...",
+    "....####....",
+    "............",
+    "............",
+    "............",
+};
+
 static const char* const* dock_sprite_rows(uint8_t action) {
     switch(action) {
     case DockActionCast:
         return DOCK_SPR_CAST;
+    case DockActionGear:
+        return DOCK_SPR_GEAR;
     case DockActionShop:
         return DOCK_SPR_SHOP;
     case DockActionLog:
@@ -355,6 +373,8 @@ static const char* dock_action_label(uint8_t action) {
     switch(action) {
     case DockActionCast:
         return "CAST";
+    case DockActionGear:
+        return "GEAR";
     case DockActionShop:
         return "SHOP";
     case DockActionLog:
@@ -363,10 +383,21 @@ static const char* dock_action_label(uint8_t action) {
     }
 }
 
+static uint8_t trinket_owned_count(const SaveData* save) {
+    uint8_t n = 0;
+    for(uint8_t i = 0; i < TrinketCount; i++) {
+        if(save->trinkets_mask & (1u << i)) n++;
+    }
+    return n;
+}
+
 static void dock_action_counter(uint8_t action, const SaveData* save, char* buf, size_t size) {
     switch(action) {
     case DockActionCast:
         snprintf(buf, size, "%u", (unsigned)TRIP_CASTS);
+        break;
+    case DockActionGear:
+        snprintf(buf, size, "%u/%u", (unsigned)trinket_owned_count(save), (unsigned)TrinketCount);
         break;
     case DockActionShop:
         snprintf(buf, size, "%u/%u", (unsigned)save->bait_count[BaitWorm], (unsigned)BAIT_MAX);
@@ -392,28 +423,29 @@ static void draw_dock_tile(
 
     if(selected) {
         if(!phase1) {
-            draw_round_fill(canvas, x, 12, 38, 42, ColorBlack);
+            draw_round_fill(canvas, x, 12, 29, 42, ColorBlack);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_box(canvas, x, 12, 38, 42);
+            canvas_draw_box(canvas, x, 12, 29, 42);
             canvas_set_color(canvas, ColorWhite);
-            canvas_draw_box(canvas, x + 1, 13, 36, 40);
-            draw_round_fill(canvas, x + 2, 14, 34, 38, ColorBlack);
+            canvas_draw_box(canvas, x + 1, 13, 27, 40);
+            draw_round_fill(canvas, x + 2, 14, 25, 38, ColorBlack);
         }
-        draw_bayer_halo(canvas, x + 19, 26, 12, 8, ColorWhite, x + 1, 13, x + 36, 38);
-        draw_spr3(canvas, art, 12, 12, x + 7, 15, 2, false, true, ColorWhite);
-        canvas_set_font(canvas, FontPrimary);
+        draw_bayer_halo(canvas, x + 14, 26, 12, 8, ColorWhite, x + 1, 13, x + 27, 38);
+        draw_spr3(canvas, art, 12, 12, x + 2, 15, 2, false, true, ColorWhite);
+        // FontSecondary keeps the 4-letter labels inside the 29 px tile.
+        canvas_set_font(canvas, FontSecondary);
         canvas_set_color(canvas, ColorWhite);
-        canvas_draw_str_aligned(canvas, x + 19, 46, AlignCenter, AlignBottom, label);
-        pix_draw_centered(canvas, x + 19, 48, counter, 1, ColorWhite, false);
+        canvas_draw_str_aligned(canvas, x + 14, 46, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 14, 48, counter, 1, ColorWhite, false);
     } else {
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_frame(canvas, x, 12, 38, 42);
-        draw_spr3(canvas, art, 12, 12, x + 7, 15, 2, true, false, ColorBlack);
-        canvas_set_font(canvas, FontPrimary);
+        canvas_draw_frame(canvas, x, 12, 29, 42);
+        draw_spr3(canvas, art, 12, 12, x + 2, 15, 2, true, false, ColorBlack);
+        canvas_set_font(canvas, FontSecondary);
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_str_aligned(canvas, x + 19, 46, AlignCenter, AlignBottom, label);
-        pix_draw_centered(canvas, x + 19, 48, counter, 1, ColorBlack, false);
+        canvas_draw_str_aligned(canvas, x + 14, 46, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 14, 48, counter, 1, ColorBlack, false);
     }
 }
 
@@ -438,7 +470,7 @@ void draw_dock(Canvas* canvas, const GameState* state) {
     draw_coin_top_right(canvas, state->save.coins);
     icon_draw(canvas, 4, 2, &ICON_ANCHOR, 1, ColorBlack);
     for(uint8_t i = 0; i < DockActionCount; i++) {
-        draw_dock_tile(canvas, state, i, 4 + (int32_t)i * 41, i == state->dock_cursor);
+        draw_dock_tile(canvas, state, i, 4 + (int32_t)i * 31, i == state->dock_cursor);
     }
     draw_dock_bounty(canvas, state);
 }
@@ -447,18 +479,18 @@ void draw_dock(Canvas* canvas, const GameState* state) {
 // Screen: fish log (two 2x sprite cards per page, three pages)
 // ---------------------------------------------------------------------------
 
-static void draw_log_header(Canvas* canvas, const GameState* state, bool show_dots) {
+static void draw_log_header(Canvas* canvas, const GameState* state, uint8_t page) {
     icon_draw(canvas, 4, 2, &ICON_BOOK, 1, ColorBlack);
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str(canvas, 12, 9, "FISH LOG");
 
-    if(!show_dots) return;
-    uint8_t page = (uint8_t)(state->log_cursor / 2u);
-    uint8_t pages = (uint8_t)((SPECIES_COUNT + 1u) / 2u);
+    // One pagination dot per page (3 species pages + 3 collection pages).
+    uint8_t pages = (uint8_t)LOG_PAGES_TOTAL;
+    if(page >= pages) page = 0;
     bool phase1 = ((state->now_ms / 400u) & 1u) != 0u;
     for(uint8_t i = 0; i < pages; i++) {
-        int32_t x = 108 + (int32_t)i * 6;
+        int32_t x = 90 + (int32_t)i * 6;
         if(i == page) {
             int32_t size = phase1 ? 5 : 4;
             canvas_draw_box(canvas, x, 3, (size_t)size, (size_t)size);
@@ -523,10 +555,84 @@ static void draw_log_card(
     }
 }
 
+// --- collection pages (loot-ui): trinkets / snags / trophies ---------------
+
+static void draw_collection_heading(
+    Canvas* canvas,
+    const char* label,
+    uint8_t found,
+    uint8_t total) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%s %u/%u", label, (unsigned)found, (unsigned)total);
+    pix_draw_centered(canvas, 64, 12, buf, 1, ColorBlack, false);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, 4, 18, 123, 18);
+}
+
+static void draw_collection_item(Canvas* canvas, int32_t x, int32_t y, const char* name, bool found) {
+    pix_draw(canvas, x, y, found ? name : "???", 1, ColorBlack, false);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+static uint8_t bit_count(uint32_t mask, uint8_t count) {
+    uint8_t n = 0;
+    for(uint8_t i = 0; i < count; i++) {
+        if(mask & (1u << i)) n++;
+    }
+    return n;
+}
+
+static void draw_log_collection(Canvas* canvas, const GameState* state, uint8_t page) {
+    const SaveData* save = &state->save;
+    uint8_t which = (uint8_t)(page - LOG_PAGES_SPECIES);
+    canvas_set_color(canvas, ColorBlack);
+
+    if(which == 0) {
+        uint8_t found = bit_count(save->trinkets_mask, TrinketCount);
+        draw_collection_heading(canvas, "TRINKETS", found, TrinketCount);
+        for(uint8_t i = 0; i < TrinketCount; i++) {
+            int32_t x = 6 + (int32_t)(i / 4u) * 62;
+            int32_t y = 22 + (int32_t)(i % 4u) * 9;
+            bool have = (save->trinkets_mask & (1u << i)) != 0;
+            draw_collection_item(canvas, x, y, TRINKETS[i].name, have);
+        }
+        return;
+    }
+    if(which == 1) {
+        uint8_t found = bit_count(save->snags_mask, SnagCount);
+        draw_collection_heading(canvas, "SNAGS", found, SnagCount);
+        for(uint8_t i = 0; i < SnagCount; i++) {
+            int32_t x = 6 + (int32_t)(i / 2u) * 62;
+            int32_t y = 24 + (int32_t)(i % 2u) * 14;
+            bool have = (save->snags_mask & (1u << i)) != 0;
+            draw_collection_item(canvas, x, y, SNAGS[i].name, have);
+        }
+        return;
+    }
+    {
+        uint8_t found = bit_count(save->trophies_mask, SPECIES_COUNT);
+        draw_collection_heading(canvas, "TROPHIES", found, SPECIES_COUNT);
+        for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
+            int32_t x = 6 + (int32_t)(i / 3u) * 62;
+            int32_t y = 24 + (int32_t)(i % 3u) * 11;
+            bool have = (save->trophies_mask & (1u << i)) != 0;
+            draw_collection_item(canvas, x, y, game_species(i)->name, have);
+        }
+    }
+}
+
 void draw_log(Canvas* canvas, const GameState* state) {
     canvas_set_color(canvas, ColorBlack);
+    uint8_t page = state->log_page;
+    if(page >= LOG_PAGES_TOTAL) page = 0;
+    draw_log_header(canvas, state, page);
+
+    if(page >= LOG_PAGES_SPECIES) {
+        draw_log_collection(canvas, state, page);
+        return;
+    }
+
     if(state->save.seen_mask == 0) {
-        draw_log_header(canvas, state, false);
         draw_fish_checker(canvas, 14, 22, 0, 2, ColorBlack);
         draw_fish_checker(canvas, 52, 28, 1, 2, ColorBlack);
         draw_fish_checker(canvas, 88, 22, 3, 2, ColorBlack);
@@ -536,14 +642,172 @@ void draw_log(Canvas* canvas, const GameState* state) {
         return;
     }
 
-    draw_log_header(canvas, state, true);
     bool phase1 = ((state->now_ms / 400u) & 1u) != 0u;
-    uint8_t page = (uint8_t)(state->log_cursor / 2u);
     for(uint8_t row = 0; row < 2; row++) {
         uint8_t index = (uint8_t)(page * 2u + row);
         if(index >= SPECIES_COUNT) break;
         draw_log_card(canvas, state, index, index == state->log_cursor, phase1);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: gear (trinkets / lures / baits, loot-ui)
+// ---------------------------------------------------------------------------
+
+static uint8_t gear_rows_for(uint8_t section) {
+    switch(section) {
+    case GEAR_SECTION_TRINKETS:
+        return (uint8_t)GEAR_TRINKET_ROWS;
+    case GEAR_SECTION_LURES:
+        return (uint8_t)LureCount;
+    case GEAR_SECTION_BAITS:
+    default:
+        return (uint8_t)BaitCount;
+    }
+}
+
+static void draw_gear_tab(Canvas* canvas, int32_t x, const char* label, bool active) {
+    if(active) {
+        int32_t w = pix_width(label, 1);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, x - 2, 9, (size_t)(w + 5), 8);
+        pix_draw(canvas, x, 11, label, 1, ColorWhite, false);
+    } else {
+        pix_draw(canvas, x, 11, label, 1, ColorBlack, false);
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
+static void draw_gear_row(
+    Canvas* canvas,
+    int32_t y,
+    const char* name,
+    const char* right,
+    bool checked,
+    bool selected,
+    int32_t dx) {
+    Color fg = selected ? ColorWhite : ColorBlack;
+    if(selected) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 2 + dx, y - 1, 124, 7);
+    }
+    if(checked) icon_draw(canvas, 4 + dx, y, &ICON_CHECK, 1, fg);
+    pix_draw(canvas, 14 + dx, y, name, 1, fg, false);
+    if(right != NULL && right[0] != '\0') {
+        int32_t rw = pix_width(right, 1);
+        pix_draw(canvas, 122 - rw + dx, y, right, 1, fg, false);
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
+void draw_gear(Canvas* canvas, const GameState* state) {
+    const SaveData* save = &state->save;
+    uint8_t section = state->gear_section;
+    if(section >= GEAR_SECTION_COUNT) section = GEAR_SECTION_TRINKETS;
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 4, 9, "GEAR");
+    draw_coin_top_right(canvas, save->coins);
+
+    // Section tabs (Left/Right switch).
+    draw_gear_tab(canvas, 4, "TRINKETS", section == GEAR_SECTION_TRINKETS);
+    draw_gear_tab(canvas, 44, "LURES", section == GEAR_SECTION_LURES);
+    draw_gear_tab(canvas, 74, "BAITS", section == GEAR_SECTION_BAITS);
+
+    // Collection count for the active section, right-aligned beside the tabs.
+    uint8_t have = 0;
+    uint8_t total = 0;
+    if(section == GEAR_SECTION_TRINKETS) {
+        total = (uint8_t)TrinketCount;
+        have = bit_count(save->trinkets_mask, TrinketCount);
+    } else if(section == GEAR_SECTION_LURES) {
+        total = (uint8_t)LureCount;
+        have = bit_count(save->lures_mask, LureCount);
+    } else {
+        total = (uint8_t)BaitCount;
+        for(uint8_t i = 0; i < BaitCount; i++) {
+            if(save->bait_count[i] > 0) have++;
+        }
+    }
+    char count[12];
+    snprintf(count, sizeof(count), "%u/%u", (unsigned)have, (unsigned)total);
+    pix_draw(canvas, 124 - pix_width(count, 1), 11, count, 1, ColorBlack, false);
+
+    canvas_draw_line(canvas, 2, 18, 125, 18);
+
+    // Five visible rows, scrolled to keep the selection centred.
+    uint8_t rows = gear_rows_for(section);
+    uint8_t sel = state->gear_cursor[section];
+    if(sel >= rows) sel = 0;
+    uint8_t first = 0;
+    if(rows > 5) {
+        if(sel > 2) first = (uint8_t)(sel - 2);
+        if(first + 5u > rows) first = (uint8_t)(rows - 5u);
+    }
+
+    // Denied feedback: a short horizontal shake of the list.
+    int32_t dx = 0;
+    if(state->gear_denied_ms > 0 && state->gear_denied_ms < 250) {
+        dx = ((state->gear_denied_ms / 50u) & 1u) ? 1 : -1;
+    }
+
+    for(uint8_t r = 0; r < 5 && (uint8_t)(first + r) < rows; r++) {
+        uint8_t idx = (uint8_t)(first + r);
+        int32_t y = 20 + (int32_t)r * 6;
+        char name[24];
+        char right[8];
+        bool checked = false;
+        right[0] = '\0';
+        if(section == GEAR_SECTION_TRINKETS) {
+            if(idx == 0) {
+                snprintf(name, sizeof(name), "NONE");
+                checked = (save->trinket_equipped == NO_TRINKET);
+            } else {
+                uint8_t id = (uint8_t)(idx - 1u);
+                bool owned = (save->trinkets_mask & (uint16_t)(1u << id)) != 0;
+                snprintf(name, sizeof(name), "%s", owned ? TRINKETS[id].name : "???");
+                checked = owned && save->trinket_equipped == id;
+                if(!owned) snprintf(right, sizeof(right), "---");
+            }
+        } else if(section == GEAR_SECTION_LURES) {
+            bool owned = (save->lures_mask & (uint8_t)(1u << idx)) != 0;
+            snprintf(name, sizeof(name), "%s", LURES[idx].name);
+            checked = owned && save->lure_selected == idx;
+            if(!owned) snprintf(right, sizeof(right), "---");
+        } else {
+            snprintf(name, sizeof(name), "%s", BAITS[idx].name);
+            checked = (save->bait_selected == idx);
+            snprintf(
+                right,
+                sizeof(right),
+                "%u/%u",
+                (unsigned)save->bait_count[idx],
+                (unsigned)BAIT_MAX);
+        }
+        draw_gear_row(canvas, y, name, right, checked, idx == sel, dx);
+    }
+
+    // One-line description of the highlighted row.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, 4, 50, 124, 50);
+    const char* desc = "";
+    if(section == GEAR_SECTION_TRINKETS) {
+        if(sel == 0) {
+            desc = "NO TRINKET EQUIPPED";
+        } else {
+            uint8_t id = (uint8_t)(sel - 1u);
+            bool owned = (save->trinkets_mask & (uint16_t)(1u << id)) != 0;
+            desc = owned ? TRINKETS[id].desc : "NOT FOUND YET";
+        }
+    } else if(section == GEAR_SECTION_LURES) {
+        bool owned = (save->lures_mask & (uint8_t)(1u << sel)) != 0;
+        desc = owned ? LURES[sel].desc : "LOCKED - BUY IN SHOP";
+    } else {
+        desc = save->bait_count[sel] == 0 ? "NO CHARGES LEFT" : BAITS[sel].desc;
+    }
+    pix_draw_centered(canvas, 64, 53, desc, 1, ColorBlack, false);
+    canvas_set_color(canvas, ColorBlack);
 }
 
 // ---------------------------------------------------------------------------
@@ -1103,6 +1367,36 @@ static void draw_catch_sparks(Canvas* canvas, Rarity rarity, int32_t age) {
     }
 }
 
+// One-line description of a result drop (catch card line / snag card bonus).
+static void loot_text(const LootDrop* drop, char* out, size_t size) {
+    if(out == NULL || size == 0) return;
+    out[0] = '\0';
+    switch(drop->kind) {
+    case LootTrinket:
+        if(drop->id < TrinketCount) {
+            snprintf(out, size, "FOUND: %s", TRINKETS[drop->id].name);
+        }
+        break;
+    case LootLure:
+        if(drop->id < LureCount) {
+            snprintf(out, size, "FOUND: %s LURE", LURES[drop->id].name);
+        }
+        break;
+    case LootBait:
+        if(drop->id < BaitCount) {
+            snprintf(out, size, "FOUND: %s x%u", BAITS[drop->id].name, (unsigned)drop->amount);
+        }
+        break;
+    case LootSnag:
+        if(drop->id < SnagCount) {
+            snprintf(out, size, "FOUND: %s +%uC", SNAGS[drop->id].name, (unsigned)drop->amount);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
 static void draw_catch_info(
     Canvas* canvas,
     const GameState* state,
@@ -1163,6 +1457,16 @@ static void draw_catch_info(
     // 5x5 coin sprite centred 8 px left of the receipt.
     int32_t coin_cx = coins_x - 8;
     draw_spr(canvas, &SPR_COIN, coin_cx - 2, 49, 1, 0);
+
+    // Loot drop line (loot-ui): bottom strip, clear of the size / coins row.
+    if(state->result_drop.kind != LootNone) {
+        char loot[32];
+        loot_text(&state->result_drop, loot, sizeof(loot));
+        if(loot[0] != '\0') {
+            pix_draw_centered(canvas, 64, 57, loot, 1, ColorBlack, false);
+            canvas_set_color(canvas, ColorBlack);
+        }
+    }
 }
 
 static void draw_catch_card(Canvas* canvas, const GameState* state, CardMode mode) {
@@ -1193,9 +1497,62 @@ void draw_log_detail(Canvas* canvas, const GameState* state) {
     draw_catch_card(canvas, state, CardModeLog);
 }
 
+// Snag haul card (ResultLoot): calm 1-bit layout - band, snag name, coin
+// payout, snag flavour line and (for a sunken crate) the bonus item line.
+static void draw_snag_card(Canvas* canvas, const GameState* state) {
+    uint8_t id = 0;
+    if(state->result_drop.kind == LootSnag && state->result_drop.id < SnagCount) {
+        id = state->result_drop.id;
+    } else if(state->result_fish < SnagCount) {
+        id = state->result_fish;
+    }
+    const SnagInfo* info = &SNAGS[id];
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, 0, 0, SCREEN_W, 64);
+
+    // Top band.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 2, 2, 124, 12);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 64, 12, AlignCenter, AlignBottom, "SNAGGED!");
+
+    // Snag name.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 64, 30, AlignCenter, AlignBottom, info->name);
+
+    // Coin payout: coin glyph + "+N" centred as one group.
+    char buf[16];
+    snprintf(buf, sizeof(buf), "+%lu", (unsigned long)state->result_coins);
+    canvas_set_font(canvas, FontBigNumbers);
+    int32_t w = (int32_t)canvas_string_width(canvas, buf);
+    int32_t gx = 64 - (5 + 3 + w) / 2;
+    draw_coin(canvas, gx, 43);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontBigNumbers);
+    canvas_draw_str(canvas, gx + 8, 50, buf);
+
+    // Snag flavour + optional bonus item line (row 57 stays clear).
+    pix_draw_centered(canvas, 64, 52, info->desc, 1, ColorBlack, false);
+    if(state->result_drop.kind != LootNone && state->result_drop.kind != LootSnag) {
+        char loot[32];
+        loot_text(&state->result_drop, loot, sizeof(loot));
+        if(loot[0] != '\0') {
+            pix_draw_centered(canvas, 64, 58, loot, 1, ColorBlack, false);
+        }
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
 void draw_result(Canvas* canvas, const GameState* state) {
     if(state->result_kind == ResultCaught) {
         draw_catch_card(canvas, state, CardModeCatch);
+        return;
+    }
+    if(state->result_kind == ResultLoot) {
+        draw_snag_card(canvas, state);
         return;
     }
 

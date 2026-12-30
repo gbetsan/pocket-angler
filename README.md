@@ -29,8 +29,10 @@ it and resets the rod for the next cast.
 ## Gameplay loop
 
 1. **Title → Mode select → Dock.** Choose a mode (`OPEN WATER` is playable;
-   `DEEP SEA` and `RIVER` are placeholders for later). The dock has three tabs:
-   **CAST** (start a trip), **SHOP** (upgrades), **LOG** (species caught).
+   `DEEP SEA` and `RIVER` are placeholders for later). The dock has four tabs:
+   **CAST** (start a trip), **GEAR** (equip a trinket, pick a lure / bait),
+   **SHOP** (upgrades and one-time lures), **LOG** (species caught plus the
+   trinket / snag / trophy collection pages).
 2. **Cast** — hold **OK** to pull the rod back; the further it is pulled, the
    more power is loaded. Release **OK** to cast. The dotted arc and waterline
    marker preview where the lure will land; the three posts on the waterline
@@ -156,7 +158,10 @@ it and resets the rod for the next cast.
    last cast is resolved (after the retrieve if the lure was still out). Back
    on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
-   threshold) and Bait (5 charges: faster bites, +1 luck).
+   threshold), Bait (5 charges: faster bites, +1 luck) and two one-time lures:
+   **SPOON** (180c) and **JIG** (260c). An owned lure shows an `OWNED` chip;
+   buying it sets the selected lure and it can be changed any time on the GEAR
+   screen.
 7. **Bounty Board** — each trip rolls one small goal (catch 2 fish, catch a
    species already in the log, land a 30 cm+ fish, catch fish from two
    different zones, land a fish with a perfect cast, or land an Uncommon or
@@ -166,6 +171,54 @@ it and resets the rod for the next cast.
    nothing and has no penalty. The roll is derived from the existing save
    counters, never from the RNG, so the fish simulation stays bit-identical
    and the 68-byte save format is untouched.
+
+### Loot, gear & collection
+
+**GEAR screen** (dock tab **GEAR**). Three sections across the top —
+**TRINKETS / LURES / BAITS**. **Left/Right** switches section, **Up/Down**
+moves the highlight (the list scrolls for the 9 trinket rows), **OK**
+equips/selects the highlighted row and **Back** returns to the dock. A check
+mark shows the currently equipped trinket / selected lure / selected bait, and
+the bottom line describes the highlighted row.
+
+- **TRINKETS (8 + NONE):** row 0 is `NONE` (unequip); the other rows are the
+  trinkets. Owned trinkets show their name, unfound ones show `???` and a
+  denied shake, and **OK** on an equipped trinket toggles it off. Trinkets
+  give the small passive modifiers listed on the card (COMPASS perfect-cast
+  window, ANCHOR snap threshold, FLOAT strike window, PENNY coins, SPOON luck,
+  FEATHER big-fish cut, TOOTH bounty, and the cursed BLOOD HOOK).
+- **LURES (FLOAT / SPOON / JIG):** FLOAT is always owned; SPOON and JIG are
+  bought in the shop. Locked lures show `---` and are denied if selected.
+- **BAITS (WORM / MAGGOT / MINNOW / CHEESE):** each row shows its charges
+  `n/5`; a bait with 0 charges cannot be selected (denied feedback, same
+  shake/sound as the shop). Picking a bait with charges makes it the active
+  bait.
+
+Every GEAR change sets the save-dirty flag and is persisted through the normal
+save path.
+
+**Loot drops.** A landed fish can drop one item, drawn under the size/coins
+row as a compact `FOUND: …` line on the catch card (trinket / lure name, bait
+`x n`, or a snag payout). Landing roll chances: trinket 3% (12% for a big
+fish), unowned lure 1%, bait 1–3 charges 6%. Duplicate trinkets and owned
+lures are never rolled. A sunken crate also rolls its own bonus item and the
+snag card shows it below the payout.
+
+**Seafloor snags.** Four fixed snag objects sit on the seabed and scroll with
+the camera: OLD BOOT (x 70..96), TIN CAN (172..186), RIVER BOTTLE (244..258)
+and SUNKEN CRATE (322..338). Snags do not bite: bottom the lure over a spot
+(a tiny sparkle marks the lure when it is deep enough, rows 47..51) and tug it
+to hook the object; while hauling, the object is drawn attached to the lure and
+lifted up with it. **ResultLoot** shows a calm **SNAGGED!** card with the snag
+name, its coin payout, the flavour line and (for the crate) the bonus item
+line. The river bottle is a once-per-save find; the other spots are
+refillable.
+
+**Fish log collection pages.** **Left/Right** on the LOG screen pages through
+the three species pages and then three collection cards: **TRINKETS n/8**
+(names, `???` for unfound), **SNAGS n/4**, and **TROPHIES n/6** (species with a
+mounted big fish). The six pager dots include the collection pages; **Up/Down**
+and **OK** act on the species cards only.
 
 ### World & landmarks
 
@@ -195,7 +248,10 @@ tap it for a jig hop that calls fish in, give the fish line during a fight,
 pay the line back out during the retrieve); **Left/Right** = row the boat on
 the play screens (cast / wait / retrieve); **Back** =
 pause overlay (Resume, Sound on/off, Quit to dock) during play, exit on the
-title. Left/Right switch dock tabs and modes; Up/Down browse shop and log.
+title. Left/Right switch dock tabs (CAST / GEAR / SHOP / LOG) and modes;
+Up/Down browse shop, log and gear; on the GEAR screen Left/Right switch
+sections (TRINKETS / LURES / BAITS) and OK equips or selects the highlighted
+row.
 
 ## Repository layout
 
@@ -227,9 +283,10 @@ src/
     scene.c         play top bar, boat/rod poses, water, seabed, lure, ripple,
                     bite badge, fish sprites + population, line rope, gauge
     play.c          cast, wait, retrieve and fight screens
-    menus.c         title, mode select, dock (cast/shop/log), result, summary,
+    menus.c         title, mode select, dock (cast/gear/shop/log), gear screen,
+                    fish log + collection pages, result / snag card, summary,
                     pause
-    shop.c          full-screen shop
+    shop.c          full-screen shop (rod / line / bait / one-time lures)
     fx.c / fx.h     shared menu/shop drawing kit (icons, frames, text helpers)
     bar_art.h       play-bar outlined 7x7 icons + 3x5 coin font subset
     shop_sprites.h  shop / menu sprite descriptors - generated
@@ -284,6 +341,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical (no longer applicable after map-boat: the world moved positions to world x / changed the cast accessors; the RNG counts still match the branch base `f75220d`) | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
 | `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
+| `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, snag card (bottle / crate), collection log pages, shop lures and seabed snags/haul; prints the ink count per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
 
