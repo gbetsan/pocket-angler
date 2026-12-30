@@ -149,6 +149,7 @@ static void land_fish(GameState* state) {
 
     state->save.coins += value;
     state->save.total_catches++;
+    state->save.species_caught[state->fish_index]++;
     state->save_dirty = true;
 
     uint32_t score = value;

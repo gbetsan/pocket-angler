@@ -11,9 +11,9 @@
 // Tunables
 // ---------------------------------------------------------------------------
 
-#define SAVE_VERSION 1u
+#define SAVE_VERSION 2u
 #define SAVE_BYTES 68u
-#define SAVE_SPECIES_MAX 16u // fixed species slots in the file (table can grow freely)
+#define SAVE_SPECIES_MAX 6u // v2: 6 best sizes + 6 catch counts in 68 bytes
 
 #define TRIP_CASTS 6u
 #define MAX_ROD_LEVEL 3u
@@ -93,6 +93,7 @@ typedef struct {
     uint32_t total_catches;
     uint32_t seen_mask; // one bit per species
     uint16_t species_best_cm[SPECIES_COUNT];
+    uint16_t species_caught[SPECIES_COUNT]; // total landings per species
 } SaveData;
 
 // ---------------------------------------------------------------------------
