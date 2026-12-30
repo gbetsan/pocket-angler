@@ -81,7 +81,15 @@ it and resets the rod for the next cast.
    the rod bends under load.
 5. **Result → next cast / Summary (or Retrieve on a loss).** Catches auto-sell
    for coins (`base + cm × mult`, +10% perfect cast); trip score adds bonuses
-   for perfect casts, new species and personal-best sizes. The fish is landed
+   for perfect casts, new species and personal-best sizes. **Big fish**: every
+   species rolls its cm with the lower of two uniform draws, so small and mid
+   fish dominate; only the top tail of the range (from ~68 % of the range up,
+   roughly 9–11 % of spawns) uses the large hand-drawn sprites. A hooked big
+   fish has a distinct special cue, +25–35 % burst strength scaled by how far
+   into the tail it is and one extra run; landing one shows a `BIG ONE!` card
+   band with a +25 % coin bonus and +150 trip score (the log detail shows a
+   `LARGE` chip when a species' personal best is in the large class). The fish
+   is landed
    at the boat with the lure, so pressing **OK** on a catch result resets the
    cast immediately: the rod is ready for the next cast (or the trip summary
    if that was the sixth cast). On a snap or slack result the lure is still out
@@ -184,6 +192,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/gen_sprites.py` | `src/render/sprites.h` is exactly reproducible from the ASCII art | `python3 tools/gen_sprites.py && git diff --exit-code src/render/sprites.h` |
 | `tools/hunt-core-checks.c` | deterministic core-fix checks: symmetric fish bob, zero-catch trip-end save point, thrash telegraph window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks` |
 | `tools/verify-autoplay.c` | pure-game autoplay sweep: full cast -> wait -> strike -> fight trips across seeds/frame rates, checking every seed stays catchable | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay && /tmp/verify-autoplay` |
+| `tools/bigfish-check.c` | big-fish proof: >=20k spawns/species distribution (large share, mean cm), coins/catch before vs after, big-fish fight deltas + catchability at 16/33 ms, `result_big`/cue/bonus checks, and save v2 68-byte round-trip | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/bigfish-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/bigfish-check && /tmp/bigfish-check` |
 | `tools/perf-game-trace.c` | deterministic simulation trace: hashes the whole `GameState` + accessors after every update (proves the sim perf pass is bit-exact) and benchmarks a long session | `cc -std=c11 -O2 -w -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/perf-game-trace.c src/game/*.c -o /tmp/g && /tmp/g trace 400` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
