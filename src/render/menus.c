@@ -2261,13 +2261,31 @@ void draw_summary(Canvas* canvas, const GameState* state) {
 // Pause overlay
 // ---------------------------------------------------------------------------
 
-void draw_pause(Canvas* canvas, const GameState* state) {
-    static const char* const ITEMS[PauseCount] = {"RESUME", "SOUND", "QUIT TO DOCK"};
+// 8x8 vibrator glyph for the pause menu: a centre bar with two wave pairs
+// when haptics are on, a single dot either side when off.
+static void draw_vibro_glyph(Canvas* canvas, int32_t x, int32_t y, bool on, Color color) {
+    canvas_set_color(canvas, color);
+    canvas_draw_box(canvas, x + 3, y, 2, 8);
+    if(on) {
+        canvas_draw_line(canvas, x, y + 1, x, y + 6);
+        canvas_draw_line(canvas, x + 1, y + 2, x + 1, y + 5);
+        canvas_draw_line(canvas, x + 7, y + 1, x + 7, y + 6);
+        canvas_draw_line(canvas, x + 6, y + 2, x + 6, y + 5);
+    } else {
+        canvas_draw_dot(canvas, x + 1, y + 3);
+        canvas_draw_dot(canvas, x + 6, y + 4);
+    }
+}
 
+void draw_pause(Canvas* canvas, const GameState* state) {
+    static const char* const ITEMS[PauseCount] = {"RESUME", "SOUND", "HAPTICS", "QUIT TO DOCK"};
+
+    // 4 rows (RESUME / SOUND / HAPTICS / QUIT TO DOCK): rows 23..58 with the
+    // title above, inside a 55-row frame.
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 20, 8, 88, 48);
+    canvas_draw_box(canvas, 20, 6, 88, 55);
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_frame(canvas, 20, 8, 88, 48);
+    canvas_draw_frame(canvas, 20, 6, 88, 55);
 
     // Title with the 8x8 pause mark to its left, centred as one group.
     canvas_set_font(canvas, FontPrimary);
@@ -2280,25 +2298,30 @@ void draw_pause(Canvas* canvas, const GameState* state) {
 
     canvas_set_font(canvas, FontSecondary);
     for(uint8_t i = 0; i < PauseCount; i++) {
-        int32_t top = 26 + i * 9;
+        int32_t top = 23 + i * 9;
         bool selected = (i == state->pause_cursor);
         if(selected) {
             canvas_set_color(canvas, ColorBlack);
             canvas_draw_box(canvas, 24, top - 1, 80, 10);
         }
-        if(i == PauseSound) {
+        if(i == PauseSound || i == PauseHaptics) {
+            bool on = i == PauseSound ? state->save.sound_on != 0 : state->save.haptics_on != 0;
             char buf[16];
-            snprintf(buf, sizeof(buf), "SOUND %s", state->save.sound_on ? "ON" : "OFF");
+            snprintf(buf, sizeof(buf), "%s %s", ITEMS[i], on ? "ON" : "OFF");
             canvas_set_font(canvas, FontSecondary);
             int32_t text_w = (int32_t)canvas_string_width(canvas, buf);
             int32_t left = 64 - (8 + 3 + text_w) / 2;
-            draw_spr(
-                canvas,
-                state->save.sound_on ? &SPR_SOUND_ON : &SPR_SOUND_OFF,
-                left,
-                top - 1,
-                1,
-                selected ? SPR_INVERT : 0u);
+            if(i == PauseSound) {
+                draw_spr(
+                    canvas,
+                    state->save.sound_on ? &SPR_SOUND_ON : &SPR_SOUND_OFF,
+                    left,
+                    top - 1,
+                    1,
+                    selected ? SPR_INVERT : 0u);
+            } else {
+                draw_vibro_glyph(canvas, left, top - 1, on, selected ? ColorWhite : ColorBlack);
+            }
             canvas_set_color(canvas, selected ? ColorWhite : ColorBlack);
             canvas_set_font(canvas, FontSecondary);
             canvas_draw_str_aligned(canvas, left + 11, top, AlignLeft, AlignTop, buf);
