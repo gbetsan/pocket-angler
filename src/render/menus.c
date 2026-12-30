@@ -6,8 +6,10 @@
 #include "fx.h"
 #include "render.h"
 #include "trinket_art.h"
+#include "gear_art.h"
 
 #include <stdio.h>
+#include <string.h>
 
 // ---------------------------------------------------------------------------
 // Shared menu bits
@@ -675,8 +677,22 @@ void draw_log(Canvas* canvas, const GameState* state) {
 }
 
 // ---------------------------------------------------------------------------
-// Screen: gear (trinkets / lures / baits, loot-ui)
+// Screen: gear (trinkets / lures / baits - shop-style focus card)
 // ---------------------------------------------------------------------------
+//
+// Layout (128x64, 1-bit):
+//   rows 0..8   GEAR title + coins (top bar, unchanged)
+//   rows 9..16  TRINKETS / LURES / BAITS tabs (Left/Right) + collection count
+//   row 18      hairline
+//   rows 19..56 focus card: outer frame; owned trinkets get the double rarity
+//               frame (RARE: corner dots, LEGENDARY: creeping gutter hatch);
+//               owned lures / charged baits get the double frame. Left: 30x30
+//               preview tray (14x14 art at 2x, halo or dormant hatch, lock /
+//               empty-hook motif). Right: state chip, R/L badge, name in
+//               FontPrimary, effect line and tier / charge line.
+//   rows 58..62 section strip outside the card: 5x5 pager dots (selected
+//               filled), n/N position and the shop's 400 ms chevrons.
+// Rows 57..60 inside the card stay clear (row-57 guard); no bottom hint bar.
 
 static uint8_t gear_rows_for(uint8_t section) {
     switch(section) {
@@ -702,24 +718,399 @@ static void draw_gear_tab(Canvas* canvas, int32_t x, const char* label, bool act
     canvas_set_color(canvas, ColorBlack);
 }
 
-static void draw_gear_row(
+// The fx 3x5 font has no %, &, : or , glyphs and the item descriptions use
+// them ("PERFECT +20%", "PIKE & CATFISH", "CURSED: FASTER, SNAP -60"): draw
+// those four locally so the gear card does not change the shared font.
+static const uint8_t GEAR_G_PCT[5] = {5, 1, 2, 4, 5};
+static const uint8_t GEAR_G_AMP[5] = {2, 5, 2, 5, 6};
+static const uint8_t GEAR_G_COLON[5] = {0, 2, 0, 2, 0};
+static const uint8_t GEAR_G_COMMA[5] = {0, 0, 0, 2, 1};
+
+static void gear_glyph(
     Canvas* canvas,
-    int32_t y,
-    const char* name,
-    const char* right,
-    bool checked,
-    bool selected,
-    int32_t dx) {
-    Color fg = selected ? ColorWhite : ColorBlack;
-    if(selected) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_box(canvas, 2 + dx, y - 1, 124, 7);
+    int32_t x,
+    int32_t ytop,
+    const uint8_t* rows,
+    Color color) {
+    canvas_set_color(canvas, color);
+    for(int32_t r = 0; r < 5; r++) {
+        for(int32_t k = 0; k < 3; k++) {
+            if(rows[r] & (uint8_t)(1u << k)) {
+                canvas_draw_box(canvas, x + k, ytop + r, 1, 1);
+            }
+        }
     }
-    if(checked) icon_draw(canvas, 4 + dx, y, &ICON_CHECK, 1, fg);
-    pix_draw(canvas, 14 + dx, y, name, 1, fg, false);
-    if(right != NULL && right[0] != '\0') {
-        int32_t rw = pix_width(right, 1);
-        pix_draw(canvas, 122 - rw + dx, y, right, 1, fg, false);
+}
+
+static void gear_text(Canvas* canvas, int32_t x, int32_t ytop, const char* s, Color color) {
+    if(s == NULL) return;
+    int32_t pen = x;
+    char one[2] = {0, 0};
+    for(const char* p = s; *p != '\0'; p++, pen += 4) {
+        const uint8_t* g = NULL;
+        switch(*p) {
+        case '%':
+            g = GEAR_G_PCT;
+            break;
+        case '&':
+            g = GEAR_G_AMP;
+            break;
+        case ':':
+            g = GEAR_G_COLON;
+            break;
+        case ',':
+            g = GEAR_G_COMMA;
+            break;
+        default:
+            break;
+        }
+        if(g != NULL) {
+            gear_glyph(canvas, pen, ytop, g, color);
+        } else {
+            one[0] = *p;
+            pix_draw(canvas, pen, ytop, one, 1, color, false);
+        }
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Wrap a 3x5 effect line to at most max_w px (4 px advance): the first line
+// keeps whole words, the rest goes to line 2. Returns true when split.
+static bool gear_wrap_text(
+    const char* s,
+    int32_t max_w,
+    char* l1,
+    size_t n1,
+    char* l2,
+    size_t n2) {
+    size_t max_chars = (size_t)((max_w + 1) / 4);
+    size_t len = strlen(s);
+    if(len <= max_chars) {
+        snprintf(l1, n1, "%s", s);
+        l2[0] = '\0';
+        return false;
+    }
+    size_t cut = max_chars;
+    while(cut > 0 && s[cut] != ' ') cut--;
+    if(cut == 0) cut = max_chars;
+    size_t a = cut;
+    while(a > 0 && s[a - 1] == ' ') a--;
+    if(a >= n1) a = n1 - 1;
+    memcpy(l1, s, a);
+    l1[a] = '\0';
+    const char* rest = s + cut;
+    while(*rest == ' ') rest++;
+    snprintf(l2, n2, "%s", rest);
+    return true;
+}
+
+typedef struct {
+    const char* name;
+    const char* chip;
+    const FxIcon* chip_icon;
+    const char* const* art; // 14x14 art; NULL draws the lock motif
+    char line1[48];
+    char line2[48];
+    uint32_t price;
+    Rarity rarity;
+    uint8_t star_pips; // rarity+1 capped 4 (twinkle for legendary)
+    uint8_t charge; // 0..BAIT_MAX for the charge pips
+    bool legendary;
+    bool rich; // double rarity frame
+    bool dormant; // hatch tray instead of halo (locked / none / empty)
+    bool equipped;
+    bool show_badge;
+    bool show_price;
+    bool charge_pips;
+} GearItem;
+
+static void gear_item_info(const GameState* state, uint8_t section, uint8_t sel, GearItem* it) {
+    const SaveData* save = &state->save;
+    memset(it, 0, sizeof(*it));
+    it->rarity = RarityRare;
+
+    if(section == GEAR_SECTION_TRINKETS) {
+        if(sel == 0) {
+            it->equipped = save->trinket_equipped == NO_TRINKET;
+            it->chip = it->equipped ? "EQUIPPED" : "NONE";
+            it->chip_icon = it->equipped ? &ICON_CHECK : NULL;
+            it->name = "NO TRINKET";
+            snprintf(it->line1, sizeof(it->line1), "%s", "EMPTY HOOK");
+            snprintf(
+                it->line2,
+                sizeof(it->line2),
+                "%s",
+                it->equipped ? "NO BONUS" : "NO TRINKET WORN");
+            it->art = GEAR_EMPTY_HOOK_ART;
+            it->dormant = true;
+            return;
+        }
+        uint8_t id = (uint8_t)(sel - 1u);
+        bool owned = id < TrinketCount && (save->trinkets_mask & (uint16_t)(1u << id)) != 0;
+        if(owned) {
+            const TrinketInfo* info = &TRINKETS[id];
+            it->rarity = info->rarity;
+            it->legendary = info->rarity == RarityLegendary;
+            it->rich = true;
+            it->equipped = save->trinket_equipped == id;
+            it->chip = it->equipped ? "EQUIPPED" : "OWNED";
+            it->chip_icon = it->equipped ? &ICON_CHECK : &ICON_STAR;
+            it->name = info->name;
+            it->show_badge = true;
+            it->art = TRINKET_ART[id];
+            int32_t pips = (int32_t)info->rarity + 1;
+            if(pips > 4) pips = 4;
+            it->star_pips = (uint8_t)pips;
+            bool wrapped =
+                gear_wrap_text(info->desc, 77, it->line1, sizeof(it->line1), it->line2, sizeof(it->line2));
+            if(!wrapped) {
+                snprintf(it->line2, sizeof(it->line2), "%s", game_rarity_name(info->rarity));
+            }
+        } else {
+            it->chip = "LOCKED";
+            it->chip_icon = &ICON_LOCK;
+            it->name = "???";
+            snprintf(it->line1, sizeof(it->line1), "%s", "NOT FOUND YET");
+            snprintf(it->line2, sizeof(it->line2), "%s", "DROPS FROM FISH");
+            it->dormant = true;
+        }
+        return;
+    }
+
+    if(section == GEAR_SECTION_LURES) {
+        uint8_t idx = sel < LureCount ? sel : 0;
+        bool owned = (save->lures_mask & (uint8_t)(1u << idx)) != 0;
+        it->name = LURES[idx].name;
+        if(owned) {
+            it->rich = true;
+            it->art = GEAR_LURE_ART[idx];
+            it->equipped = save->lure_selected == idx;
+            it->chip = it->equipped ? "EQUIPPED" : "OWNED";
+            it->chip_icon = it->equipped ? &ICON_CHECK : &ICON_STAR;
+            snprintf(it->line1, sizeof(it->line1), "%s", LURES[idx].desc);
+            snprintf(
+                it->line2,
+                sizeof(it->line2),
+                "LURE %u/%u",
+                (unsigned)(idx + 1u),
+                (unsigned)LureCount);
+        } else {
+            it->dormant = true;
+            it->chip = "LOCKED";
+            it->chip_icon = &ICON_LOCK;
+            it->show_price = true;
+            it->price = idx == LureSpoon ? LURE_COST_SPOON : LURE_COST_JIG;
+            snprintf(it->line1, sizeof(it->line1), "%s", "LOCKED - SHOP ONLY");
+        }
+        return;
+    }
+
+    // BAITS
+    uint8_t idx = sel < BaitCount ? sel : 0;
+    uint8_t charges = save->bait_count[idx];
+    if(charges > BAIT_MAX) charges = (uint8_t)BAIT_MAX;
+    it->name = BAITS[idx].name;
+    it->art = GEAR_BAIT_ART[idx];
+    it->charge_pips = true;
+    it->charge = charges;
+    it->equipped = save->bait_selected == idx;
+    if(charges > 0) {
+        it->rich = true;
+        it->chip = it->equipped ? "EQUIPPED" : "OWNED";
+        it->chip_icon = it->equipped ? &ICON_CHECK : &ICON_STAR;
+        snprintf(it->line1, sizeof(it->line1), "%s", BAITS[idx].desc);
+    } else {
+        it->dormant = true;
+        it->chip = it->equipped ? "EQUIPPED" : "EMPTY";
+        it->chip_icon = it->equipped ? &ICON_CHECK : &ICON_BAG;
+        snprintf(it->line1, sizeof(it->line1), "%s", "NO CHARGES LEFT");
+    }
+    snprintf(
+        it->line2,
+        sizeof(it->line2),
+        "CHARGES %u/%u",
+        (unsigned)charges,
+        (unsigned)BAIT_MAX);
+}
+
+// State chip in the shop's chip family (1 px frame + badge + FontPrimary
+// label); `invert` flashes it black on the denied cue and `pulse_badge` blinks
+// the badge behind the icon for the active item.
+static void gear_chip(
+    Canvas* canvas,
+    int32_t right_x,
+    int32_t y0,
+    const char* label,
+    const FxIcon* icon,
+    bool pulse_badge,
+    bool invert) {
+    canvas_set_font(canvas, FontPrimary);
+    int32_t tw = (int32_t)canvas_string_width(canvas, label);
+    int32_t w = tw + (icon != NULL ? 16 : 8);
+    int32_t x0 = right_x - w + 1;
+    Color fg = ColorBlack;
+    if(invert) {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, x0, y0, (size_t)w, 11);
+        fg = ColorWhite;
+    } else {
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_box(canvas, x0, y0, (size_t)w, 11);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_frame(canvas, x0, y0, (size_t)w, 11);
+    }
+    if(icon != NULL) {
+        if(pulse_badge) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_box(canvas, x0 + 1, y0 + 1, 9, 9);
+            icon_draw(canvas, x0 + 3, y0 + 3, icon, 1, ColorWhite);
+        } else {
+            icon_draw(canvas, x0 + 3, y0 + 3, icon, 1, fg);
+        }
+    }
+    canvas_set_color(canvas, fg);
+    canvas_draw_str(canvas, x0 + (icon != NULL ? 12 : 4), y0 + 9, label);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Boxed R / L rarity tier badge (same badge as the log collection rows).
+static void gear_tier_badge(Canvas* canvas, Rarity rarity, int32_t dx) {
+    const char* tier = rarity == RarityLegendary ? "L" : "R";
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 46 + dx, 24, 7, 7);
+    pix_draw(canvas, 48 + dx, 25, tier, 1, ColorWhite, false);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Card frame: single outer frame for dormant states, the trinket card's
+// double frame (+ gutter corner dots / creeping legendary hatch) when rich.
+static void gear_frame(Canvas* canvas, bool rich, bool legendary, uint32_t now_ms) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, 2, 19, 124, 38);
+    if(!rich) return;
+    canvas_draw_frame(canvas, 4, 21, 120, 34);
+    if(!legendary) {
+        canvas_draw_dot(canvas, 8, 20);
+        canvas_draw_dot(canvas, 119, 20);
+        canvas_draw_dot(canvas, 8, 55);
+        canvas_draw_dot(canvas, 119, 55);
+        return;
+    }
+    uint32_t phase = (now_ms / 100u) & 3u;
+    for(int32_t y = 20; y <= 55; y++) {
+        if(y == 20 || y == 55) {
+            for(int32_t x = 4; x <= 123; x++) {
+                if((((uint32_t)(x + y) + phase) & 3u) == 0u) canvas_draw_dot(canvas, x, y);
+            }
+        } else {
+            if((((uint32_t)(3 + y) + phase) & 3u) == 0u) canvas_draw_dot(canvas, 3, y);
+            if((((uint32_t)(124 + y) + phase) & 3u) == 0u) canvas_draw_dot(canvas, 124, y);
+        }
+    }
+}
+
+static void gear_tray(Canvas* canvas, int32_t dx) {
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 5 + dx, 22, 36, 32);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, 5 + dx, 22, 36, 32);
+}
+
+static void gear_tray_hatch(Canvas* canvas, int32_t dx, uint32_t now_ms) {
+    uint32_t phase = (now_ms / 100u) & 3u;
+    canvas_set_color(canvas, ColorBlack);
+    for(int32_t y = 23; y <= 52; y++) {
+        for(int32_t x = 6; x <= 39; x++) {
+            if((((uint32_t)(x + y) + phase) & 3u) == 0u) canvas_draw_dot(canvas, x + dx, y);
+        }
+    }
+}
+
+// Radial halo behind the preview art, sized by rarity; legendary breathes at
+// 150 ms (like the trinket card) and an equipped item's halo pulses at 400 ms.
+static void gear_halo(
+    Canvas* canvas,
+    int32_t dx,
+    Rarity rarity,
+    uint32_t now_ms,
+    bool equipped) {
+    int32_t r = 11;
+    uint8_t s = 7;
+    switch(rarity) {
+    case RarityLegendary:
+        r = ((now_ms / 150u) & 1u) != 0u ? 17 : 15;
+        s = 10;
+        break;
+    case RarityRare:
+        r = 14;
+        s = 9;
+        break;
+    case RarityUncommon:
+        r = 12;
+        s = 8;
+        break;
+    default:
+        break;
+    }
+    if(equipped && ((now_ms / 400u) & 1u) == 0u) {
+        r += 1;
+        s = (uint8_t)(s + 2u);
+    }
+    draw_bayer_halo(canvas, 23 + dx, 38, r, s, ColorBlack, 6 + dx, 23, 39 + dx, 52);
+}
+
+static void gear_draw_icon(Canvas* canvas, const char* const* art, int32_t dx) {
+    // 14x14 3-level art at 2x with the generated 1 px white outline: 30x30
+    // centred on the tray, rows 23..52, columns 8..37.
+    draw_spr3(canvas, art, GEAR_ART_SIZE, GEAR_ART_SIZE, 9 + dx, 24, 2, true, false, ColorBlack);
+}
+
+static void gear_lock_motif(Canvas* canvas, int32_t dx) {
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 15 + dx, 30, 16, 16);
+    icon_draw(canvas, 18 + dx, 32, &ICON_LOCK, 2, ColorBlack);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+static void gear_star(Canvas* canvas, int32_t x, int32_t y, bool mini) {
+    if(mini) {
+        static const uint8_t BITS[3] = {0x02, 0x07, 0x02};
+        canvas_set_color(canvas, ColorBlack);
+        for(int32_t r = 0; r < 3; r++) {
+            for(int32_t k = 0; k < 3; k++) {
+                if(BITS[r] & (1u << k)) canvas_draw_dot(canvas, x + 1 + k, y + 1 + r);
+            }
+        }
+        return;
+    }
+    draw_spr(canvas, &SPR_STAR, x, y, 1, 0);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+// Section strip under the card: one 5x5 dot per row (selected filled, the
+// shop's pager-dot language), n/N position and the shop's 400 ms chevrons.
+static void draw_gear_strip(
+    Canvas* canvas,
+    const GameState* state,
+    uint8_t rows,
+    uint8_t sel) {
+    int32_t total_w = (int32_t)rows * 9 - 4;
+    int32_t x0 = 64 - total_w / 2;
+    canvas_set_color(canvas, ColorBlack);
+    for(uint8_t i = 0; i < rows; i++) {
+        int32_t x = x0 + (int32_t)i * 9;
+        if(i == sel) {
+            canvas_draw_box(canvas, x, 58, 5, 5);
+        } else {
+            canvas_draw_frame(canvas, x, 58, 5, 5);
+        }
+    }
+    char pos[8];
+    snprintf(pos, sizeof(pos), "%u/%u", (unsigned)(sel + 1u), (unsigned)rows);
+    pix_draw(canvas, 119 - pix_width(pos, 1), 58, pos, 1, ColorBlack, false);
+    if(((state->now_ms / 400u) & 1u) == 0u) {
+        icon_draw(canvas, 3, 59, &ICON_CHEV_L, 1, ColorBlack);
+        icon_draw(canvas, 122, 59, &ICON_CHEV_R, 1, ColorBlack);
     }
     canvas_set_color(canvas, ColorBlack);
 }
@@ -728,6 +1119,9 @@ void draw_gear(Canvas* canvas, const GameState* state) {
     const SaveData* save = &state->save;
     uint8_t section = state->gear_section;
     if(section >= GEAR_SECTION_COUNT) section = GEAR_SECTION_TRINKETS;
+    uint8_t rows = gear_rows_for(section);
+    uint8_t sel = state->gear_cursor[section];
+    if(sel >= rows) sel = 0;
 
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
@@ -760,78 +1154,79 @@ void draw_gear(Canvas* canvas, const GameState* state) {
 
     canvas_draw_line(canvas, 2, 18, 125, 18);
 
-    // Five visible rows, scrolled to keep the selection centred.
-    uint8_t rows = gear_rows_for(section);
-    uint8_t sel = state->gear_cursor[section];
-    if(sel >= rows) sel = 0;
-    uint8_t first = 0;
-    if(rows > 5) {
-        if(sel > 2) first = (uint8_t)(sel - 2);
-        if(first + 5u > rows) first = (uint8_t)(rows - 5u);
-    }
+    GearItem it;
+    gear_item_info(state, section, sel, &it);
 
-    // Denied feedback: a short horizontal shake of the list.
+    // Denied feedback: horizontal shake of the card content + chip flash.
     int32_t dx = 0;
+    bool deny_flash = false;
     if(state->gear_denied_ms > 0 && state->gear_denied_ms < 250) {
-        dx = ((state->gear_denied_ms / 50u) & 1u) ? 1 : -1;
+        bool odd = ((state->gear_denied_ms / 50u) & 1u) != 0u;
+        dx = odd ? 1 : -1;
+        deny_flash = odd;
     }
+    bool pulse = ((state->now_ms / 400u) & 1u) == 0u;
 
-    for(uint8_t r = 0; r < 5 && (uint8_t)(first + r) < rows; r++) {
-        uint8_t idx = (uint8_t)(first + r);
-        int32_t y = 20 + (int32_t)r * 6;
-        char name[24];
-        char right[8];
-        bool checked = false;
-        right[0] = '\0';
-        if(section == GEAR_SECTION_TRINKETS) {
-            if(idx == 0) {
-                snprintf(name, sizeof(name), "NONE");
-                checked = (save->trinket_equipped == NO_TRINKET);
-            } else {
-                uint8_t id = (uint8_t)(idx - 1u);
-                bool owned = (save->trinkets_mask & (uint16_t)(1u << id)) != 0;
-                snprintf(name, sizeof(name), "%s", owned ? TRINKETS[id].name : "???");
-                checked = owned && save->trinket_equipped == id;
-                if(!owned) snprintf(right, sizeof(right), "---");
-            }
-        } else if(section == GEAR_SECTION_LURES) {
-            bool owned = (save->lures_mask & (uint8_t)(1u << idx)) != 0;
-            snprintf(name, sizeof(name), "%s", LURES[idx].name);
-            checked = owned && save->lure_selected == idx;
-            if(!owned) snprintf(right, sizeof(right), "---");
-        } else {
-            snprintf(name, sizeof(name), "%s", BAITS[idx].name);
-            checked = (save->bait_selected == idx);
-            snprintf(
-                right,
-                sizeof(right),
-                "%u/%u",
-                (unsigned)save->bait_count[idx],
-                (unsigned)BAIT_MAX);
-        }
-        draw_gear_row(canvas, y, name, right, checked, idx == sel, dx);
-    }
+    // Focus card.
+    gear_frame(canvas, it.rich, it.legendary, state->now_ms);
 
-    // One-line description of the highlighted row.
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, 4, 50, 124, 50);
-    const char* desc = "";
-    if(section == GEAR_SECTION_TRINKETS) {
-        if(sel == 0) {
-            desc = "NO TRINKET EQUIPPED";
+    gear_tray(canvas, dx);
+    if(it.dormant) {
+        gear_tray_hatch(canvas, dx, state->now_ms);
+        if(it.art != NULL) {
+            gear_draw_icon(canvas, it.art, dx);
         } else {
-            uint8_t id = (uint8_t)(sel - 1u);
-            bool owned = (save->trinkets_mask & (uint16_t)(1u << id)) != 0;
-            desc = owned ? TRINKETS[id].desc : "NOT FOUND YET";
+            gear_lock_motif(canvas, dx);
         }
-    } else if(section == GEAR_SECTION_LURES) {
-        bool owned = (save->lures_mask & (uint8_t)(1u << sel)) != 0;
-        desc = owned ? LURES[sel].desc : "LOCKED - BUY IN SHOP";
     } else {
-        desc = save->bait_count[sel] == 0 ? "NO CHARGES LEFT" : BAITS[sel].desc;
+        gear_halo(canvas, dx, it.rarity, state->now_ms, it.equipped);
+        gear_draw_icon(canvas, it.art, dx);
+        if(it.equipped) {
+            draw_brackets(canvas, 7 + dx, 24, 32, 28, 4, ColorBlack, 0);
+        }
     }
-    pix_draw_centered(canvas, 64, 53, desc, 1, ColorBlack, false);
+
+    // Right column: chip + tier badge, name, effect line, tier/charge line.
+    if(it.show_badge) gear_tier_badge(canvas, it.rarity, dx);
+    gear_chip(canvas, 121 + dx, 22, it.chip, it.chip_icon, it.equipped && pulse && !deny_flash, deny_flash);
+
     canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 46 + dx, 41, it.name);
+
+    gear_text(canvas, 46 + dx, 42, it.line1, ColorBlack);
+
+    if(it.show_price) {
+        char price[8];
+        snprintf(price, sizeof(price), "%u", (unsigned)it.price);
+        draw_coin(canvas, 46 + dx, 48);
+        canvas_set_color(canvas, ColorBlack);
+        gear_text(canvas, 54 + dx, 48, price, ColorBlack);
+    } else {
+        gear_text(canvas, 46 + dx, 48, it.line2, ColorBlack);
+    }
+    if(it.charge_pips) {
+        for(uint8_t i = 0; i < BAIT_MAX; i++) {
+            int32_t px = 93 + dx + (int32_t)i * 6;
+            canvas_set_color(canvas, ColorBlack);
+            if(i < it.charge) {
+                canvas_draw_box(canvas, px, 48, 5, 5);
+            } else {
+                canvas_draw_frame(canvas, px, 48, 5, 5);
+            }
+        }
+        canvas_set_color(canvas, ColorBlack);
+    }
+    if(it.star_pips > 0) {
+        int32_t n = (int32_t)it.star_pips;
+        int32_t px0 = 122 - (n * 7 - 2);
+        bool twinkle = it.legendary && !pulse;
+        for(int32_t i = 0; i < n; i++) {
+            gear_star(canvas, px0 + i * 7 + dx, 48, twinkle);
+        }
+    }
+
+    draw_gear_strip(canvas, state, rows, sel);
 }
 
 // ---------------------------------------------------------------------------
