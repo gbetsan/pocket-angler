@@ -9,11 +9,13 @@
 void draw_status(Canvas* canvas, const char* left, const char* right) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
+    // AlignTop adds the 8 px FontSecondary ascent; y = -1 puts the 7 px glyph
+    // ink in rows 0..6 as required by the playfield layout.
     if(left && left[0]) {
-        canvas_draw_str_aligned(canvas, 4, 0, AlignLeft, AlignTop, left);
+        canvas_draw_str_aligned(canvas, 4, -1, AlignLeft, AlignTop, left);
     }
     if(right && right[0]) {
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 0, AlignRight, AlignTop, right);
+        canvas_draw_str_aligned(canvas, SCREEN_W - 4, -1, AlignRight, AlignTop, right);
     }
 }
 
@@ -37,7 +39,7 @@ void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t
         for(int32_t x = -36; x < SCREEN_W; x += 36) {
             int32_t x0 = x + 36 - phase;
             int32_t x1 = x0 + 5 + row;
-            if(x1 < 0 || x0 > SCREEN_W) continue;
+            if(x1 < 0 || x0 >= SCREEN_W) continue;
             if(x0 < 0) x0 = 0;
             if(x1 > SCREEN_W - 1) x1 = SCREEN_W - 1;
             canvas_draw_line(canvas, x0, y, x1, y);
