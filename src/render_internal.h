@@ -41,6 +41,8 @@
 void draw_play_bar(Canvas* canvas, const GameState* state);
 void draw_spr(Canvas* canvas, const Spr* spr, int32_t x, int32_t y, uint8_t scale, uint8_t flags);
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);
+void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y);
+void draw_sky_clouds(Canvas* canvas, const GameState* state);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
