@@ -1,7 +1,7 @@
 # Pocket Angler — host simulator & browser dev loop
 
 A dev-only, hot-reload simulator for the pure C game modules in `../src/`
-(`game*.c`, `render*.c`, `save.c`, `game.h`, `sprites.h` - every source
+(`game/*.c`, `render/*.c`, `game/game.h`, `render/sprites.h` - every source
 except `main.c`, the Flipper glue).
 It compiles the game natively on the Mac against a tiny Flipper SDK shim
 (Canvas + InputKey), runs a 60 Hz loop, and streams the real 128×64 1-bit
@@ -10,7 +10,7 @@ framebuffer to a browser page with keyboard / on-screen gamepad input.
 No `.fap` build, no USB, no Emscripten, no npm packages:
 
 ```
-edit src/*  ─save─►  make -s sim (clang, ~0.2–0.4 s)  ─►  respawn sim (~30 ms)
+edit src/**  ─save─►  make -s sim (clang, ~0.2–0.4 s)  ─►  respawn sim (~30 ms)
                                                            │ stdout: 1024-byte frames
 browser <canvas> 128×64 ◄── SSE /events ◄── dev.mjs ◄──────┘
        │
@@ -29,7 +29,7 @@ make dev                  # builds ../src + shim, watches, serves http://127.0.0
 ```
 
 Open the printed URL (5173, or the next free port if it is busy). Edit
-any `../src/*.c` or `../src/*.h` file, save, and watch the browser update — the sim
+any `../src/**/*.c` or `../src/**/*.h` file, save, and watch the browser update — the sim
 process restarts on a fresh build, so the game starts from `game_init()` again.
 
 Requirements:
@@ -56,19 +56,21 @@ make smoke GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock
 make dev   GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock   # or prefix with GAME_SRC=... GAME_INC=...
 ```
 
-Defaults: `GAME_DIR=../src` (all `*.c` except `main.c`), `GAME_INC=../src`. Any `*.h` in `GAME_INC` is a
-build dependency, and switching `GAME_SRC`/`GAME_INC` always forces a relink
+Defaults: `GAME_DIR=../src` (all `*.c` in `src/` and one level of subfolders,
+except `main.c`), `GAME_INC=../src` (with `game/` and `render/` on the include
+path). Any `*.h` in `GAME_INC` or its subfolders is a build dependency, and
+switching `GAME_SRC`/`GAME_INC` always forces a relink
 (tracked in `build/config.stamp`). `dev.mjs` also reads `PORT` (default 5173)
 and `SIM_SEED` (default: random per build).
 
 ## Keeping the emulator out of the FAP build (important)
 
-`ufbt` collects an app's sources from the root directory using the glob in
-`application.fam`'s `sources`. The root manifest points only at the game
-modules:
+`ufbt` collects an app's sources from the root directory using the globs in
+`application.fam`'s `sources`. The glob is not recursive, so the root manifest
+lists both `src/` levels explicitly and points only at the game modules:
 
 ```python
-sources=["src/*.c*"],
+sources=["src/*.c*", "src/*/*.c*"],
 ```
 
 so this `emu/` folder (sim_main.c, shim/*.c, vendored u8g2) is never compiled
@@ -138,7 +140,8 @@ stderr : logs
 | `POST /reset`, `POST /quit` | Restart the game / stop the sim. |
 | `POST /launch` | Run `ufbt launch` in the repo root (optional; streams output on SSE). |
 
-`dev.mjs` watches `GAME_INC/*.c|*.h`, `emu/shim/` (+ `emu/include/`), `sim_main.c`
+`dev.mjs` watches `GAME_INC` recursively (`*.c`/`*.h` in `src/` and its
+subfolders), `emu/shim/` (+ `emu/include/`), `sim_main.c`
 and `emu/web/` (150 ms debounce). Builds use `make -s sim` with `clang` only;
 compile errors are reported over SSE and leave the previous sim untouched. The
 server binds to `127.0.0.1` and rejects POSTs whose `Host` header is not
@@ -221,11 +224,11 @@ our own sources build under `-Wall -Wextra`.
 ## Troubleshooting
 
 - **Port busy** — `dev.mjs` tries 5173, 5174, … and prints the final URL.
-- **Build error overlay on first start** — check that `../src/game.c` exists and
+- **Build error overlay on first start** — check that `../src/game/game.c` exists and
   compiles; the overlay shows clang's stderr and updates when you save.
 - **Blank screen** — the page only receives frames while connected; confirm
   the status line says *live* and a recent build time.
 - **`ufbt` fails at the repo root** — make sure `application.fam` still has
-  `sources=["src/*.c*"]` (see above).
+  `sources=["src/*.c*", "src/*/*.c*"]` (see above).
 - **Run on Flipper does nothing** — close qFlipper / Flipper Lab, use a USB
   data cable, and confirm `ufbt launch` works from the repo root in a terminal.
