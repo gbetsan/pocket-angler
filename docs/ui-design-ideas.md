@@ -33,24 +33,25 @@ What the numbers mean in practice:
 - Measure at runtime with `canvas_string_width()`; treat the §5 widths as expected values (they belong in the emulator smoke test).
 - Keep baselines <= 61 px: descenders need 2 px below the baseline and the panel ends at y = 63.
 
-### 1.2 Ten rules
+### 1.2 Eleven rules
 
-1. **One focal element per screen, one action per state.** If two things compete, hide one until the state resolves (during Wait there is no OK hint at all).
-2. **Rule of three for text.** Outside the scene, a gameplay screen carries at most three text bits: WHERE (top-left), ONE DATUM (top-right), ACTION (bottom hint bar). Menu screens replace the scene with a list and may show 4–6 text bits.
+1. **One focal element per screen, one action per state.** If two things compete, hide one until the state resolves (during Wait there is nothing to press).
+2. **Rule of three for text.** Outside the scene, a gameplay screen carries at most two text bits: WHERE (top-left) and ONE DATUM (top-right). Menu screens replace the scene with a list and may show 4–6 text bits.
 3. **Whitespace is the art direction.** Calm screens keep >= 50 % of pixels white (Wait: 3 text bits, one bobber, two shadow fish). Silence is the feature — and it is why the inverted band on Bite and the black band on the Catch card can be tiny and still feel loud.
 4. **Hierarchy by size, not decoration.** `FontPrimary` for titles, species names, list items, alert text; `FontSecondary` for everything else; `FontBigNumbers` for exactly one hero number per screen (catch size, price, trip score). Two fonts plus one hero number on a gameplay screen is the maximum.
 5. **1-bit contrast: area > texture > outline.** Solid black = what must be seen now (fish body, gauge fill edge, alert band). 50 % checker = in-between or unknown (partial gauge cell, unseen species, depth). 25 % dots = ambient haze. 1-px lines = waterline, ripples, rules only. Inversion is a once-per-screen resource: the alert band **or** the selection bar, never both.
 6. **No numbers in play.** Power, tension, distance, stamina and bite odds are shown as fill edge, fish position, bubbles and motion. Numbers appear only where the player decides (coins, price) and where they celebrate (size, score).
 7. **Motion replaces widgets.** A 2-px bobber dip is the nibble counter; a ring `r = 3 -> 5` ripple is the ring gauge; the gauge fill edge is the needle. Motion budget: one primary mover + at most two ambient movers; 1–2 px steps; ambient <= 1 Hz, critical cues 3–8 Hz.
-8. **Hide secondary info until needed.** Species is unknown until landed; rarity only on the card and in the log; coins only on Dock screens; `OK:STRIKE` appears only when a strike is valid — showing it earlier teaches the reflex that spooks the fish.
+8. **Hide secondary info until needed.** Species is unknown until landed; rarity only on the card and in the log; coins only on Dock screens; the strike cue appears only when a strike is valid — showing it earlier teaches the reflex that spooks the fish.
 9. **Timing windows beat urgency graphics.** Strike window 1.1 s (+0.15 s per rod level), burst telegraph 400 ms before the burst, slack grace 1.5 s, 120 ms input lockout after every transition. No countdown timers anywhere.
 10. **Every sound has a visual twin on the same frame** (badge, invert, dip, fill edge). Sound is optional reinforcement: the piezo is shrill and the battery is small.
+11. **No hint bar, no button instructions (2026-12-30).** Controls are self-explanatory: do not draw a bottom hint bar or on-screen text that explains what buttons do (`OK:BUY`, `BACK:DOCK`, `OK:NEXT`, `OK:STRIKE`, etc.). Show the world and the state, not the controller. Older sections and wireframes in this file that show a `KEY:VERB` hint bar are superseded by this rule.
 
 ---
 
 ## 2. Flipper conventions worth following
 
-- **Bottom hint bar.** Band y 52..63; `FontSecondary`, baseline y 61; left group at x = 4, right group right-aligned to x = 124; format `KEY:VERB`, two spaces between pairs, OK first, Back last; <= 22 chars. Verbs are short imperatives: CAST, LOCK, STRIKE, PAUSE, DOCK, BUY, VIEW, NEXT, EXIT, RESUME. Show only hints valid now; when OK is invalid, omit it (Wait shows only `BACK:PAUSE`, right-aligned as a lone Back hint conventionally is).
+- **No hint bar / no button-instruction text.** Do not draw a bottom hint bar or on-screen text explaining what buttons do (`OK:...`, `BACK:...`, `KEY:VERB`); controls are self-explanatory. The bottom band (rows 52..63) is free for scene, HUD or whitespace, and must never be used to narrate the controller. Where wireframes later in this document still show a hint bar, rule 1.2 #11 wins.
 - **Back means one thing per screen.** In play: Pause (never cancels a cast, reel or fight). In submenus: previous level. Log/Shop/Pause: back where you came from. Dock: Title. Title: exit app (save first). Pause's default row is RESUME and Back also resumes, so leaving a trip takes two deliberate presses.
 - **Minimal chrome.** A FAP owns all 128 x 64: no title bars, no frames around lists, no dividers "for structure". The top strip is two text runs at (4, 9) and (124, 9) with nothing between. Indicators are content (`< 1/2 >`), not decoration.
 - **Top-right status.** Exactly one datum, right-aligned at x = 124, baseline y = 9, `FontSecondary`: trip progress `2/6` during a trip; coins `$520` on Title, Dock and Shop; page `< 1/2 >` in Log. Never two values; never an alert (alerts live in the bottom band and on the focal element).

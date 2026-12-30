@@ -1,0 +1,161 @@
+{
+  "format": "Pocket Angler 01 sprite sources",
+  "levels": "# ink, - opaque white, . clear",
+  "layout": "fish/<species>/<size>/{frame_a.txt,frame_b.txt,meta.json}",
+  "byte_formula": "2 * h * ceil(w / 8) per frame",
+  "species": [
+    {
+      "species": "minnow",
+      "title": "Minnow",
+      "sizes": {
+        "normal": {
+          "w": 11,
+          "h": 5,
+          "rb": 2,
+          "bytes_per_frame": 20,
+          "frames": 2,
+          "frame_set_bytes": 40,
+          "dir": "fish/minnow/normal"
+        },
+        "large": {
+          "w": 15,
+          "h": 7,
+          "rb": 2,
+          "bytes_per_frame": 28,
+          "frames": 2,
+          "frame_set_bytes": 56,
+          "dir": "fish/minnow/large"
+        }
+      }
+    },
+    {
+      "species": "perch",
+      "title": "Perch",
+      "sizes": {
+        "normal": {
+          "w": 14,
+          "h": 7,
+          "rb": 2,
+          "bytes_per_frame": 28,
+          "frames": 2,
+          "frame_set_bytes": 56,
+          "dir": "fish/perch/normal"
+        },
+        "large": {
+          "w": 18,
+          "h": 9,
+          "rb": 3,
+          "bytes_per_frame": 54,
+          "frames": 2,
+          "frame_set_bytes": 108,
+          "dir": "fish/perch/large"
+        }
+      }
+    },
+    {
+      "species": "bream",
+      "title": "Bream",
+      "sizes": {
+        "normal": {
+          "w": 14,
+          "h": 8,
+          "rb": 2,
+          "bytes_per_frame": 32,
+          "frames": 2,
+          "frame_set_bytes": 64,
+          "dir": "fish/bream/normal"
+        },
+        "large": {
+          "w": 18,
+          "h": 10,
+          "rb": 3,
+          "bytes_per_frame": 60,
+          "frames": 2,
+          "frame_set_bytes": 120,
+          "dir": "fish/bream/large"
+        }
+      }
+    },
+    {
+      "species": "pike",
+      "title": "Pike",
+      "sizes": {
+        "normal": {
+          "w": 16,
+          "h": 6,
+          "rb": 2,
+          "bytes_per_frame": 24,
+          "frames": 2,
+          "frame_set_bytes": 48,
+          "dir": "fish/pike/normal"
+        },
+        "large": {
+          "w": 22,
+          "h": 8,
+          "rb": 3,
+          "bytes_per_frame": 48,
+          "frames": 2,
+          "frame_set_bytes": 96,
+          "dir": "fish/pike/large"
+        }
+      }
+    },
+    {
+      "species": "catfish",
+      "title": "Catfish",
+      "sizes": {
+        "normal": {
+          "w": 16,
+          "h": 7,
+          "rb": 2,
+          "bytes_per_frame": 28,
+          "frames": 2,
+          "frame_set_bytes": 56,
+          "dir": "fish/catfish/normal"
+        },
+        "large": {
+          "w": 20,
+          "h": 9,
+          "rb": 3,
+          "bytes_per_frame": 54,
+          "frames": 2,
+          "frame_set_bytes": 108,
+          "dir": "fish/catfish/large"
+        }
+      }
+    },
+    {
+      "species": "golden_carp",
+      "title": "Golden Carp",
+      "sizes": {
+        "normal": {
+          "w": 15,
+          "h": 8,
+          "rb": 2,
+          "bytes_per_frame": 32,
+          "frames": 2,
+          "frame_set_bytes": 64,
+          "dir": "fish/golden_carp/normal"
+        },
+        "large": {
+          "w": 19,
+          "h": 10,
+          "rb": 3,
+          "bytes_per_frame": 60,
+          "frames": 2,
+          "frame_set_bytes": 120,
+          "dir": "fish/golden_carp/large"
+        }
+      }
+    }
+  ],
+  "totals": {
+    "frames": 24,
+    "size_classes": 12,
+    "normal_bytes_per_frame_set": 164,
+    "large_bytes_per_frame_set": 304,
+    "normal_frames_2x_bytes": 328,
+    "large_frames_2x_bytes": 608,
+    "all_frames_bytes": 936
+  }
+}

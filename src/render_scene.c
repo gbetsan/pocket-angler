@@ -1,20 +1,185 @@
-// Pocket Angler - shared drawing primitives: status line, sky, water column,
+// Pocket Angler - shared drawing primitives: play top bar, sky, water column,
 // seabed, boat + rod pose, lure / ripple / badge, fish sprites and the fish
 // population, line sag and the tension gauge.
 
 #include "game.h"
+#include "render_bar_art.h"
 #include "render_internal.h"
 #include "sprites.h"
 
-void draw_status(Canvas* canvas, const char* left, const char* right) {
+#include <stdio.h>
+#include <string.h>
+
+// ---------------------------------------------------------------------------
+// Play top bar (rows 0..6): trip pager, cast meter / icon + pips, star badge,
+// 3x5 outlined coin count.
+// ---------------------------------------------------------------------------
+
+static void dot_col(Canvas* c, int x, int y, Color col) {
+    if(x < 0 || x > 127 || y < 0 || y > 63) return;
+    canvas_set_color(c, col);
+    canvas_draw_dot(c, x, y);
+}
+
+// 5x5 ink origin (x5, y5) -> 7x7 auto-outlined sprite at (x5-1, y5-1).
+static void bar_icon7(Canvas* c, const uint8_t* ink, const uint8_t* mask, int x5, int y5) {
+    for(int r = 0; r < 7; r++) {
+        for(int k = 0; k < 7; k++) {
+            if(!(mask[r] & (1u << k))) continue;
+            bool inked = (ink[r] & (1u << k)) != 0;
+            dot_col(c, x5 - 1 + k, y5 - 1 + r, inked ? ColorBlack : ColorWhite);
+        }
+    }
+}
+
+// 50% checker inside (x,y,w,h), absolute parity.
+static void bar_checker(Canvas* c, int x, int y, int w, int h) {
+    for(int r = 0; r < h; r++) {
+        for(int k = 0; k < w; k++) {
+            if((((x + k) + (y + r)) & 1) == 0) {
+                dot_col(c, x + k, y + r, ColorBlack);
+            }
+        }
+    }
+}
+
+// 7x7 sweet / perfect star badge: CHK50 pad at x=81 + outlined star on top.
+static void bar_star_badge(Canvas* c, int x) {
+    bar_checker(c, x, 0, 7, 7);
+    bar_icon7(c, ICON7_STAR_INK, ICON7_STAR_MASK, x + 1, 1); // ink star x+1..x+5, rows 1..5
+}
+
+static uint8_t bar_font3_index(char ch) {
+    if(ch >= '0' && ch <= '9') return (uint8_t)(ch - '0');
+    if(ch == 'K') return 10;
+    if(ch == 'M') return 11;
+    return 12; // '+'
+}
+
+// 3x5 outlined text: white 1-px halo, then ink; 4 px advance, rows 1..5.
+static void bar_text3(Canvas* c, const char* s, int x, int y) {
+    int n = (int)strlen(s);
+    for(int i = 0; i < n; i++) {
+        uint16_t g = FONT3_SUBSET[bar_font3_index(s[i])];
+        for(int r = 0; r < 5; r++) {
+            for(int k = 0; k < 3; k++) {
+                if(!(g & (1u << (r * 3 + k)))) continue;
+                for(int dr = -1; dr <= 1; dr++) {
+                    for(int dk = -1; dk <= 1; dk++) {
+                        dot_col(c, x + i * 4 + k + dk, y + r + dr, ColorWhite);
+                    }
+                }
+            }
+        }
+    }
+    for(int i = 0; i < n; i++) {
+        uint16_t g = FONT3_SUBSET[bar_font3_index(s[i])];
+        for(int r = 0; r < 5; r++) {
+            for(int k = 0; k < 3; k++) {
+                if(g & (1u << (r * 3 + k))) {
+                    dot_col(c, x + i * 4 + k, y + r, ColorBlack);
+                }
+            }
+        }
+    }
+}
+
+static void bar_coins(Canvas* c, uint32_t coins) {
+    char buf[12];
+    if(coins < 10000u) {
+        snprintf(buf, sizeof(buf), "%lu", (unsigned long)coins);
+    } else if(coins < 1000000u) {
+        snprintf(buf, sizeof(buf), "%luK", (unsigned long)(coins / 1000u));
+    } else {
+        snprintf(buf, sizeof(buf), "1M+");
+    }
+    int w = (int)strlen(buf) * 4 - 1;
+    int x0 = 124 - w;
+    bar_icon7(c, ICON7_COIN_INK, ICON7_COIN_MASK, x0 - 7, 1);
+    bar_text3(c, buf, x0, 1);
+}
+
+// 3x5 pips: 0 hollow, 1 solid, 2 checker partial (reel in-progress half-pip).
+static void bar_pip(Canvas* c, int x, int state) {
+    if(state == 1) {
+        canvas_set_color(c, ColorBlack);
+        canvas_draw_box(c, x, 1, 3, 5);
+    } else if(state == 2) {
+        bar_checker(c, x, 1, 3, 5);
+    } else {
+        canvas_set_color(c, ColorBlack);
+        canvas_draw_frame(c, x, 1, 3, 5);
+    }
+}
+
+// Cast strength, Option A: 19-px hairline (x=60..78), sweet ticks, 1x5 cursor.
+static void bar_cast_meter(Canvas* c, const GameState* state) {
+    int32_t p = game_power(state);
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_line(c, 60, 3, 65, 3); // near
+    canvas_draw_line(c, 67, 3, 71, 3); // mid   (gaps at 66 and 72 = 334 / 667)
+    canvas_draw_line(c, 73, 3, 78, 3); // far
+    static const uint8_t SWEET_X[3] = {64, 69, 76};
+    for(uint8_t i = 0; i < 3; i++) {
+        canvas_draw_line(c, SWEET_X[i], 2, SWEET_X[i], 4);
+    }
+    if(state->cast_charging || p > 0) {
+        int32_t cx = 60 + (p * 18 + 500) / 1000;
+        canvas_draw_line(c, cx, 1, cx, 5);
+    }
+}
+
+// Rows 0..6: call from draw_cast / draw_wait / draw_fight / draw_retrieve.
+void draw_play_bar(Canvas* canvas, const GameState* state) {
+    uint8_t cur = game_cast_number(state);
+    bool pop = state->screen == ScreenWait && state->lure_age_ms < 120;
     canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
-    if(left && left[0]) {
-        canvas_draw_str_aligned(canvas, 4, 0, AlignLeft, AlignTop, left);
+    for(uint8_t i = 1; i <= TRIP_CASTS; i++) {
+        int32_t x = 4 + (int32_t)(i - 1) * 7;
+        if(i == cur) {
+            canvas_draw_box(canvas, x, 1, 4, 4);
+        } else {
+            canvas_draw_box(canvas, x + 1, 2, 2, 2);
+        }
     }
-    if(right && right[0]) {
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 0, AlignRight, AlignTop, right);
+    if(pop) {
+        int32_t x = 4 + (int32_t)(cur - 1) * 7;
+        canvas_draw_frame(canvas, x - 1, 0, 6, 6);
     }
+    switch(state->screen) {
+    case ScreenCast: {
+        bar_cast_meter(canvas, state);
+        if(state->cast_charging && game_cast_sweet(state) &&
+           ((state->now_ms / 140u) % 2u) == 0) {
+            bar_star_badge(canvas, 81);
+        }
+        break;
+    }
+    case ScreenRetrieve: {
+        int32_t lit_f = game_reel_progress(state) * 5; // thousandths of a pip
+        bar_icon7(canvas, ICON7_REEL_INK, ICON7_REEL_MASK, 53, 1);
+        for(int i = 0; i < 5; i++) {
+            int st = 0;
+            if(lit_f >= (i + 1) * 1000) {
+                st = 1;
+            } else if(lit_f > i * 1000 && (lit_f - i * 1000) >= 500) {
+                st = 2;
+            }
+            bar_pip(canvas, 60 + i * 4, st);
+        }
+        break;
+    }
+    default: { // ScreenWait, ScreenFight
+        bar_icon7(canvas, ICON7_BAIT_INK, ICON7_BAIT_MASK, 53, 1);
+        int lit = state->save.bait_charges;
+        for(int i = 0; i < 5; i++) {
+            bar_pip(canvas, 60 + i * 4, i < lit ? 1 : 0);
+        }
+        if(state->cast_perfect) bar_star_badge(canvas, 81);
+        break;
+    }
+    }
+    bar_coins(canvas, state->save.coins);
 }
 
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
@@ -117,7 +282,7 @@ static RodPose boat_pose(int32_t base_x, int32_t water_y, int32_t bend, int32_t 
     p.lean = (2 * pull + 500) / 1000;
 
     // Mid joint: midpoint of hand/tip arched upward by the bow amount,
-    // never above row 8 (water_y - 10) so it stays clear of the status line.
+    // never above row 8 (water_y - 10) so it stays clear of the top bar.
     int32_t bow = (3 * pull + 500) / 1000;
     p.mx = (p.hx + p.tx) / 2;
     p.my = (p.hy + p.ty) / 2 - bow;

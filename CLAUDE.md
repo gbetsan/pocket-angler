@@ -17,5 +17,7 @@
   only on the SDK's `<gui/canvas.h>` / `<input/input.h>` - never on furi/storage.
 - `src/main.c` is the only file that includes furi headers.
 - Stay inside the files needed for the task; don't rework unrelated screens.
-- Keep the 128x64 1-bit layout: no bottom hint bar; status line rows 0..6,
-  waterline rows 18.., water column to row 57, seabed 58..63, HUD panel 52..63.
+- Keep the 128x64 1-bit layout: no bottom hint bar and no on-screen
+  button-instruction text (`OK:...`, `BACK:...`, `KEY:VERB`) - controls are
+  self-explanatory; status line rows 0..6, waterline rows 18.., water column to
+  row 57, seabed 58..63, HUD panel 52..63.
