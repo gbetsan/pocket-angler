@@ -1,5 +1,5 @@
 // Pocket Angler - layout constants and draw helpers shared by the renderer
-// modules (render_scene.c, render_play.c, render_menus.c).
+// modules (scene.c, entities.c, hud.c, play.c, menus.c, dock.c).
 //
 // Pure drawing declarations: Canvas + GameState only, no furi/storage.
 
@@ -30,11 +30,12 @@
 #define BOAT_X 8 // left edge of the hull
 #define ROD_ARC 4 // cast arc height (kept under the status line)
 
-// Shared scene primitives (render_scene.c)
-void draw_status(Canvas* canvas, const char* left, const char* right);
+// Scene background (scene.c)
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
+
+// Scene entities (entities.c)
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty);
 int32_t arc_offset(int32_t t);
@@ -56,18 +57,23 @@ void draw_line_rope(
     int32_t tip_y,
     int32_t end_x,
     int32_t end_y);
+
+// HUD (hud.c)
+void draw_status(Canvas* canvas, const char* left, const char* right);
 void draw_tension_gauge(Canvas* canvas, const GameState* state);
 
-// Play screens (render_play.c)
+// Play screens (play.c)
 void draw_cast(Canvas* canvas, const GameState* state);
 void draw_wait(Canvas* canvas, const GameState* state);
 void draw_retrieve(Canvas* canvas, const GameState* state);
 void draw_fight(Canvas* canvas, const GameState* state);
 
-// Menu / card screens (render_menus.c)
+// Menu / card screens (menus.c)
 void draw_title(Canvas* canvas, const GameState* state);
 void draw_mode_select(Canvas* canvas, const GameState* state);
-void draw_dock(Canvas* canvas, const GameState* state);
 void draw_result(Canvas* canvas, const GameState* state);
 void draw_summary(Canvas* canvas, const GameState* state);
 void draw_pause(Canvas* canvas, const GameState* state);
+
+// Dock screen (dock.c)
+void draw_dock(Canvas* canvas, const GameState* state);
