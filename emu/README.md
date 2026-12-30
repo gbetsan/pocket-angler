@@ -3,7 +3,7 @@
 A dev-only, hot-reload simulator for the pure C game modules in `../src/`
 (`game/*.c`, `render/*.c`, `game/game.h`, `render/sprites.h` - every source
 except `main.c`, the Flipper glue).
-It compiles the game natively on the Mac against a tiny Flipper SDK shim
+It compiles the game natively on the host against a tiny Flipper SDK shim
 (Canvas + InputKey), runs a 60 Hz loop, and streams the real 128×64 1-bit
 framebuffer to a browser page with keyboard / on-screen gamepad input.
 
@@ -34,7 +34,7 @@ process restarts on a fresh build, so the game starts from `game_init()` again.
 
 Requirements:
 
-- macOS (Linux works too): `clang` (Xcode Command Line Tools) and `make`.
+- Linux or macOS: `clang` and `make`.
 - `node` ≥ 18 (tested on Node 22) for the dev server. Zero npm dependencies;
   `make sim` / `make smoke` do not need Node at all.
 - No Emscripten, no Python, no `ufbt` for the simulator.

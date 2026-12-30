@@ -126,7 +126,8 @@ src/
     menus.c         title, mode select, result, summary, pause
     dock.c          dock screen (cast/shop/log tabs)
     sprites.h       12x5 fish bitmaps (left- and right-facing) - generated
-tools/gen_sprites.py  regenerate src/render/sprites.h from ASCII art
+tools/              test harnesses, device mocks, perf/equivalence checks and
+                    gen_sprites.py (see "Tools & test harnesses")
 emu/                host simulator + browser hot-reload dev loop (dev only)
 docs/               research notes (see below)
 ```
@@ -153,6 +154,47 @@ against a small SDK shim with the firmware's vendored u8g2 fonts (pixel-exact),
 streams the 1024-byte framebuffer to the browser at 60 Hz and rebuilds /
 restarts the sim whenever a file in `src/` is saved. Keyboard: arrows or WASD,
 Enter/Space/Z = OK, Esc/Backspace/X = Back.
+
+## Tools & test harnesses
+
+Everything under `tools/` is developer/CI-only: `application.fam` only lists
+`src/*.c*` and `src/*/*.c*`, so none of these harnesses is compiled into the
+`.fap`. They need `clang`/`cc`, `python3` (sprites only) and, for the device
+harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
+
+| Tool | What it proves | How to run |
+|---|---|---|
+| `tools/gen_sprites.py` | `src/render/sprites.h` is exactly reproducible from the ASCII art | `python3 tools/gen_sprites.py && git diff --exit-code src/render/sprites.h` |
+| `tools/hunt-core-checks.c` | deterministic core-fix checks: symmetric fish bob, zero-catch trip-end save point, thrash telegraph window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks` |
+| `tools/verify-autoplay.c` | pure-game autoplay sweep: full cast -> wait -> strike -> fight trips across seeds/frame rates, checking every seed stays catchable | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay && /tmp/verify-autoplay` |
+| `tools/perf-game-trace.c` | deterministic simulation trace: hashes the whole `GameState` + accessors after every update (proves the sim perf pass is bit-exact) and benchmarks a long session | `cc -std=c11 -O2 -w -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/perf-game-trace.c src/game/*.c -o /tmp/g && /tmp/g trace 400` |
+| `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
+| `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
+| `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
+
+### Verification gates
+
+Run these before landing changes on `dev`:
+
+```bash
+make -s -C emu clean
+make -s -C emu sim
+make -s -C emu smoke
+# expect "985 ink pixels" and a 1034-byte emu/build/smoke.pbm
+
+make build        # or .venv/bin/ufbt
+# expect INSTALL dist/pocket_angler.fap and "APPCHK ... Target: 7, API: 88.2";
+# the compile database (.vscode/compile_commands.json) must list one CC entry
+# per src/**/*.c (currently 18); tools/ and emu/ must not appear there
+
+sh tools/device-furi-sim.sh    # CAUGHT; --queue dropped=0
+sh tools/device-furi-fw.sh     # CAUGHT; vp_lockup_warnings=0
+
+# ASan+UBSan over the deterministic sim trace
+clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
+  -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 \
+  tools/perf-game-trace.c src/game/*.c -o /tmp/g_san && /tmp/g_san trace 400
+```
 
 ## Modes & roadmap
 
