@@ -243,6 +243,9 @@ void fight_update(GameState* state, int32_t dt) {
     if(state->distance_milli < 0) state->distance_milli = 0;
     if(state->distance_milli > 1000 * MILLI) state->distance_milli = 1000 * MILLI;
 
+    state->telegraph = state->bursts_left > 0 && !state->bursting &&
+                       state->burst_phase_ms >= state->burst_period_ms - THRASH_WARN_MS;
+
     if(state->distance_milli <= 0) {
         land_fish(state);
         return;
