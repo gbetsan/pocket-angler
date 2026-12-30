@@ -13,4 +13,5 @@ dist/
 .venv/
 __pycache__/
 .DS_Store
-.claude/
+.claude/*
+!.claude/skills/
