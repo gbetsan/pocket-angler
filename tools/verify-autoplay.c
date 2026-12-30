@@ -70,6 +70,12 @@ static int play_trip(GameState* s, int frame_ms, int hold_ms, int strategy, int 
             game_update(s, (uint32_t)frame_ms);
             for(int i = 0; i < 2000 && s->result_age_ms < 400; i++) game_update(s, (uint32_t)frame_ms);
             tap(s, InputKeyOk);
+            // A trinket drop opens a second card (ResultTrinket) before the
+            // cast advances: keep pressing OK while the result card stays up.
+            for(int k = 0; k < 3 && s->screen == ScreenResult; k++) {
+                for(int i = 0; i < 2000 && s->result_age_ms < 400; i++) game_update(s, (uint32_t)frame_ms);
+                tap(s, InputKeyOk);
+            }
         }
         if(s->screen == ScreenSummary) break;
     }
