@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wave styles</title>
+<style>
+:root{color-scheme:dark;--w:320px}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-content:center;grid-template-columns:repeat(auto-fit,var(--w));gap:28px 32px;padding:28px 16px;background:#1b1d20;color:#c9c6c0;font:500 14px/1 system-ui,sans-serif}
+figure{margin:0;width:var(--w)}
+canvas{display:block;width:100%;aspect-ratio:2/1;image-rendering:pixelated;border-radius:4px;background:#fe8a2c}
+figcaption{padding-top:10px}
+/* whole multiples of 128 keep every pixel square */
+@media(min-width:420px){:root{--w:384px}}
+@media(min-width:1100px){:root{--w:512px}body{grid-template-columns:repeat(2,var(--w))}}
+@media(min-width:1360px) and (min-height:760px){:root{--w:640px}}
+</style>
+</head>
+<body>
+<figure><canvas width="128" height="64" role="img" aria-label="Rolling swell with shaded faces"></canvas><figcaption>1 Swell</figcaption></figure>
+<figure><canvas width="128" height="64" role="img" aria-label="Calm water with layered flowing current lines"></canvas><figcaption>2 Current</figcaption></figure>
+<figure><canvas width="128" height="64" role="img" aria-label="Curling breakers throwing spray"></canvas><figcaption>3 Breakers</figcaption></figure>
+<figure><canvas width="128" height="64" role="img" aria-label="Night water lit by the moon and a lantern"></canvas><figcaption>4 Night</figcaption></figure>
+<script>
+const S={"BOAT":["...............###......","...#################....","..#################-#...",".#####################..",".###------##------####..","..###################...","....###############.....","......##########........"],"ANGLER_REST":["..####..",".######.","..##-#..","..####..",".##-###.",".######.",".######.","..####.."],"LURE":["..##.",".##-#",".#-##","..##.","..#.."],"KELP_A":["...##.","..##.#","...-#.","..###.",".##.#.","..##..","..#-#.",".##.##","..##..","..##.#"],"KELP_B":["..##..",".##.#.","..-#..",".###..","##.#..",".##...",".#-#..","##.##.",".##...",".##.#."],"WEED":[".##.","#-.#",".##.","###.",".###"],"ROCK_A":["...###..",".#--###.","#-######","########"],"SHELL":["..#..",".#-#.","#####"],"STARFISH":["..#..",".###.","##-##",".###.",".#.#."],"CLOUD":["........####------------","......##----##--####----","....##--------##----##--","...#------------------#-","..#--------------------#",".######################-"],"CARP_O":["....--------.....","..---######------",".--#########--##-","--###-#-#-######-","-##-####-#-####--","-####-#-#-#####--","--##############-",".--#########--##-","..---######------","....--------....."],"PERCH_O":["...--------.....","..--######------",".--#########-##-","--#-#-##-#-####-","-#######-#-###--","--###-#########-",".--#########-##-","..---#####------","....-------....."]};
+const W=128,H=64,WY=18,BED=58,BX=20,TAU=Math.PI*2;
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay=(x,y)=>BAYER[(y&3)*4+(x&3)];
+const mod=(a,n)=>((a%n)+n)%n, clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let fb=new Uint8Array(W*H);
+function px(x,y,v=1){x=Math.round(x);y=Math.round(y);if(x>=0&&x<W&&y>=0&&y<H)fb[y*W+x]=v}
+// 3-level sprite: # ink, - opaque white, . clear; halo = 1 px white outline
+function spr(rows,x,y,{halo=false,flip=false}={}){
+  x=Math.round(x);y=Math.round(y);const w=rows[0].length;
+  const at=(r,c)=>(rows[r]||'')[flip?w-1-c:c]||'.';
+  if(halo)rows.forEach((_,r)=>{for(let c=0;c<w;c++)if(at(r,c)!=='.')for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)px(x+c+b,y+r+a,0)});
+  rows.forEach((_,r)=>{for(let c=0;c<w;c++){const k=at(r,c);if(k!=='.')px(x+c,y+r,k==='#'?1:0)}});
+}
+function line(x0,y0,x1,y1,v=1){const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);for(let i=0;i<=n;i++)px(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,v)}
+function bed(t){
+  for(let y=BED;y<H;y++)for(let x=0;x<W;x++)px(x,y,0);
+  for(let x=4;x<W;x+=9){px(x,BED+2);px(x+4,BED+3)}
+  const k=t*2&1?S.KELP_B:S.KELP_A;spr(k,10,BED-9);spr(k,83,BED-9);
+  spr(S.WEED,52,BED-4);spr(S.ROCK_A,36,BED+1);spr(S.STARFISH,68,BED+1);spr(S.SHELL,116,BED+1);
+  line(0,BED,W-1,BED);
+}
+function fish(t){
+  spr(S.CARP_O,mod(t*7,170)-25,33+Math.sin(t)*1.2,{flip:true});
+  spr(S.PERCH_O,140-mod(t*5+70,175),45+Math.sin(t*1.3));
+}
+function boat(y,t,halo){
+  y=Math.round(y);
+  spr(S.ANGLER_REST,BX+5,y-11,{halo});spr(S.BOAT,BX-1,y-5,{halo});
+  line(BX+11,y-6,BX+19,y-8);line(BX+19,y-8,BX+26,y-10);
+  const lx=74+Math.sin(t*.9)*2;
+  for(let i=0;i<=30;i++){const u=i/30;px(BX+26+(lx-BX-26)*u,y-10+(38-y+10)*(u*.55+u*u*.45))}
+  spr(S.LURE,lx-2,38,{halo:true});
+}
+const cloud=(t,o,y)=>spr(S.CLOUD,mod(t*3+o,170)-28,y);
+
+// 1. Travelling swell, faces lit by slope through the Bayer matrix
+function swell(t){
+  const s=x=>{const p=x/52*TAU-t*1.5,q=p+.55*Math.sin(p);
+    return WY+2-5.4*Math.pow(.5+.5*Math.cos(q),1.5)+.6*Math.sin(x*.42+t*2)};
+  cloud(t,70,4);cloud(t,150,8);
+  for(let x=0;x<W;x++){
+    const y=Math.round(s(x)),slope=s(x+3)-s(x-3);
+    for(let yy=y;yy<BED;yy++)px(x,yy,0);
+    px(x,y);if(slope>1.2)px(x,y+1);
+    const e=clamp(5+slope*3.4,0,15),deep=4+e*.55;
+    for(let d=2;d<deep;d++)if(e*(1-d/deep)*1.25>bay(x,y+d))px(x,y+d);
+  }
+  fish(t);bed(t);
+  boat((s(BX+4)+s(BX+11)+s(BX+18))/3,t,true);
+}
+
+// 2. Rotated bit rows: each row slides at its own speed, thinning with depth
+const ROWS=[[2,0x3f8fe1f8,9],[3,0x0f03c07c,9],[5,0x7e01f80e,-6],[6,0x1c007003,-6],[9,0x03f0001e,4],[13,0x3c000380,-3],[18,0x000f8000,2]];
+function current(t){
+  cloud(t,40,5);
+  const s=x=>WY+Math.sin(x*.11+t*1.4)*.8;
+  for(const [d,bits,v] of ROWS)for(let x=0;x<W;x++){
+    const b=mod(Math.floor(x+t*v+d*5),64)>>1;
+    if(bits>>>b&1)px(x,WY+d+Math.round(Math.sin(x*.11+t*1.4-d*.5)*.7));
+  }
+  for(let x=0;x<W;x++){const y=Math.round(s(x));px(x,y);px(x,y+1,mod(Math.floor(x-t*8),16)<10?1:0)}
+  fish(t);bed(t);boat(s(BX+11),t,true);
+}
+
+// 3. Masked curling crests: white lip over a solid barrel, plus spray
+const CURL=[
+'.........#####............................',
+'......###-----##..........................',
+'....##-----##---#.........................',
+'...#-----####.#--#........................',
+'..#-----#####..#-#........................',
+'.#-----######...#.........................',
+'#------######...........................##',
+'-------#######.......................###--',
+'--------########################.####-----'];
+const CW=CURL[0].length;
+function breakers(t){
+  cloud(t,100,3);
+  const off=Math.floor(t*12),top=WY-6,low=top+9;
+  for(let x=0;x<W;x++){
+    const c=mod(x-off,CW);
+    for(let r=0;r<9;r++){const k=CURL[r][c];if(k!=='.')px(x,top+r,k==='#'?1:0)}
+    const e=c<7?5:c<17?14:c<30?8:3;
+    for(let d=0;d<8;d++)if(e*(1-d/8)>bay(c,d))px(x,low+d);
+  }
+  for(let n=-1;n<4;n++)for(let i=0;i<4;i++){
+    const p=mod(t*1.3+i*.27+n*.4,1),x0=n*CW+mod(off,CW)+15;
+    px(x0+i+p*8,top+1-Math.sin(p*Math.PI)*4+p*(5+i%2));
+  }
+  const c=mod(BX+11-off,CW),lift=3*Math.pow(.5+.5*Math.cos((c-10)/CW*TAU),1.5);
+  fish(t);bed(t);boat(WY+1-lift,t,true);
+}
+
+// 4. Bayer night pass with moon and lantern light, surface broken by glints
+function night(t){
+  const s=x=>WY+Math.sin(x*.13+t*1.3)*1.1+Math.sin(x*.31-t*1.9)*.5;
+  const mx=104,my=9,by=Math.round(s(BX+11)),lx=BX+16,ly=by-8;
+  const lamp=27+(Math.floor(t*5)%3===0?1:0);
+  for(let y=0;y<BED;y++)for(let x=0;x<W;x++){
+    const water=y>=s(x),d=y-s(x);
+    let best=0;
+    for(const [ax,ay,r] of [[lx,ly,lamp],[mx,my,12]]){
+      const q=(x-ax)**2+(y-ay)**2;if(q<r*r)best=Math.max(best,28*(r*r-q)/(r*r))}
+    const dark=water?clamp(15-d*.4,4,15):11;
+    px(x,y,dark*(16-Math.min(16,best))/16>bay(x,y)?1:0);
+  }
+  for(let x=0;x<W;x++){const y=Math.round(s(x));px(x,y,0);px(x,y+1);if(mod(Math.floor(x+t*4),13)<8)px(x,y+2)}
+  for(let k=0;k<9;k++){ // reflections stretch and break with depth
+    const y=WY+4+k*3,wob=Math.sin(t*2.4+k*1.3);
+    for(const [cx,w] of [[mx,9-k*.6],[lx,7-k*.8]]){
+      const h=w+wob*2,c=cx+Math.sin(t*1.5+k*.9)*2;
+      for(let x=Math.round(c-h);x<=c+h;x++)if(h>0&&mod(x+k*3+Math.floor(t*3),7)>1){px(x,y,0);px(x,y+1,1)}
+    }
+  }
+  for(let i=0;i<9;i++){const x=(i*37+11)%128,y=2+(i*5)%11;if((x-mx)**2+(y-my)**2>90&&Math.floor(t*2+i)%5)px(x,y,0)}
+  for(let y=-7;y<8;y++)for(let x=-7;x<8;x++){const q=x*x+y*y;
+    if(q<50)px(mx+x,my+y,q<28&&(x-3)**2+(y+2)**2>=20?0:1)}
+  fish(t);bed(t);boat(by,t,true);
+  spr(['.###.','#---#','#-#-#','#---#','.###.','..#..'],lx-2,ly-2,{halo:true});
+}
+
+const styles=[swell,current,breakers,night];
+const ctx=[...document.querySelectorAll('canvas')].map(c=>c.getContext('2d'));
+const img=ctx[0].createImageData(W,H),px32=new Uint32Array(img.data.buffer);
+function draw(t){styles.forEach((f,i)=>{fb.fill(0);f(t);for(let p=0;p<W*H;p++)px32[p]=fb[p]?0xff06101c:0xff2c8afe;ctx[i].putImageData(img,0,0)})}
+const fixed=new URLSearchParams(location.search).get('t');
+if(fixed!==null)draw(+fixed);
+else if(matchMedia('(prefers-reduced-motion: reduce)').matches)draw(3);
+else{let last=-1;(function loop(now){const f=Math.floor(now/50);if(f!==last){last=f;draw(f/20)}requestAnimationFrame(loop)})(performance.now())}
+</script>
+</body>
+</html>
