@@ -188,7 +188,7 @@ src/
     fish.c          the swimming fish population and species rolls
     fight.c         hooking, tension fight, landing / losing a fish
     util.c          rng, sound cue latch, integer helpers
-    save.c          save v2 (catch counts, A/B slots, generation, CRC16)
+    save.c          save v3 (v2 + loot masks/selects/bait stacks, A/B slots, CRC16)
   render/           pure drawing (Canvas + GameState only)
     render.h        layout constants + shared draw-helper declarations
     render.c        game_draw entry point (clears canvas, dispatches screens)
@@ -295,10 +295,12 @@ clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
 ## Save data
 
 Stored as two alternating slots, `save_a.bin` and `save_b.bin`, in
-`APP_DATA_PATH` (i.e. `/data/pocket_angler/`). Each 68-byte file holds magic
+`APP_DATA_PATH` (i.e. `/data/pocket_angler/`). Each 80-byte v3 file holds magic
 `PANG`, version, a `generation` counter, coins, rod/line/bait state, best
 trip, best size, totals, seen-species bitmask, 16 preallocated per-species
-best-size slots and a CRC16-CCITT. A write always overwrites the older slot
+best-size slots, the v3 loot state (trinket/lure/snag/trophy masks, equipped
+trinket, selected lure/bait and four bait charge stacks) and a CRC16-CCITT;
+68-byte v1/v2 files still load and migrate on read. A write always overwrites the older slot
 with `generation + 1`, so losing power mid-write leaves the previous save
 intact; on load the newest valid slot wins. The fixed species-slot table means
 adding species to the game never invalidates existing saves, and older file
