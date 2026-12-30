@@ -294,7 +294,7 @@ Controls: **OK** = hold & release to cast, strike, hold to reel / retrieve;
 tap it for a jig hop that calls fish in, give the fish line during a fight,
 pay the line back out during the retrieve); **Left/Right** = row the boat on
 the play screens (cast / wait / retrieve); **Back** =
-pause overlay (Resume, Sound on/off, Quit to dock) during play, exit on the
+pause overlay (Resume, Sound on/off, Haptics on/off, Quit to dock) during play, exit on the
 title. Left/Right switch dock tabs (CAST / GEAR / SHOP / LOG) and modes;
 Up/Down browse shop, log and gear; on the GEAR screen Left/Right switch
 sections (TRINKETS / LURES / BAITS) and OK equips or selects the highlighted
@@ -399,6 +399,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
 | `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, trinket rarity cards (RARE / LEGENDARY / NEW! / crate-trinket), snag card (bottle / crate), collection log pages with rarity badges, shop lures and random seabed snags (two seeds) / haul; prints the ink count, right-edge clip guard and row-57 guard per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
+| `tools/haptics-check.c` | haptics proof: includes the real `src/main.c` + notification mock; plays every `GameSfx` bit, asserts distinct bounded patterns (pulse count / on-time / total, final `vibro_off`), haptics OFF = zero vibro with unchanged sound cues, sound OFF = vibro-only, pause toggle + save flag round trip, v2 migration default ON, event queue sites | `clang -std=c11 -O1 -g -Wall -Wextra -I tools/device-mock -I emu/include -I src -I src/game -I src/render -I emu/shim -I emu/shim/u8g2 tools/haptics-check.c tools/device-furi-mock.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -lpthread -lm -o /tmp/haptics-check && /tmp/haptics-check` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
 
@@ -421,6 +422,10 @@ make build        # or .venv/bin/ufbt
 
 sh tools/device-furi-sim.sh    # CAUGHT; --queue dropped=0
 sh tools/device-furi-fw.sh     # CAUGHT; vp_lockup_warnings=0
+# haptics host proof (pattern table, toggles, save flag, pause, v2 migration):
+# clang ... tools/haptics-check.c tools/device-furi-mock.c src/game/*.c \
+#   src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a \
+#   -lpthread -lm -o /tmp/haptics-check && /tmp/haptics-check
 sh tools/bounty-rng-check.sh   # bounty-rng-check OK (no rng_next in bounty.c)
 # loot / gear end-to-end through the real input path (also renders key PBMs):
 # clang ... tools/loot-e2e-check.c src/game/*.c src/render/*.c emu/shim/canvas.c \
@@ -456,7 +461,11 @@ trinket, selected lure/bait and four bait charge stacks), a per-save seabed
 `loot_seed` at bytes 70..71 (bytes 72..77 stay reserved 0) and a CRC16-CCITT;
 68-byte v1/v2 files still load and migrate on read (a v2 save derives its
 `loot_seed` from the counters; an old v3 save with 0 at 70..71 derives it on
-the first update and writes it back). A write always overwrites the older slot
+the first update and writes it back). File byte 5 is the flags byte: bit 0 is
+**inverted haptics** (0 = haptics ON, the default for old saves; 1 = OFF),
+other bits stay 0. The pause menu toggles Sound and Haptics independently;
+haptics OFF sends no vibrator message while sound cues stay unchanged, and
+sound OFF still plays vibro-only cues. A write always overwrites the older slot
 with `generation + 1`, so losing power mid-write leaves the previous save
 intact; on load the newest valid slot wins. The fixed species-slot table means
 adding species to the game never invalidates existing saves, and older file
