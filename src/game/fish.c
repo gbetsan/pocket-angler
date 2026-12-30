@@ -46,18 +46,39 @@ static int32_t fish_bob_milli(const Fish* f) {
     return tri * 4 - 2000; // -2000..2000, i.e. +/- 2 px
 }
 
+// Landmark weight multiplier for a species at the lure's current world x.
+// Only an in-water lure (the wait / retrieve) sits "at" a landmark; elsewhere
+// every species keeps its neutral 100% weight, so the roll is exactly the old
+// one. Pure lookup: no rng_next() call.
+static uint16_t landmark_mult(const GameState* state, uint8_t species) {
+    if(state->screen != ScreenWait && state->screen != ScreenRetrieve) return 100;
+    int32_t lx = (state->lure_x_milli + 500) / MILLI;
+    uint8_t n = game_landmark_count();
+    for(uint8_t i = 0; i < n; i++) {
+        const Landmark* lm = game_landmark(i);
+        if(lx >= lm->x0 && lx <= lm->x1) return lm->mult[species];
+    }
+    return 100;
+}
+
+static uint32_t species_weight(const GameState* state, uint8_t species, uint8_t zone) {
+    if(!(SPECIES[species].zone_mask & (1u << zone))) return 0;
+    uint32_t w = RARITY_WEIGHT[SPECIES[species].rarity];
+    return (w * (uint32_t)landmark_mult(state, species)) / 100u;
+}
+
 static uint8_t pick_species_for_zone(GameState* state, uint8_t zone) {
     uint32_t total = 0;
     for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
-        if(SPECIES[i].zone_mask & (1u << zone)) total += RARITY_WEIGHT[SPECIES[i].rarity];
+        total += species_weight(state, i, zone);
     }
     if(total == 0) return 0;
     uint32_t roll = rng_next(state) % total;
     uint8_t last = 0;
     for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
-        if(!(SPECIES[i].zone_mask & (1u << zone))) continue;
+        uint32_t w = species_weight(state, i, zone);
+        if(w == 0) continue;
         last = i;
-        uint32_t w = RARITY_WEIGHT[SPECIES[i].rarity];
         if(roll < w) return i;
         roll -= w;
     }
@@ -94,18 +115,29 @@ static void fish_spawn(GameState* state, Fish* f, bool at_edge, bool bias_zone) 
     f->bob_phase = (int32_t)(rng_next(state) % 2000u);
     f->y_milli = f->home_y_milli + fish_bob_milli(f);
     f->nibbles_left = -1;
+    // The population is kept around the visible camera window (world x): fish
+    // enter 10 px outside the camera edge and are replaced once they leave it.
+    int32_t cam = game_cam_x(state);
     if(at_edge) {
         if(rng_next(state) & 1u) {
-            f->x_milli = -10 * MILLI;
+            f->x_milli = (cam - 10) * MILLI;
             f->dir = 1;
         } else {
-            f->x_milli = 138 * MILLI;
+            f->x_milli = (cam + 138) * MILLI;
             f->dir = -1;
         }
     } else {
-        f->x_milli = (12 + (int32_t)(rng_next(state) % 104u)) * MILLI;
+        f->x_milli = (cam + 12 + (int32_t)(rng_next(state) % 104u)) * MILLI;
         f->dir = (rng_next(state) & 1u) ? 1 : -1;
     }
+}
+
+// Fish leave the tank once they are more than 10 px outside the camera window
+// (never while visible). Rowing the boat away from a fish drags the window
+// past it, so the tank refills at the new camera edge.
+static bool fish_offscreen(const GameState* state, const Fish* f) {
+    int32_t cam = game_cam_x(state);
+    return f->x_milli < (cam - 10) * MILLI || f->x_milli > (cam + 138) * MILLI;
 }
 
 void fish_populate(GameState* state) {
@@ -235,11 +267,14 @@ void fish_on_escaped(GameState* state) {
 // Habitat checks + per-step simulation
 // ---------------------------------------------------------------------------
 
+// Habitats are depth bands only now: the lure's world x is irrelevant, only
+// its depth picks the zone(s) whose species may show interest (lx is kept in
+// the signature for the callers / readability).
 static uint8_t lure_zone_bits(int32_t lx, int32_t ly) {
+    (void)lx;
     uint8_t bits = 0;
     for(uint8_t z = 0; z < 3; z++) {
-        if(lx >= HABITATS[z].x0 && lx <= HABITATS[z].x1 && ly >= HABITATS[z].y0 &&
-           ly <= HABITATS[z].y1) {
+        if(ly >= HABITATS[z].y0 && ly <= HABITATS[z].y1) {
             bits |= (uint8_t)(1u << z);
         }
     }
@@ -282,7 +317,7 @@ static void fish_cruise_step(GameState* state, Fish* f, int32_t dt) {
     f->bob_phase += dt;
     if(f->bob_phase >= 2000) f->bob_phase -= 2000;
     f->y_milli = f->home_y_milli + fish_bob_milli(f);
-    if(f->x_milli < -10 * MILLI || f->x_milli > 138 * MILLI) {
+    if(fish_offscreen(state, f)) {
         fish_respawn_incoming(state, f);
     }
 }
@@ -445,7 +480,7 @@ void fish_update(GameState* state, int32_t dt) {
         case FishLeaving:
             f->x_milli += f->dir * FISH_LEAVE_SPEED * dt;
             f->timer_ms -= dt;
-            if(f->x_milli < -10 * MILLI || f->x_milli > 138 * MILLI) {
+            if(fish_offscreen(state, f)) {
                 fish_respawn_incoming(state, f);
             } else if(f->timer_ms <= 0) {
                 f->state = FishCruise;

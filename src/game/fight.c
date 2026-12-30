@@ -70,11 +70,16 @@ void hook_fish(GameState* state) {
 
     state->fish_index = species;
     state->fish_cm = cm;
-    // Freeze the lure position the fish took as the fight's starting point.
+    // Freeze the lure position the fish took as the fight's starting point
+    // (world x: the boat is anchored for the whole fight).
     int32_t hook_x = (state->lure_x_milli + 500) / MILLI;
     if(hook_x < 0) hook_x = 0;
-    if(hook_x > 127) hook_x = 127;
+    if(hook_x > WORLD_W) hook_x = WORLD_W;
     state->fight_x = hook_x;
+    // Anchor the boat for the fight: no rowing, no residual row velocity.
+    state->boat_vx_milli = 0;
+    state->row_left = false;
+    state->row_right = false;
     int32_t depth = (state->lure_y_milli + 500) / MILLI;
     if(depth < WATER_Y + 4) depth = WATER_Y + 4;
     if(depth > LURE_Y_MAX) depth = LURE_Y_MAX;

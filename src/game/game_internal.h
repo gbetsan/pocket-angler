@@ -22,14 +22,14 @@ extern const uint32_t RARITY_WEIGHT[RarityCount];
 extern const int32_t SWEET_SPOT[3];
 extern const ModeInfo MODES[];
 
-// Habitat boxes: where a lure has to be presented for a zone's species to be
-// interested. The fixed cast line swings the lure down and toward the boat
-// under gravity, so a near cast settles shallow close to the boat, a mid cast
-// deeper, and a far cast deep and far out; releasing line sinks it deeper from
-// one box into the next (near -> mid, mid -> far).
+// Habitat depth bands: where a lure has to be presented for a zone's species
+// to be interested. With the scrollable world the habitats are depth bands
+// only (a lure's x no longer matters): the fixed cast line swings the lure
+// down under gravity, so a near cast settles shallow, a mid cast deeper, and
+// a far cast bottoms out deep; releasing line (Down) sinks it deeper from one
+// band into the next (near -> mid -> far).
 typedef struct {
-    int16_t x0, x1; // horizontal range of the lure (px)
-    int16_t y0, y1; // lure depth range (px below the waterline)
+    int16_t y0, y1; // lure depth band (px, absolute play-field rows)
 } Habitat;
 extern const Habitat HABITATS[3];
 

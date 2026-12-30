@@ -28,11 +28,12 @@ static void line_targets(
     int32_t* bx,
     int32_t* by,
     int32_t* slack) {
-    *ax = ROD_TIP_X * MILLI;
+    int32_t tip_x = game_rod_tip_x(state); // world rod tip (follows the boat)
+    *ax = tip_x * MILLI;
     *ay = ROD_TIP_Y * MILLI;
     if(state->screen == ScreenFight) {
         int32_t d = game_distance(state);
-        int32_t cx = ROD_TIP_X + ((state->fight_x - ROD_TIP_X) * d) / 1000;
+        int32_t cx = tip_x + ((state->fight_x - tip_x) * d) / 1000;
         int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
         *bx = cx * MILLI;
         *by = cy * MILLI;
@@ -98,7 +99,7 @@ void line_update(GameState* state, int32_t dt) {
         state->line_vx_milli[i] -= (state->line_vx_milli[i] * drag * dt) / 1000;
         state->line_x_milli[i] += state->line_vx_milli[i] * dt / 1000;
         state->line_y_milli[i] += state->line_vy_milli[i] * dt / 1000;
-        state->line_x_milli[i] = clamp_i(state->line_x_milli[i], 0, 127 * MILLI);
+        state->line_x_milli[i] = clamp_i(state->line_x_milli[i], 0, WORLD_W * MILLI);
         if(state->line_y_milli[i] < top_milli) {
             state->line_y_milli[i] = top_milli;
             if(state->line_vy_milli[i] < 0) state->line_vy_milli[i] = 0;
@@ -122,9 +123,9 @@ void line_update(GameState* state, int32_t dt) {
     for(int32_t iter = 0; iter < LINE_ITERATIONS; iter++) {
         bool corrected = false;
         for(int32_t i = 0; i + 1 < (int32_t)LINE_NODES; i++) {
-            // Node coordinates are clamped to 0..127000 milli-px, so the
-            // differences (and the products below) fit in int32_t. Keep this
-            // loop in 32-bit integer math; 64-bit is only needed for d2.
+            // Node coordinates are clamped to 0..WORLD_W*1000 milli-px, so
+            // the differences (and the products below) fit in int32_t. Keep
+            // this loop in 32-bit integer math; 64-bit is only needed for d2.
             int32_t ex = state->line_x_milli[i + 1] - state->line_x_milli[i];
             int32_t ey = state->line_y_milli[i + 1] - state->line_y_milli[i];
             int64_t d2 = (int64_t)ex * ex + (int64_t)ey * ey;
