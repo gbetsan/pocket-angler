@@ -45,6 +45,13 @@
 #define MAX_FISH 5u // fish swimming in the water column at once
 #define LINE_NODES 12u // rope nodes between the rod tip and the lure / fish
 
+// Jigging (Down tap in the wait). A Down press shorter than JIG_TAP_MS is a
+// tap: the lure hops up and the water is fish-attractive for JIG_PULSE_MS.
+// Holding Down to JIG_TAP_MS falls through to the old line release (sink).
+#define JIG_TAP_MS 250u // press shorter than this = tap (hop), longer = hold (sink)
+#define JIG_PULSE_MS 600 // ms the hop keeps calling fish in / speeding them up
+#define JIG_ANIM_MS 450 // ms the hop's ripple / ticks stay on screen
+
 #define SPECIES_COUNT 6u
 
 // Size class: the hand-drawn large frames are the top tail of a species range.
@@ -275,6 +282,11 @@ typedef struct {
     bool lure_wet; // the lure has hit the water
     int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
     bool pay_line; // Down held: release the line
+    // Jig (Down tap in the wait; see wait_update / wait_jig in game.c).
+    bool jig_down; // Down is held and still inside the tap window
+    uint32_t jig_press_ms; // now_ms at that press (the tap/hold threshold)
+    int32_t jig_pulse_ms; // >0 while the hop is calling fish in
+    int32_t jig_anim_ms; // >0 while the hop's ripple / ticks are drawn
     int32_t quiet_ms; // spook cooldown: no fish shows interest while > 0
     uint8_t wait_fish_index; // species of the fish on the lure
     uint8_t bite_fish; // Fish slot of the fish on the lure (bite / hook)

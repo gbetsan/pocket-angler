@@ -67,6 +67,7 @@ void fish_on_escaped(GameState* state);
 void cast_update(GameState* state, int32_t dt);
 void cast_lock(GameState* state);
 void lure_update(GameState* state, int32_t dt);
+void lure_jig(GameState* state);
 void retrieve_update(GameState* state, int32_t dt);
 
 // ---------------------------------------------------------------------------
