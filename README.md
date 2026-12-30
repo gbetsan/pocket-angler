@@ -188,25 +188,45 @@ it and resets the rod for the next cast.
 
 ### Loot, gear & collection
 
-**GEAR screen** (dock tab **GEAR**). Three sections across the top —
-**TRINKETS / LURES / BAITS**. **Left/Right** switches section, **Up/Down**
-moves the highlight (the list scrolls for the 9 trinket rows), **OK**
-equips/selects the highlighted row and **Back** returns to the dock. A check
-mark shows the currently equipped trinket / selected lure / selected bait, and
-the bottom line describes the highlighted row.
+**GEAR screen** (dock tab **GEAR**). Shop-style full-screen item card: the
+header keeps the **GEAR** title, coins, the **TRINKETS / LURES / BAITS**
+tabs (switched with **Left/Right**) and the section collection count. Below
+the hairline the focused item fills the card: a framed 30x30 preview tray on
+the left (14x14 hand-coded art at 2x with a generated 1 px white outline;
+radial Bayer halo for owned items, a dormant hatch + lock / empty-hook motif
+for locked or empty rows) and, on the right, a state chip in the shop's chip
+style (check/filled badge for `EQUIPPED` with a 400 ms pulse, `OWNED`,
+`LOCKED`, `EMPTY`, `NONE`), a boxed R/L rarity badge, the item name in
+FontPrimary, the effect line and the tier / charge line (rarity word + star
+pips, `LURE n/3`, or `CHARGES n/5` with five charge pips). Owned trinkets
+use the trinket card's rarity frame — double frame + gutter corner dots for
+RARE, double frame + creeping gutter hatch and twinkling star pips for
+LEGENDARY; owned lures and charged baits get the double frame with corner
+dots too. Locked rows get a single frame. **Up/Down** steps rows, **OK**
+equips/selects, **Back** returns to the dock; a denied **OK** shakes the card
+content ±1 px and flashes the chip black. Under the card the section strip
+shows one 5x5 pager dot per row (selected filled), `n/N`, and the shop's
+400 ms blinking chevrons, so it is clear there are more rows to step
+through. No bottom hint bar; rows 57..60 stay clear inside the card.
 
-- **TRINKETS (8 + NONE):** row 0 is `NONE` (unequip); the other rows are the
-  trinkets. Owned trinkets show their name, unfound ones show `???` and a
-  denied shake, and **OK** on an equipped trinket toggles it off. Trinkets
-  give the small passive modifiers listed on the card (COMPASS perfect-cast
-  window, ANCHOR snap threshold, FLOAT strike window, PENNY coins, SPOON luck,
-  FEATHER big-fish cut, TOOTH bounty, and the cursed BLOOD HOOK).
+- **TRINKETS (8 + NONE):** row 0 is `NONE` (empty-hook tray, `NO TRINKET` /
+  `EMPTY HOOK` / `NO BONUS` or `NO TRINKET WORN`); the other rows are the
+  trinkets. Owned trinkets show their name, effect line, rarity and star
+  pips; unfound ones show `???`, `NOT FOUND YET` / `DROPS FROM FISH` and a
+  locked tray, and **OK** on them is denied. **OK** on an equipped trinket
+  toggles it off. Trinkets give the passive modifiers listed on the card
+  (COMPASS perfect-cast window, ANCHOR snap threshold, FLOAT strike window,
+  PENNY coins, SPOON luck, FEATHER big-fish cut, TOOTH bounty, and the cursed
+  BLOOD HOOK whose two-line effect wraps).
 - **LURES (FLOAT / SPOON / JIG):** FLOAT is always owned; SPOON and JIG are
-  bought in the shop. Locked lures show `---` and are denied if selected.
-- **BAITS (WORM / MAGGOT / MINNOW / CHEESE):** each row shows its charges
-  `n/5`; a bait with 0 charges cannot be selected (denied feedback, same
-  shake/sound as the shop). Picking a bait with charges makes it the active
-  bait.
+  bought in the shop. Owned lures show their art, effect and `LURE n/3`;
+  locked ones show a locked tray, `LOCKED - SHOP ONLY` and the shop price
+  with a coin glyph, and are denied if selected.
+- **BAITS (WORM / MAGGOT / MINNOW / CHEESE):** each has its own 14x14 icon
+  and a `CHARGES n/5` line with five pips; a bait with 0 charges shows a
+  dormant tray, `EMPTY` (or `EQUIPPED` when it is the selected bait),
+  `NO CHARGES LEFT` and cannot be selected (denied feedback, same shake/sound
+  as the shop). Picking a bait with charges makes it the active bait.
 
 Every GEAR change sets the save-dirty flag and is persisted through the normal
 save path.
@@ -408,7 +428,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
 | `tools/mode-select-check.c` | mode-select layout: renders every species PB (wide + short cm) and the empty "--" state on all three modes; asserts the PB plate is sized from icon + text (>= 3 px gap, icon inside the frame, text 4 px inside the right edge), pager dots clear of the plate / lock badge; dumps PBMs | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/mode-select-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/mode-select-check && /tmp/mode-select-check /tmp/ms-pbms` |
-| `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, trinket rarity cards (RARE / LEGENDARY / NEW! / crate-trinket), snag card (bottle / crate), collection log pages with rarity badges, shop lures and random seabed snags (two seeds) / haul; prints the ink count, right-edge clip guard and row-57 guard per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
+| `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR focus card for all three tabs (NONE, RARE equipped, LEGENDARY owned / equipped, locked + denied, lures owned / locked, baits owned / equipped / empty), catch card with drop, trinket rarity cards (RARE / LEGENDARY / NEW! / crate-trinket), snag card (bottle / crate), collection log pages with rarity badges, shop lures and random seabed snags (two seeds) / haul; prints the ink count, right-edge clip guard and row-57 guard per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
 | `tools/haptics-check.c` | haptics proof: includes the real `src/main.c` + notification mock; plays every `GameSfx` bit, asserts distinct bounded patterns (pulse count / on-time / total, final `vibro_off`), haptics OFF = zero vibro with unchanged sound cues, sound OFF = vibro-only, pause toggle + save flag round trip, v2 migration default ON, event queue sites | `clang -std=c11 -O1 -g -Wall -Wextra -I tools/device-mock -I emu/include -I src -I src/game -I src/render -I emu/shim -I emu/shim/u8g2 tools/haptics-check.c tools/device-furi-mock.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -lpthread -lm -o /tmp/haptics-check && /tmp/haptics-check` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
