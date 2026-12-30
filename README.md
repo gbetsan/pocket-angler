@@ -38,17 +38,22 @@ it and resets the rod for the next cast.
    (nothing spawns at the lure). The lure is a little simulated weight: it
    leaves the rod tip on a ballistic arc and drops into the water with a
    splash. The cast lays out a fixed length of line (the straight rod-tip to
-   landing distance); once in the water the lure hangs on that line with the
-   length never getting shorter — gravity swings it down and toward the boat
-   along a circular arc (its horizontal position moves toward the rod tip as
-   it sinks) until it hangs below the boat or reaches the seabed. Holding
+   landing distance); once in the water the lure hangs on that line (the
+   length stays the same until you reel or release line) — gravity swings it
+   down and toward the boat along a circular arc (its horizontal position
+   moves toward the rod tip as it sinks) until it hangs below the boat or
+   reaches the seabed. Holding
    **Down** releases the line: more line spools out so the lure free-spools
    deeper under gravity (accelerating, up to 36 px/s), stopping where you let
    go, shifting it into the next habitat (near → mid → far) up to just above
    the seabed. The fishing line itself is a rope simulation: it trails behind
    the flying lure, is taut at exactly the spooled length while the lure
    swings, sags when there is slack (e.g. after the lure bottoms out), whips
-   around as the lure / fish moves and pulls straight under tension. Where it
+   around as the lure / fish moves and pulls straight under tension. Holding
+   **OK** reels in: the line shortens continuously and the lure is pulled back
+   toward the boat on the same rope/line physics (letting go just stops
+   reeling; the lure keeps hanging and swinging on the shorter line), and the
+   cast only resets once the line is fully reeled in to the rod tip. Where it
    is presented matters: the water column has three habitat boxes —
    **near/shallow** (close to the boat, e.g. MINNOW/PERCH), **mid-depth**
    (PERCH/BREAM/PIKE) and **far/deep** (PIKE/CATFISH/GOLDEN CARP) — shaped
@@ -79,15 +84,15 @@ it and resets the rod for the next cast.
    at the boat with the lure, so pressing **OK** on a catch result resets the
    cast immediately: the rod is ready for the next cast (or the trip summary
    if that was the sixth cast). On a snap or slack result the lure is still out
-   and pressing **OK** starts the **REEL IN** phase: you must hold **OK** to
-   reel it all the way back to the rod tip before the next cast can start (the
-   status line reads `REEL IN` while the lure rises along the line). Holding
-   **Down** during retrieval releases the line again: the lure sinks back into
-   the water and you return to fishing the same cast. Pressing **OK** during
-   the wait with no fish on the lure reels in early in the same way — the cast
-   was already spent as it left the rod. A trip is 6 casts; the summary
-   appears once the last cast is resolved (after the retrieve if the lure was
-   still out). Back on the summary goes to dock.
+   and pressing **OK** starts the **REEL IN** phase: hold **OK** to shorten
+   the line and pull the lure back to the rod tip; the physics never resets
+   (letting go leaves the lure hanging on the shorter line). Holding **Down**
+   releases the line again: the line runs back out under gravity and you
+   return to fishing the same cast. Pressing **OK** during the wait with no
+   fish on the lure reels in early in the same way — the cast was already
+   spent as it left the rod. A trip is 6 casts; the summary appears once the
+   last cast is resolved (after the retrieve if the lure was still out). Back
+   on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
 

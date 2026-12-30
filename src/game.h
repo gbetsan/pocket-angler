@@ -243,11 +243,6 @@ typedef struct {
     int32_t bite_age_ms;
     int32_t bite_window_ms;
 
-    // Retrieve (reeling the lure back to the rod before the next cast)
-    int32_t ret_x_milli; // lure x on its way back to the rod, px * 1000
-    int32_t ret_y0_milli; // depth where the line-out started, px * 1000
-    int32_t ret_x0_milli; // x where the line-out started, px * 1000
-
     // Fishing line: a simulated rope from the rod tip to the lure / fish
     int32_t line_x_milli[LINE_NODES]; // px * 1000
     int32_t line_y_milli[LINE_NODES];
