@@ -51,6 +51,7 @@ static void shop_row_text(const GameState* state, uint8_t item, char* buf, size_
 
 static void draw_dock_tabs(Canvas* canvas, const GameState* state) {
     static const char* const TABS[DockTabCount] = {"CAST", "SHOP", "LOG"};
+    canvas_set_font(canvas, FontSecondary);
     for(uint8_t i = 0; i < DockTabCount; i++) {
         int32_t x = 3 + i * 41;
         int32_t w = 40;
@@ -58,12 +59,9 @@ static void draw_dock_tabs(Canvas* canvas, const GameState* state) {
             canvas_set_color(canvas, ColorBlack);
             canvas_draw_box(canvas, x, 1, w, 11);
             canvas_set_color(canvas, ColorWhite);
-            canvas_set_font(canvas, FontSecondary);
             canvas_draw_str_aligned(canvas, x + w / 2, 3, AlignCenter, AlignTop, TABS[i]);
             canvas_set_color(canvas, ColorBlack);
         } else {
-            canvas_set_color(canvas, ColorBlack);
-            canvas_set_font(canvas, FontSecondary);
             canvas_draw_str_aligned(canvas, x + w / 2, 3, AlignCenter, AlignTop, TABS[i]);
         }
     }
@@ -71,7 +69,6 @@ static void draw_dock_tabs(Canvas* canvas, const GameState* state) {
 
 void draw_dock(Canvas* canvas, const GameState* state) {
     char buf[32];
-    canvas_set_color(canvas, ColorBlack);
     draw_dock_tabs(canvas, state);
 
     if(state->dock_tab == DockTabCast) {
@@ -98,34 +95,27 @@ void draw_dock(Canvas* canvas, const GameState* state) {
             int32_t top = 26 + i * 11;
             bool selected = (i == state->shop_cursor);
             if(selected) {
-                canvas_set_color(canvas, ColorBlack);
                 canvas_draw_box(canvas, 0, top - 1, SCREEN_W, 10);
                 canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
             }
-            canvas_set_font(canvas, FontSecondary);
             shop_row_text(state, i, buf, sizeof(buf));
             canvas_draw_str_aligned(canvas, 10, top, AlignLeft, AlignTop, buf);
-            canvas_set_color(canvas, ColorBlack);
+            if(selected) canvas_set_color(canvas, ColorBlack);
         }
     } else {
         const uint8_t visible = 5;
         uint8_t top = state->log_cursor < visible ? 0 : (uint8_t)(state->log_cursor - visible + 1);
+        canvas_set_font(canvas, FontSecondary);
         for(uint8_t row = 0; row < visible && (uint8_t)(top + row) < SPECIES_COUNT; row++) {
             uint8_t idx = (uint8_t)(top + row);
             int32_t y = 13 + row * 10;
             bool selected = (idx == state->log_cursor);
             if(selected) {
-                canvas_set_color(canvas, ColorBlack);
                 canvas_draw_box(canvas, 0, y - 1, SCREEN_W, 10);
                 canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
             }
             const SpeciesInfo* sp = game_species(idx);
             bool seen = (state->save.seen_mask & (1u << idx)) != 0;
-            canvas_set_font(canvas, FontSecondary);
             if(seen) {
                 canvas_draw_str_aligned(canvas, 6, y, AlignLeft, AlignTop, sp->name);
                 snprintf(buf, sizeof(buf), "%ucm", (unsigned)state->save.species_best_cm[idx]);
@@ -134,7 +124,7 @@ void draw_dock(Canvas* canvas, const GameState* state) {
                 canvas_draw_str_aligned(canvas, 6, y, AlignLeft, AlignTop, "?????");
                 canvas_draw_str_aligned(canvas, SCREEN_W - 6, y, AlignRight, AlignTop, "???");
             }
-            canvas_set_color(canvas, ColorBlack);
+            if(selected) canvas_set_color(canvas, ColorBlack);
         }
     }
 }

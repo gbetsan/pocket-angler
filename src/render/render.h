@@ -18,6 +18,7 @@
 //   rows 52..63 white HUD panel (tension gauge) over the bottom during fights
 
 #define SCREEN_W 128
+#define SCREEN_H 64
 
 #define WATER_BOTTOM 57 // last row of the water column (seabed starts below it)
 #define SEABED_Y 58 // first row of the seabed strip
@@ -29,6 +30,34 @@
 // Boat / rod geometry, relative to the waterline.
 #define BOAT_X 8 // left edge of the hull
 #define ROD_ARC 4 // cast arc height (kept under the status line)
+
+// Draw a line. Horizontal and vertical segments are emitted as a filled box:
+// the pixels are identical to canvas_draw_line(), but u8g2 routes a 1-px box
+// through the byte-wise HVLine path instead of a per-pixel Bresenham loop.
+static inline void draw_line(
+    Canvas* canvas,
+    int32_t x1,
+    int32_t y1,
+    int32_t x2,
+    int32_t y2) {
+    if(y1 == y2) {
+        if(x1 > x2) {
+            int32_t t = x1;
+            x1 = x2;
+            x2 = t;
+        }
+        canvas_draw_box(canvas, x1, y1, (size_t)(x2 - x1 + 1), 1);
+    } else if(x1 == x2) {
+        if(y1 > y2) {
+            int32_t t = y1;
+            y1 = y2;
+            y2 = t;
+        }
+        canvas_draw_box(canvas, x1, y1, 1, (size_t)(y2 - y1 + 1));
+    } else {
+        canvas_draw_line(canvas, x1, y1, x2, y2);
+    }
+}
 
 // Scene background (scene.c)
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);

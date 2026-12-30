@@ -13,7 +13,6 @@
 void draw_title(Canvas* canvas, const GameState* state) {
     char buf[32];
 
-    canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 64, 2, AlignCenter, AlignTop, "POCKET ANGLER");
 
@@ -32,12 +31,10 @@ void draw_title(Canvas* canvas, const GameState* state) {
     int32_t tip_x = 0;
     int32_t tip_y = 0;
     boat_tip(BOAT_X, water_y, 0, &tip_x, &tip_y);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, tip_x, tip_y, 46, 46);
+    draw_line(canvas, tip_x, tip_y, 46, 46);
     draw_lure(canvas, 46, 46);
 
     if(((state->now_ms / 500u) % 2u) == 0) {
-        canvas_set_color(canvas, ColorBlack);
         canvas_draw_box(canvas, 40, 21, 62, 10);
         canvas_set_color(canvas, ColorWhite);
         canvas_set_font(canvas, FontPrimary);
@@ -53,7 +50,6 @@ void draw_title(Canvas* canvas, const GameState* state) {
 void draw_mode_select(Canvas* canvas, const GameState* state) {
     const ModeInfo* mode = game_mode_info(state->mode_index);
 
-    canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 64, 6, AlignCenter, AlignTop, "SELECT MODE");
 
@@ -82,8 +78,6 @@ void draw_mode_select(Canvas* canvas, const GameState* state) {
 
 void draw_result(Canvas* canvas, const GameState* state) {
     char buf[32];
-
-    canvas_set_color(canvas, ColorBlack);
 
     if(state->result_kind == ResultCaught) {
         const SpeciesInfo* sp = game_species(state->result_fish);
@@ -140,13 +134,11 @@ void draw_result(Canvas* canvas, const GameState* state) {
 
 void draw_summary(Canvas* canvas, const GameState* state) {
     char buf[32];
-    canvas_set_color(canvas, ColorBlack);
 
     canvas_set_font(canvas, FontPrimary);
     canvas_draw_str_aligned(canvas, 6, 6, AlignLeft, AlignTop, "TRIP DONE");
 
     if(state->trip_new_best) {
-        canvas_set_color(canvas, ColorBlack);
         canvas_draw_box(canvas, 90, 4, 34, 11);
         canvas_set_color(canvas, ColorWhite);
         canvas_set_font(canvas, FontSecondary);
