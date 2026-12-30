@@ -311,6 +311,7 @@ typedef enum {
     ResultSnap,
     ResultSlack,
     ResultLoot, // hauled a seafloor snag (no fish)
+    ResultTrinket, // LOOT2-UI SHIM: trinket drop card follows a catch/crate
 } ResultKind;
 
 typedef enum {
@@ -522,6 +523,10 @@ typedef struct {
     uint8_t snag_hooked;
     uint8_t snag_used; // 1 once this cast has hooked a seafloor snag
     uint16_t loot_anim_ms;
+    // >>> LOOT2-UI TEMPORARY SHIM (replace with the logic branch block) -----
+    uint8_t result_trinket; // TrinketId shown on the ResultTrinket card
+    bool result_trinket_new; // NEW! band on the trinket card
+    // <<< LOOT2-UI TEMPORARY SHIM ---------------------------------------------
     // -------------------------------------------------------------------------
 } GameState;
 

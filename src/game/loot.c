@@ -11,16 +11,59 @@
 // ---------------------------------------------------------------------------
 
 const TrinketInfo TRINKETS[TrinketCount] = {
-    // name, one-line effect
-    {"COMPASS", "PERFECT +20%"},
-    {"SPOON", "LUCK +1"},
-    {"ANCHOR", "SNAP +40"},
-    {"FEATHER", "BIG CUT -6"},
-    {"FLOAT", "STRIKE +150MS"},
-    {"PENNY", "COINS +10%"},
-    {"BLOOD HOOK", "CURSED: FASTER, SNAP -60"},
-    {"TOOTH", "BOUNTY +25%"},
+    // name, one-line effect, rarity (LOOT2-UI SHIM column until logic lands)
+    {"COMPASS", "PERFECT +20%", RarityRare},
+    {"SPOON", "LUCK +1", RarityRare},
+    {"ANCHOR", "SNAP +40", RarityRare},
+    {"FEATHER", "BIG CUT -6", RarityLegendary},
+    {"FLOAT", "STRIKE +150MS", RarityRare},
+    {"PENNY", "COINS +10%", RarityRare},
+    {"BLOOD HOOK", "CURSED: FASTER, SNAP -60", RarityLegendary},
+    {"TOOTH", "BOUNTY +25%", RarityRare},
 };
+
+// >>> LOOT2-UI TEMPORARY SHIM (remove when the logic branch lands) -----------
+// Per-save random snag placement standing in for the logic implementation:
+// four slots derived from the save state, each present with ~60% probability,
+// kept clear of the world ends and spaced apart. Not used once logic lands.
+static uint32_t snag_shim_seed(const GameState* state) {
+    const SaveData* s = &state->save;
+    uint32_t h = 0x9E3779B9u;
+    h ^= s->total_casts * 2654435761u;
+    h ^= s->total_catches * 40503u;
+    h ^= s->coins * 2246822519u;
+    h ^= (uint32_t)s->seen_mask * 3266489917u;
+    h ^= (uint32_t)s->best_trip * 668265263u;
+    // The shim also mixes the current rng word so game_init(seed) variants
+    // render different seabeds; the logic implementation uses save.loot_seed.
+    h ^= state->rng * 0x9E3779B1u;
+    return h ? h : 1u;
+}
+
+bool loot_snag_present(const GameState* state, uint8_t id) {
+    if(id >= SnagCount) return false;
+    uint32_t h = snag_shim_seed(state);
+    h ^= (uint32_t)(id + 1u) * 0x85EBCA6Bu;
+    h ^= h >> 13;
+    h *= 0xC2B2AE35u;
+    h ^= h >> 16;
+    return (h % 100u) < 60u;
+}
+
+int16_t loot_snag_x(const GameState* state, uint8_t id) {
+    if(id >= SnagCount) return 0;
+    uint32_t h = snag_shim_seed(state);
+    h ^= (uint32_t)(id + 1u) * 0x27D4EB2Fu;
+    h ^= h >> 15;
+    h *= 0x165667B1u;
+    h ^= h >> 13;
+    // 4 slots of ~86 px each, jittered inside the slot: 12..370.
+    uint32_t slot = (uint32_t)id * 88u;
+    int32_t x = 12 + (int32_t)slot + (int32_t)(h % 70u);
+    if(x > WORLD_W - 12) x = WORLD_W - 12;
+    return (int16_t)x;
+}
+// <<< LOOT2-UI TEMPORARY SHIM -------------------------------------------------
 
 // species order: MINNOW, PERCH, BREAM, PIKE, CATFISH, GOLDEN CARP
 const LureInfo LURES[LureCount] = {

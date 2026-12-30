@@ -24,6 +24,7 @@
 typedef struct {
     const char* name; // short uppercase label (fits the 3x5 / 5x7 UI fonts)
     const char* desc; // one-line effect
+    Rarity rarity; // card tier: RARE or LEGENDARY
 } TrinketInfo;
 
 extern const TrinketInfo TRINKETS[TrinketCount];
@@ -56,6 +57,15 @@ typedef struct {
 } SnagInfo;
 
 extern const SnagInfo SNAGS[SnagCount];
+
+// >>> LOOT2-UI TEMPORARY SHIM (remove when the logic branch lands) -----------
+// Per-save random seabed snag placement: presence + world x per SnagId.
+// The logic branch owns the real implementation; this shim only keeps the
+// renderer/tools buildable in parallel and is replaced at merge.
+#define LOOT2_UI_SNAG_SHIM 1
+bool loot_snag_present(const GameState* state, uint8_t id);
+int16_t loot_snag_x(const GameState* state, uint8_t id);
+// <<< LOOT2-UI TEMPORARY SHIM -------------------------------------------------
 
 // Fixed seafloor snag spots (world x, px, inclusive; one per SnagId). Snags do
 // NOT bite: the player hooks one by bottoming the lure over the spot and
