@@ -1,0 +1,12 @@
+{
+  "sprite": "PIKE_LARGE",
+  "species": "pike",
+  "size": "large",
+  "w": 22,
+  "h": 8,
+  "rb": 3,
+  "bytes_per_frame": 48,
+  "frames": 2,
+  "frame_set_bytes": 96,
+  "rows_per_frame": 8
+}

@@ -1,0 +1,12 @@
+{
+  "sprite": "CARP_LARGE",
+  "species": "golden_carp",
+  "size": "large",
+  "w": 19,
+  "h": 10,
+  "rb": 3,
+  "bytes_per_frame": 60,
+  "frames": 2,
+  "frame_set_bytes": 120,
+  "rows_per_frame": 10
+}

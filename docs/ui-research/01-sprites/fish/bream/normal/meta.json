@@ -1,0 +1,12 @@
+{
+  "sprite": "BREAM",
+  "species": "bream",
+  "size": "normal",
+  "w": 14,
+  "h": 8,
+  "rb": 2,
+  "bytes_per_frame": 32,
+  "frames": 2,
+  "frame_set_bytes": 64,
+  "rows_per_frame": 8
+}
