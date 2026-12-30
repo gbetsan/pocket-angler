@@ -283,64 +283,29 @@ static void draw_fish(
     }
 }
 
-// Generic "unknown fish" silhouette: what swims in toward the lure. Its
-// species is only rolled and revealed when it commits to the bite.
-static void unknown_box(
-    Canvas* canvas,
-    int32_t x,
-    int32_t y,
-    int32_t rx,
-    int32_t ry,
-    int32_t w,
-    int32_t h,
-    bool flip) {
-    if(flip) rx = 12 - rx - w;
-    canvas_draw_box(canvas, x + rx, y + ry, (size_t)w, (size_t)h);
-}
-
-static void draw_unknown_fish(Canvas* canvas, int32_t x, int32_t y, bool flip) {
-    canvas_set_color(canvas, ColorBlack);
-    unknown_box(canvas, x, y, 3, 0, 5, 1, flip);
-    unknown_box(canvas, x, y, 1, 1, 9, 1, flip);
-    unknown_box(canvas, x, y, 10, 1, 1, 1, flip);
-    unknown_box(canvas, x, y, 0, 2, 11, 1, flip);
-    unknown_box(canvas, x, y, 1, 3, 9, 1, flip);
-    unknown_box(canvas, x, y, 10, 3, 1, 1, flip);
-    unknown_box(canvas, x, y, 3, 4, 5, 1, flip);
-    int32_t ex = flip ? 9 : 2;
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_dot(canvas, x + ex, y + 2);
-    canvas_set_color(canvas, ColorBlack);
-}
-
-// Ambient fish living in the water column: always swimming underneath the
-// boat, at two depths (kept clear of the lure/hooked fish so the one on the
-// line stays readable).
-static void draw_ambient_fish(
+// The fish population swimming in the water column: every fish in GameState's
+// tank (cruising, inspecting the lure, nibbling, biting, leaving). The hooked
+// fish is drawn by the fight code instead; `title_water` squeezes the depth
+// bands into the title screen's shallower water (waterline row 31).
+static void draw_fish_population(
     Canvas* canvas,
     const GameState* state,
-    int32_t y0,
-    int32_t y1,
-    int32_t max_row) {
-    typedef struct {
-        uint8_t species;
-        uint32_t ms_per_px;
-        uint8_t dir; // 1 = swims right, 0 = swims left
-        uint32_t phase;
-    } Ambient;
-    static const Ambient FISH[2] = {
-        {0, 110, 1, 0},
-        {1, 150, 0, 40},
-    };
-    const int32_t span = SCREEN_W + 24;
-    const int32_t ys[2] = {y0, y1};
-
-    for(int i = 0; i < 2; i++) {
-        int32_t y = ys[i];
-        if(y + 4 > max_row) continue;
-        int32_t pos = (int32_t)((state->now_ms / FISH[i].ms_per_px + FISH[i].phase) % (uint32_t)span);
-        int32_t x = FISH[i].dir ? (pos - 12) : (SCREEN_W - pos);
-        draw_fish(canvas, x, y, FISH[i].species, 1, FISH[i].dir != 0);
+    int32_t max_top_y,
+    bool title_water) {
+    for(uint8_t i = 0; i < MAX_FISH; i++) {
+        const Fish* f = &state->fish[i];
+        if(!f->active || f->state == FishHooked) continue;
+        int32_t tx = (f->x_milli + 500) / 1000 - 6;
+        int32_t ty = (f->y_milli + 500) / 1000 - 2;
+        if(title_water) {
+            ty = 32 + ((ty - (WATER_Y + 2)) * 20) / 31;
+            if(ty < 32) ty = 32;
+            if(ty > 52) ty = 52;
+        }
+        if(ty > max_top_y) ty = max_top_y;
+        if(ty < WATER_Y) ty = WATER_Y;
+        if(f->state == FishBite && ((state->now_ms / 70u) % 2u) == 0) tx += 1; // worrying the lure
+        draw_fish(canvas, tx, ty, f->species, 1, f->dir > 0);
     }
 }
 
@@ -383,7 +348,7 @@ static void draw_title(Canvas* canvas, const GameState* state) {
     int32_t water_y = 31;
     draw_water(canvas, state, water_y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 36, 50, WATER_BOTTOM);
+    draw_fish_population(canvas, state, 53, true);
     draw_boat(canvas, BOAT_X, water_y, 0);
 
     int32_t tip_x = 0;
@@ -585,7 +550,7 @@ static void draw_cast(Canvas* canvas, const GameState* state) {
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 22, 48, WATER_BOTTOM);
+    draw_fish_population(canvas, state, 53, false);
 
     // The rod itself is the power meter: holding OK pulls it back further and
     // further; releasing casts with the loaded power.
@@ -652,11 +617,9 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 22, 48, WATER_BOTTOM);
 
     // The rod snaps forward on release and settles while the lure flies.
     bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
-    bool submerged = !flying;
     int32_t follow = flying ? (4 * (CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS : 0;
     draw_boat(canvas, BOAT_X, WATER_Y, follow);
 
@@ -681,55 +644,57 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
         }
         canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
+        if(state->nibble_anim_ms > 0) draw_ripple(canvas, state->float_x, WATER_Y, false);
+        if(state->biting) draw_ripple(canvas, state->float_x, WATER_Y, true);
     }
 
-    // The fish that will take the lure: swims in from the right, hovers next
-    // to the lure, nudges it on nibbles and takes it on the bite.
-    if(submerged) {
-        int32_t arrive = state->wait_delay_ms - (state->quiet_mode ? 250 : 500);
-        int32_t start = state->quiet_mode ? arrive - 850 : 0;
-        if(start < 0) start = 0;
-        if(arrive <= start) arrive = start + 1;
-        int32_t t = (state->wait_ms - start) * 1000 / (arrive - start);
-        if(t < 0) t = 0;
-        if(t > 1000) t = 1000;
+    // The whole tank: cruisers, the fish swimming in to the lure, the nibbler
+    // and the biter are all the same simulated population.
+    draw_fish_population(canvas, state, 53, false);
 
-        int32_t fx = lx + 5; // hover: nose a few pixels off the lure
-        if(!state->biting) {
-            int32_t hover_x = lx + 5;
-            fx = 130 + ((hover_x - 130) * t) / 1000;
+    if(state->biting) {
+        bool show = state->bite_age_ms < 700 || ((state->now_ms / 150u) % 2u) == 0;
+        if(show) {
+            int32_t bx = lx + 4;
+            if(bx > SCREEN_W - 11) bx = lx - 13;
+            int32_t by = ly - 15;
+            if(by < 8) by = 8;
+            if(by > 50) by = 50;
+            draw_bang_badge(canvas, bx, by);
         }
-        if(state->nibble_window_ms > 0 || state->nibble_anim_ms > 0) {
-            // Nudge the lure: the nose reaches it, wiggling during the dip.
-            fx = lx + 1;
-            if(state->nibble_anim_ms > 0 && ((state->now_ms / 80u) % 2u) == 0) fx -= 1;
-            if(state->nibble_anim_ms > 0) draw_ripple(canvas, state->float_x, WATER_Y, false);
-        }
-        if(state->biting) {
-            fx = lx - 1; // the fish has the lure in its mouth
-            if(((state->now_ms / 70u) % 2u) == 0) fx += 1;
-            draw_ripple(canvas, state->float_x, WATER_Y, true);
-        }
+    }
+}
 
-        int32_t fy = ly - 2;
-        if(fy < WATER_Y - 1) fy = WATER_Y - 1;
-        if(state->biting) {
-            draw_fish(canvas, fx, fy, state->wait_fish_index, 1, false);
-        } else {
-            // Anonymous silhouette until the bite commits to a species.
-            draw_unknown_fish(canvas, fx, fy, false);
-        }
+// ---------------------------------------------------------------------------
+// Screen: retrieve (hold OK to reel the lure back to the rod)
+// ---------------------------------------------------------------------------
 
-        if(state->biting) {
-            bool show = state->bite_age_ms < 700 || ((state->now_ms / 150u) % 2u) == 0;
-            if(show) {
-                int32_t bx = lx + 4;
-                if(bx > SCREEN_W - 11) bx = lx - 13;
-                int32_t by = fy - 13;
-                if(by < 8) by = 8;
-                draw_bang_badge(canvas, bx, by);
-            }
-        }
+static void draw_retrieve(Canvas* canvas, const GameState* state) {
+    char right[24];
+    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
+    draw_status(canvas, "REEL IN", right);
+
+    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+    draw_fish_population(canvas, state, 53, false);
+    draw_boat(canvas, BOAT_X, WATER_Y, 0);
+
+    int32_t tip_x = 0;
+    int32_t tip_y = 0;
+    boat_tip(BOAT_X, WATER_Y, 0, &tip_x, &tip_y);
+    int32_t lx = game_lure_x(state);
+    int32_t ly = game_lure_y(state);
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+    draw_lure(canvas, lx, ly);
+
+    // While reeling, small wake ticks peel off the lure.
+    if(state->holding && (state->lure_y_milli < LURE_Y_MAX * 1000) &&
+       ((state->now_ms / 120u) % 2u) == 0) {
+        canvas_draw_dot(canvas, lx - 2, ly + 2);
+        canvas_draw_dot(canvas, lx + 2, ly + 2);
     }
 }
 
@@ -771,7 +736,7 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
     draw_status(canvas, "FIGHT", right);
 
     draw_water(canvas, state, WATER_Y, HUD_Y - 1);
-    draw_ambient_fish(canvas, state, 22, 48, HUD_Y - 1);
+    draw_fish_population(canvas, state, 47, false);
 
     bool warn_period = state->bursts_left > 0 && !state->bursting &&
                        state->burst_period_ms - state->burst_phase_ms <= THRASH_WARN_MS;
@@ -1021,6 +986,9 @@ void game_draw(Canvas* canvas, const GameState* state) {
         break;
     case ScreenFight:
         draw_fight(canvas, state);
+        break;
+    case ScreenRetrieve:
+        draw_retrieve(canvas, state);
         break;
     case ScreenResult:
         draw_result(canvas, state);

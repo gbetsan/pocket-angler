@@ -37,7 +37,12 @@
 #define WATER_Y 18 // waterline row (boat floats on it)
 #define LURE_DEPTH_MIN 30 // shallowest settled lure depth
 #define LURE_DEPTH_SPAN 14 // extra depth for a full-power cast (30..44)
+#define LURE_Y_MAX 51 // deepest the lure can be paid out to (just above the seabed)
 #define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
+#define ROD_TIP_X 34 // rod tip anchor (rest pose), used for the retrieve path
+#define ROD_TIP_Y 8
+
+#define MAX_FISH 5u // fish swimming in the water column at once
 
 #define SPECIES_COUNT 6u
 
@@ -102,9 +107,44 @@ typedef enum {
     ScreenCast,
     ScreenWait,
     ScreenFight,
+    ScreenRetrieve, // reeling the lure back to the rod before the next cast
     ScreenResult,
     ScreenSummary,
 } Screen;
+
+// ---------------------------------------------------------------------------
+// Fish population (real swimming fish; the lure attracts nearby ones)
+// ---------------------------------------------------------------------------
+
+typedef enum {
+    FishCruise = 0, // swimming across its home depth band
+    FishInterested, // noticed the lure, sizing it up
+    FishApproach, // swimming toward the lure
+    FishHover, // beside the lure, inspecting / nibbling
+    FishBite, // has the lure in its mouth (strike window)
+    FishHooked, // on the line (fight; position comes from the fight state)
+    FishLeaving, // spooked or lost, swimming off
+} FishState;
+
+typedef struct {
+    uint8_t active;
+    uint8_t species;
+    uint8_t state; // FishState
+    uint8_t zone; // home habitat band: 0 near, 1 mid, 2 far
+    int8_t dir; // facing / swim direction: +1 right, -1 left
+    int8_t side; // which side of the lure it is working: +1 right, -1 left
+    uint16_t cm;
+    uint16_t speed; // cruise speed px/s
+    int32_t x_milli; // center x, px * 1000
+    int32_t y_milli; // center y, px * 1000
+    int32_t home_y_milli; // cruise depth center, px * 1000
+    int32_t bob_phase; // vertical wander phase (ms)
+    int32_t timer_ms; // interest / hover / leaving timer
+    int32_t nibbles_left; // >= 0 once inspecting; -1 while pre-nibble settle
+    int32_t nibble_timer_ms;
+    int32_t nibble_gap_ms;
+    int32_t cooldown_ms; // ignores the lure until this runs out
+} Fish;
 
 typedef enum {
     ResultCaught,
@@ -184,23 +224,27 @@ typedef struct {
     bool cast_perfect;
     bool easy_first; // first catch of a save: common fish, no bursts
     int32_t float_x; // where the lure lands (px)
-    int32_t lure_depth_y; // settled lure depth (px)
-    int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
-    int32_t sink_ms; // cast lock -> lure settled at depth
-    uint8_t wait_fish_index; // species taking the lure (rolled at bite time)
+    int32_t lure_depth_y; // settle depth of the cast (px); at hook = fight depth
 
-    // Wait
-    int32_t wait_ms;
-    int32_t wait_delay_ms;
-    uint8_t nibbles_left;
-    int32_t nibble_gap_ms;
-    int32_t nibble_timer_ms;
+    // Lure & wait
+    int32_t lure_y_milli; // current lure depth, px * 1000 (sinking / paid out)
+    int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
+    bool pay_line; // Down held: release the line
+    int32_t quiet_ms; // spook cooldown: no fish shows interest while > 0
+    uint8_t wait_fish_index; // species of the fish on the lure
+    uint8_t bite_fish; // Fish slot of the fish on the lure (bite / hook)
     int32_t nibble_anim_ms;
     int32_t nibble_window_ms;
-    bool quiet_mode;
     bool biting;
     int32_t bite_age_ms;
     int32_t bite_window_ms;
+
+    // Retrieve (reeling the lure back to the rod before the next cast)
+    int32_t ret_x_milli; // lure x on its way back to the rod, px * 1000
+    int32_t ret_y0_milli; // depth where the line-out started, px * 1000
+
+    // Fish population swimming in the water column
+    Fish fish[MAX_FISH];
 
     // Fight
     uint8_t fish_index;
@@ -277,6 +321,7 @@ int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
 int32_t game_cast_x(const GameState* state); // landing x for the current power
 int32_t game_cast_sweet_x(uint8_t zone); // waterline x of that zone's sweet spot
 bool game_cast_sweet(const GameState* state); // current power is in the sweet window
+int32_t game_lure_x(const GameState* state); // current lure x in px
 int32_t game_lure_y(const GameState* state); // current lure depth in px
 int32_t game_power(const GameState* state); // 0..POWER_MAX display units
 int32_t game_tension(const GameState* state); // 0..1000 display units
