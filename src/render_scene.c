@@ -6,6 +6,69 @@
 #include "render_internal.h"
 #include "sprites.h"
 
+#include <stdio.h>
+
+// 3-level sprite blitter: walks each row and turns it into horizontal runs of
+// canvas_draw_box. Opaque white mask runs are painted first (clearing dashes
+// behind the sprite), ink runs second. FLIP mirrors at blit time; INVERT
+// swaps ink and white for selection bars; CHECKER turns the opaque area into
+// a 50% ink-only silhouette (unseen log rows, combinable with INVERT).
+void draw_spr(
+    Canvas* canvas,
+    const Spr* spr,
+    int32_t x,
+    int32_t y,
+    uint8_t scale,
+    uint8_t flags) {
+    if(!spr || scale == 0) return;
+    const bool flip = (flags & SPR_FLIP) != 0u;
+    const bool invert = (flags & SPR_INVERT) != 0u;
+    const bool checker = (flags & SPR_CHECKER) != 0u;
+
+    for(uint8_t row = 0; row < spr->h; row++) {
+        for(uint8_t pass = 2; pass >= 1; pass--) {
+            // pass 2 = opaque white runs, pass 1 = ink runs.
+            const uint8_t want = pass == 2 ? 2u : 1u;
+            const uint8_t* ink = &spr->ink[(uint16_t)row * spr->rb];
+            const uint8_t* mask = &spr->mask[(uint16_t)row * spr->rb];
+            int32_t run_start = -1;
+            for(uint16_t k = 0; k <= spr->w; k++) {
+                uint8_t st = 0;
+                if(k < spr->w) {
+                    const uint16_t col = flip ? (uint16_t)(spr->w - 1u - k) : k;
+                    const uint8_t bit = (uint8_t)(1u << (col & 7u));
+                    const bool is_ink = (ink[col >> 3] & bit) != 0u;
+                    const bool is_mask = (mask[col >> 3] & bit) != 0u;
+                    st = is_ink ? 1u : (is_mask ? 2u : 0u);
+                    if(checker) {
+                        st = (st != 0u && (((row + col) & 1u) == 0u)) ? 1u : 0u;
+                    }
+                    if(invert) {
+                        if(st == 1u) {
+                            st = 2u;
+                        } else if(st == 2u) {
+                            st = 1u;
+                        }
+                    }
+                }
+                if(st == want) {
+                    if(run_start < 0) run_start = k;
+                } else if(run_start >= 0) {
+                    canvas_set_color(canvas, want == 1u ? ColorBlack : ColorWhite);
+                    canvas_draw_box(
+                        canvas,
+                        x + run_start * (int32_t)scale,
+                        y + (int32_t)row * (int32_t)scale,
+                        (size_t)((k - run_start) * scale),
+                        scale);
+                    run_start = -1;
+                }
+            }
+        }
+    }
+    canvas_set_color(canvas, ColorBlack);
+}
+
 void draw_status(Canvas* canvas, const char* left, const char* right) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
@@ -17,19 +80,44 @@ void draw_status(Canvas* canvas, const char* left, const char* right) {
     }
 }
 
-void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_disc(canvas, x + 3, y + 2, 2);
-    canvas_draw_disc(canvas, x + 8, y + 1, 2);
-    canvas_draw_disc(canvas, x + 12, y + 2, 2);
-    canvas_draw_box(canvas, x + 1, y + 2, 13, 3);
+// Status strip with a 7x7 outlined coin icon instead of the word COINS.
+void draw_status_coins(Canvas* canvas, const char* left, uint32_t coins) {
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)coins);
+    draw_status(canvas, left, buf);
+    canvas_set_font(canvas, FontSecondary);
+    int32_t digits_x = SCREEN_W - 4 - (int32_t)canvas_string_width(canvas, buf);
+    draw_spr(canvas, &SPR_COIN_O, digits_x - 7 - 3, 0, 1, 0);
 }
 
-// Waterline plus a few sparse animated dashes: the column stays readable so
-// fish underneath are clearly visible.
+// Hollow cloud with an opaque-white fill: sprite top sits on row y - 1 so the
+// silhouette spans the same sky rows as the old procedural discs.
+void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
+    draw_spr(canvas, &SPR_CLOUD, x, y - 1, 1, 0);
+}
+
+// Waterline with two-frame crests, a pair of glints just below the surface,
+// and a few sparse animated dashes: the column stays readable so fish
+// underneath are clearly visible.
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y) {
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_line(canvas, 0, water_y, SCREEN_W - 1, water_y);
+
+    // Three crests sit on the waterline, staggered so the surface breathes.
+    static const int16_t CREST_X[3] = {45, 80, 112};
+    uint32_t crest_phase = state->now_ms / 420u;
+    for(uint8_t i = 0; i < 3; i++) {
+        const Spr* crest = ((crest_phase + i) & 1u) ? &SPR_CREST_B : &SPR_CREST_A;
+        draw_spr(canvas, crest, CREST_X[i], water_y - 1, 1, 0);
+    }
+
+    // Shimmer dashes just under the surface; the right one is mirrored.
+    if(water_y + 4 <= max_y) {
+        draw_spr(canvas, &SPR_GLINT, 44, water_y + 3, 1, 0);
+        draw_spr(canvas, &SPR_GLINT, 96, water_y + 3, 1, SPR_FLIP);
+    }
+
+    canvas_set_color(canvas, ColorBlack);
     for(int32_t row = 0; row < 4; row++) {
         int32_t y = water_y + 8 + row * 7;
         if(y > max_y) break;
@@ -45,20 +133,28 @@ void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t
     }
 }
 
-// Seabed strip: a line plus a few rocks, speckles and swaying seaweed.
+// Seabed strip: sparse speckle dots, a rock/grass/shell/starfish arrangement
+// with white highlights, and two kelp stalks swaying between frames every
+// 500 ms (rows 49..58, grown from the seabed line).
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, 0, seabed_y, SCREEN_W - 1, seabed_y);
     for(int32_t x = 4; x < SCREEN_W; x += 9) {
         canvas_draw_dot(canvas, x, seabed_y + 2);
         canvas_draw_dot(canvas, x + 4, seabed_y + 3);
     }
-    canvas_draw_box(canvas, 22, seabed_y + 1, 4, 2);
-    canvas_draw_box(canvas, 96, seabed_y + 2, 5, 2);
 
-    int32_t sway = (int32_t)((state->now_ms / 500u) % 2u);
-    canvas_draw_line(canvas, 60 + sway, seabed_y, 60, seabed_y - 3);
-    canvas_draw_line(canvas, 63 - sway, seabed_y, 63, seabed_y - 2);
+    const Spr* kelp = ((state->now_ms / 500u) & 1u) ? &SPR_KELP_B : &SPR_KELP_A;
+    draw_spr(canvas, kelp, 10, seabed_y - 9, 1, 0);
+    draw_spr(canvas, kelp, 83, seabed_y - 9, 1, 0);
+    draw_spr(canvas, &SPR_WEED, 52, seabed_y - 4, 1, 0);
+    draw_spr(canvas, &SPR_GRASS, 26, seabed_y - 2, 1, 0);
+    draw_spr(canvas, &SPR_ROCK_A, 36, seabed_y + 1, 1, 0);
+    draw_spr(canvas, &SPR_ROCK_B, 100, seabed_y + 1, 1, 0);
+    draw_spr(canvas, &SPR_STARFISH, 68, seabed_y + 1, 1, 0);
+    draw_spr(canvas, &SPR_SHELL, 116, seabed_y + 1, 1, 0);
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, 0, seabed_y, SCREEN_W - 1, seabed_y);
 }
 
 // ---------------------------------------------------------------------------
@@ -144,9 +240,12 @@ int32_t arc_offset(int32_t t) {
     return (ROD_ARC * (4 * t * (1000 - t))) / 1000000;
 }
 
-// The boat: a simple hull straddling the waterline (deck above, keel below
-// the surface), a seated angler and a rod. `bend` droops the tip in a fight;
-// `pull` loads the rod up and back over the angler's shoulder for a cast.
+// The boat: a 24x8 sprite hull (waterline = local row 5) with the angler
+// sprite (8x8, top row water_y - 11 stays inside the sky) and a procedural
+// rod. `bend` >= 3 swaps the angler to the reel pose during a fight; `pull`
+// > 0 swaps to the pull pose while the rod loads for a cast. The rod stays
+// two drawn segments from the hand through the mid joint to the tip plus a
+// 3x3 reel knob at the hand, so the tip lands exactly on boat_tip().
 static void draw_boat_pose(
     Canvas* canvas,
     int32_t base_x,
@@ -154,27 +253,29 @@ static void draw_boat_pose(
     int32_t bend,
     int32_t pull) {
     RodPose rod = boat_pose(base_x, water_y, bend, pull);
+
+    const Spr* angler = &SPR_ANGLER_REST;
+    int32_t angler_x = base_x + 4;
+    if(pull > 0) {
+        angler = &SPR_ANGLER_PULL;
+    } else if(bend >= 3) {
+        angler = &SPR_ANGLER_REEL;
+        angler_x = base_x + 7;
+    }
+
+    // Angler first, then the hull over its feet.
+    draw_spr(canvas, angler, angler_x, water_y - 11, 1, 0);
+    draw_spr(canvas, &SPR_BOAT, base_x - 1, water_y - 5, 1, 0);
+
+    // Rod: two segments from the hand through the mid joint to the tip, with
+    // a 3x3 reel knob at the hand.
     canvas_set_color(canvas, ColorBlack);
-
-    // Hull above the waterline: narrow gunwale, wide sheer, rounding in.
-    canvas_draw_box(canvas, base_x + 4, water_y - 4, 13, 1);
-    canvas_draw_box(canvas, base_x + 1, water_y - 3, 19, 1);
-    canvas_draw_box(canvas, base_x, water_y - 2, 22, 1);
-    canvas_draw_box(canvas, base_x + 1, water_y - 1, 20, 1);
-
-    // Keel below the waterline: the hull continues under the surface.
-    canvas_draw_box(canvas, base_x + 4, water_y + 1, 13, 1);
-
-    // Angler: body on the deck, round head above it; leans back while pulling.
-    canvas_draw_box(canvas, base_x + 6 - rod.lean, water_y - 6, 4, 2);
-    canvas_draw_disc(canvas, base_x + 8 - rod.lean, water_y - 8, 2);
-
-    // Rod: two segments from the hand through the mid joint to the tip.
-    canvas_draw_line(canvas, rod.hx, rod.hy, rod.mx, rod.my);
+    canvas_draw_box(canvas, rod.hx - 1, rod.hy - 1, 3, 3);
+    canvas_draw_line(canvas, rod.hx + 1, rod.hy, rod.mx, rod.my);
     canvas_draw_line(canvas, rod.mx, rod.my, rod.tx, rod.ty);
 
     // Wake ticks on the surface either side of the submerged hull.
-    canvas_draw_line(canvas, 1, water_y + 1, base_x + 2, water_y + 1);
+    canvas_draw_line(canvas, 1, water_y + 1, base_x + 1, water_y + 1);
     canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
 }
 
@@ -200,13 +301,10 @@ void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big) {
     }
 }
 
-// A small lure: dark body with a bright glint.
+// A small lure: 5x5 spoon sprite with an opaque-white glint, centred on the
+// simulated lure point.
 void draw_lure(Canvas* canvas, int32_t x, int32_t y) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, x - 1, y - 1, 3, 3);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_dot(canvas, x, y);
-    canvas_set_color(canvas, ColorBlack);
+    draw_spr(canvas, &SPR_LURE, x - 2, y - 2, 1, 0);
 }
 
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y) {
@@ -244,71 +342,69 @@ void draw_line_rope(
 // Fish sprites and the simulated fish population
 // ---------------------------------------------------------------------------
 
-const uint8_t* fish_sprite_bits(uint8_t index, bool flip) {
-    switch(index) {
-    case 0:
-        return flip ? SPR_MINNOW_R : SPR_MINNOW;
-    case 1:
-        return flip ? SPR_PERCH_R : SPR_PERCH;
-    case 2:
-        return flip ? SPR_BREAM_R : SPR_BREAM;
-    case 3:
-        return flip ? SPR_PIKE_R : SPR_PIKE;
-    case 4:
-        return flip ? SPR_CATFISH_R : SPR_CATFISH;
-    default:
-        return flip ? SPR_GOLDEN_CARP_R : SPR_GOLDEN_CARP;
-    }
+const Spr* fish_sprite(uint8_t index, bool large, bool frame_b) {
+    uint8_t sp = index < FISH_SPECIES_COUNT ? index : 0;
+    return SPR_FISH[sp][large ? FISH_SIZE_LARGE : FISH_SIZE_NORMAL]
+                   [frame_b ? FISH_FRAME_B : FISH_FRAME_A];
 }
 
-// Fish sprites face left natively; flip draws the mirrored, right-facing one.
+// Size class from the rolled cm: the upper half of the species range uses
+// the hand-drawn large frames, the lower half the normal frames.
+bool fish_is_large(uint8_t index, uint16_t cm) {
+    const SpeciesInfo* sp = game_species(index);
+    return (uint32_t)cm * 2u >= (uint32_t)(sp->min_cm + sp->max_cm);
+}
+
+// Fish sprites face left natively; flip mirrors them at blit time. `scale`
+// is 1 in the water and 2 on the catch card.
 void draw_fish(
     Canvas* canvas,
     int32_t x,
     int32_t y,
     uint8_t index,
+    bool large,
+    bool frame_b,
     uint8_t scale,
     bool flip) {
-    const uint8_t* bmp = fish_sprite_bits(index, flip);
-    if(scale <= 1) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_xbm(canvas, x, y, 12, 5, bmp);
-        return;
-    }
-    canvas_set_color(canvas, ColorBlack);
-    for(int32_t row = 0; row < 5; row++) {
-        uint16_t bits = (uint16_t)bmp[row * 2] | ((uint16_t)bmp[row * 2 + 1] << 8);
-        for(int32_t col = 0; col < 12; col++) {
-            if(bits & (1u << col)) {
-                canvas_draw_box(canvas, x + col * scale, y + row * scale, scale, scale);
-            }
-        }
-    }
+    draw_spr(
+        canvas,
+        fish_sprite(index, large, frame_b),
+        x,
+        y,
+        scale,
+        flip ? SPR_FLIP : 0u);
 }
 
 // The fish population swimming in the water column: every fish in GameState's
 // tank (cruising, inspecting the lure, nibbling, biting, leaving). The hooked
-// fish is drawn by the fight code instead; `title_water` squeezes the depth
-// bands into the title screen's shallower water (waterline row 31).
+// fish is drawn by the fight code instead. Each fish is centred on its
+// simulated position using its own sprite size, flicks between frames A/B on
+// a 220 ms phase desynced by fish index, and is clamped against the bottom
+// row `max_bottom_y`. `title_water` squeezes the depth bands into the title
+// screen's shallower water (waterline row 31).
 void draw_fish_population(
     Canvas* canvas,
     const GameState* state,
-    int32_t max_top_y,
+    int32_t max_bottom_y,
     bool title_water) {
     for(uint8_t i = 0; i < MAX_FISH; i++) {
         const Fish* f = &state->fish[i];
         if(!f->active || f->state == FishHooked) continue;
-        int32_t tx = (f->x_milli + 500) / 1000 - 6;
-        int32_t ty = (f->y_milli + 500) / 1000 - 2;
+        const bool large = fish_is_large(f->species, f->cm);
+        const bool frame_b = (((state->now_ms / 220u) + i) & 1u) != 0u;
+        const Spr* spr = fish_sprite(f->species, large, frame_b);
+        int32_t cy = (f->y_milli + 500) / 1000;
+        int32_t top = WATER_Y;
         if(title_water) {
-            ty = 32 + ((ty - (WATER_Y + 2)) * 20) / 31;
-            if(ty < 32) ty = 32;
-            if(ty > 52) ty = 52;
+            cy = 32 + ((cy - (WATER_Y + 2)) * 20) / 31;
+            top = 32;
         }
-        if(ty > max_top_y) ty = max_top_y;
-        if(ty < WATER_Y) ty = WATER_Y;
+        int32_t tx = (f->x_milli + 500) / 1000 - (int32_t)spr->w / 2;
+        int32_t ty = cy - (int32_t)spr->h / 2;
+        if(ty + (int32_t)spr->h - 1 > max_bottom_y) ty = max_bottom_y - (int32_t)spr->h + 1;
+        if(ty < top) ty = top;
         if(f->state == FishBite && ((state->now_ms / 70u) % 2u) == 0) tx += 1; // worrying the lure
-        draw_fish(canvas, tx, ty, f->species, 1, f->dir > 0);
+        draw_spr(canvas, spr, tx, ty, 1, f->dir > 0 ? SPR_FLIP : 0u);
     }
 }
 
