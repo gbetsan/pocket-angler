@@ -20,7 +20,11 @@
 
 #define FRAME_TICKS 33u // 30 FPS
 #define MAX_FRAME_DT_MS 100u
-#define INPUT_QUEUE_SIZE 8u
+// Only InputTypePress / InputTypeRelease are queued (see input_callback), so
+// this is 2 slots per button edge: room for dozens of queued taps even if the
+// app thread is ever delayed by an SD write.  The old 8-slot queue was shared
+// with the device's Short/Long/Repeat events and lost Press/Release edges.
+#define INPUT_QUEUE_SIZE 32u
 
 #define SAVE_PATH_A APP_DATA_PATH("save_a.bin")
 #define SAVE_PATH_B APP_DATA_PATH("save_b.bin")
@@ -277,7 +281,16 @@ static void draw_callback(Canvas* canvas, void* context) {
 }
 
 // Runs on the GUI thread: only enqueue, never block or draw.
+//
+// The device emits InputTypeShort on release, and InputTypeLong/InputTypeRepeat
+// while a key is held (every 150 ms).  The game only consumes Press/Release
+// edges, so filter here: Short/Long/Repeat used to occupy queue slots and could
+// push the Press/Release edge the game actually needs out of the small queue
+// (furi_message_queue_put(..., 0) drops on full).
 static void input_callback(InputEvent* input_event, void* context) {
+    if(input_event->type != InputTypePress && input_event->type != InputTypeRelease) {
+        return;
+    }
     FuriMessageQueue* queue = context;
     furi_message_queue_put(queue, input_event, 0);
 }
@@ -321,26 +334,28 @@ int32_t pocket_angler_app(void* p) {
         int32_t wait = (int32_t)(next_frame - now);
         if(wait < 0) wait = 0;
 
+        // Process every queued edge before the next frame update, so a burst
+        // of input (or a press/release pair for a tap) is never held back until
+        // a later frame.  After the first (possibly blocking) wait, drain the
+        // rest of the queue with a zero timeout.
         InputEvent event;
-        if(furi_message_queue_get(app->input_queue, &event, (uint32_t)wait) == FuriStatusOk) {
-            if(event.type == InputTypePress || event.type == InputTypeRelease) {
-                furi_check(
-                    furi_mutex_acquire(app->game_mutex, FuriWaitForever) == FuriStatusOk);
-                bool exit_requested =
-                    game_on_input(&app->game, event.key, event.type == InputTypePress);
-                furi_mutex_release(app->game_mutex);
+        FuriStatus status = furi_message_queue_get(app->input_queue, &event, (uint32_t)wait);
+        while(status == FuriStatusOk) {
+            furi_check(furi_mutex_acquire(app->game_mutex, FuriWaitForever) == FuriStatusOk);
+            bool exit_requested =
+                game_on_input(&app->game, event.key, event.type == InputTypePress);
+            furi_mutex_release(app->game_mutex);
 
-                if(exit_requested) {
-                    running = false;
-                } else {
-                    // Show input feedback right away; the GUI coalesces redraws.
-                    view_port_update(view_port);
-                }
+            if(exit_requested) {
+                running = false;
+                break;
             }
+            status = furi_message_queue_get(app->input_queue, &event, 0);
         }
+        if(!running) break;
 
         now = furi_get_tick();
-        if(running && (int32_t)(now - next_frame) >= 0) {
+        if((int32_t)(now - next_frame) >= 0) {
             uint32_t dt = now - last_frame;
             if(dt > MAX_FRAME_DT_MS) dt = MAX_FRAME_DT_MS;
             last_frame = now;
@@ -359,6 +374,9 @@ int32_t pocket_angler_app(void* p) {
             if(save_dirty) {
                 write_save(&save_snapshot, &save_slot);
             }
+            // One redraw per frame; the GUI coalesces redraws anyway, and
+            // calling view_port_update() per input event only contended on the
+            // viewport mutex (view_port_update takes it with a 2 ms timeout).
             view_port_update(view_port);
 
             next_frame += FRAME_TICKS;
