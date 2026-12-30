@@ -72,8 +72,13 @@ static void fish_spawn(GameState* state, Fish* f, bool at_edge, bool bias_zone) 
     f->species = species;
     f->state = FishCruise;
     f->zone = zone;
-    f->cm = (uint16_t)(sp->min_cm +
-                       (rng_next(state) % (uint32_t)(sp->max_cm - sp->min_cm + 1)));
+    // Skewed size roll: the lower of two uniform draws over the range, so
+    // small and mid fish dominate and the top tail (large sprites) is rare.
+    // min_cm / max_cm stay the true bounds.
+    uint32_t range = (uint32_t)(sp->max_cm - sp->min_cm) + 1u;
+    uint32_t r1 = rng_next(state) % range;
+    uint32_t r2 = rng_next(state) % range;
+    f->cm = (uint16_t)(sp->min_cm + (r1 < r2 ? r1 : r2));
     f->speed = (uint16_t)(8u + rng_next(state) % 7u); // 8..14 px/s
     int32_t cy = ZONE_CY_MIN[zone] +
                  (int32_t)(rng_next(state) % (uint32_t)(ZONE_CY_MAX[zone] - ZONE_CY_MIN[zone] + 1));
