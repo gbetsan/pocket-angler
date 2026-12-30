@@ -232,7 +232,7 @@ void draw_play_bar(Canvas* canvas, const GameState* state) {
     }
     default: { // ScreenWait, ScreenFight
         bar_icon7(canvas, ICON7_BAIT_INK, ICON7_BAIT_MASK, 53, 1);
-        int lit = state->save.bait_charges;
+        int lit = state->save.bait_count[BaitWorm];
         for(int i = 0; i < 5; i++) {
             bar_pip(canvas, 60 + i * 4, i < lit ? 1 : 0);
         }

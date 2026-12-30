@@ -346,7 +346,7 @@ static void test_spook(void) {
     start_wait(&s, 11, 250, 400);
     hang_lure(&s);
     place_perch(&s, 10);
-    s.save.bait_charges = 3;
+    s.save.bait_count[BaitWorm] = 3;
     s.fish[0].state = FishHover;
     s.fish[0].side = 1;
     s.fish[0].timer_ms = 5000; // still settling: no nibble window yet
@@ -357,12 +357,12 @@ static void test_spook(void) {
         s.fish[0].state,
         FishLeaving,
         s.quiet_ms,
-        s.save.bait_charges,
+        s.save.bait_count[BaitWorm],
         s.nibble_window_ms,
         s.biting);
     CHECK(s.fish[0].state == FishLeaving, "a jig while hovering must bolt the fish");
     CHECK(s.quiet_ms == 2500, "a jig spook must set the 2.5 s quiet (%d)", s.quiet_ms);
-    CHECK(s.save.bait_charges == 2, "a jig spook must cost one bait charge (%d)", s.save.bait_charges);
+    CHECK(s.save.bait_count[BaitWorm] == 2, "a jig spook must cost one bait charge (%d)", s.save.bait_count[BaitWorm]);
     CHECK(!s.nibble_window_ms && !s.biting, "the focus must be cancelled");
 
     // 3b. A fish in its nibble window: exactly the same as an early OK.
@@ -370,7 +370,7 @@ static void test_spook(void) {
     start_wait(&r, 11, 250, 400);
     hang_lure(&r);
     place_perch(&r, 5);
-    r.save.bait_charges = 3;
+    r.save.bait_count[BaitWorm] = 3;
     r.fish[0].state = FishHover;
     r.fish[0].side = 1;
     r.fish[0].timer_ms = 0;
@@ -383,29 +383,29 @@ static void test_spook(void) {
         "nibble_window=%d nibble_anim=%d biting=%d\n",
         r.fish[0].state,
         r.quiet_ms,
-        r.save.bait_charges,
+        r.save.bait_count[BaitWorm],
         r.nibble_window_ms,
         r.nibble_anim_ms,
         r.biting);
     CHECK(r.fish[0].state == FishLeaving, "a jig in the nibble window must bolt the fish");
     CHECK(r.quiet_ms == 2500, "the nibble-window spook must set the 2.5 s quiet");
-    CHECK(r.save.bait_charges == 2, "the nibble-window spook must cost one bait charge");
+    CHECK(r.save.bait_count[BaitWorm] == 2, "the nibble-window spook must cost one bait charge");
     CHECK(r.nibble_window_ms == 0 && !r.biting, "the nibble must be cancelled");
 
     // 3c. The same jig with no fish on the lure: no spook, no quiet, no bait.
     GameState q;
     start_wait(&q, 11, 250, 400);
     hang_lure(&q);
-    q.save.bait_charges = 3;
+    q.save.bait_count[BaitWorm] = 3;
     tap(&q, InputKeyDown);
     printf(
         "3c jig with no fish on it: quiet=%d bait=%d pulse=%d anim=%d\n",
         q.quiet_ms,
-        q.save.bait_charges,
+        q.save.bait_count[BaitWorm],
         q.jig_pulse_ms,
         q.jig_anim_ms);
     CHECK(q.quiet_ms == 0, "a jig with no fish must not quiet the spot");
-    CHECK(q.save.bait_charges == 3, "a jig with no fish must not cost bait");
+    CHECK(q.save.bait_count[BaitWorm] == 3, "a jig with no fish must not cost bait");
     CHECK(q.jig_pulse_ms > 0, "the jig pulse must start");
     CHECK(q.jig_anim_ms > 0, "the jig animation must start");
 
@@ -415,7 +415,7 @@ static void test_spook(void) {
     start_wait(&w, 11, 250, 400);
     hang_lure(&w);
     place_perch(&w, 10);
-    w.save.bait_charges = 3;
+    w.save.bait_count[BaitWorm] = 3;
     w.fish[0].state = FishHover;
     w.fish[0].side = 1;
     w.fish[0].timer_ms = 5000;
@@ -423,9 +423,9 @@ static void test_spook(void) {
     upd(&w, 50);
     int quiet1 = w.quiet_ms;
     tap(&w, InputKeyDown);
-    printf("3d jig after a spook: quiet=%d->%d bait=%d\n", quiet1, w.quiet_ms, w.save.bait_charges);
+    printf("3d jig after a spook: quiet=%d->%d bait=%d\n", quiet1, w.quiet_ms, w.save.bait_count[BaitWorm]);
     CHECK(w.quiet_ms == 2450, "quiet must simply run down (%d)", w.quiet_ms);
-    CHECK(w.save.bait_charges == 2, "a second tap must not cost a second bait");
+    CHECK(w.save.bait_count[BaitWorm] == 2, "a second tap must not cost a second bait");
 }
 
 // ---------------------------------------------------------------------------

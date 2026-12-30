@@ -13,9 +13,10 @@
 
 #define GAME_HAS_BOUNTY 1 // Bounty Board fields present in GameState
 
-#define SAVE_VERSION 2u
-#define SAVE_BYTES 68u
-#define SAVE_SPECIES_MAX 6u // v2: 6 best sizes + 6 catch counts in 68 bytes
+#define SAVE_VERSION 3u
+#define SAVE_BYTES 80u
+#define SAVE_MIN_BYTES 68u // shortest supported file (v1/v2 legacy layout)
+#define SAVE_SPECIES_MAX 6u // v2+: 6 best sizes + 6 catch counts
 
 #define TRIP_CASTS 6u
 #define MAX_ROD_LEVEL 3u
@@ -133,6 +134,72 @@ typedef struct {
 } Landmark;
 
 // ---------------------------------------------------------------------------
+// Loot / trinkets / lures / bait / snags
+// ---------------------------------------------------------------------------
+//
+// Pure ids live in game.h so the renderer can switch on them; the drop tables
+// (TRINKETS, LURES, BAITS, SNAGS) and the modifier/roll API live in loot.h.
+// Save v3 stores a bit per id in trinkets_mask / lures_mask / snags_mask /
+// trophies_mask (see save.c for the byte layout).
+
+typedef enum {
+    TrinketCompass = 0, // perfect-cast window +20%
+    TrinketSpoon, // rarity luck +1
+    TrinketAnchor, // snap threshold +40
+    TrinketFeather, // big-fish cut -6 points
+    TrinketFloat, // strike window +150 ms
+    TrinketPenny, // coins +10%
+    TrinketBloodHook, // CURSED: bite/settle 25% faster, snap threshold -60
+    TrinketTooth, // bounty bonus +25%
+    TrinketCount = 8,
+} TrinketId;
+#define NO_TRINKET 0xFFu
+
+typedef enum {
+    LureFloat = 0, // neutral
+    LureSpoon, // predator bias
+    LureJig, // bottom bias, stronger jig pulse
+    LureCount = 3,
+} LureId;
+
+typedef enum {
+    BaitWorm = 0, // the classic worm (85% settle, +1 luck)
+    BaitMaggot, // fast bites (65% settle)
+    BaitMinnow, // PIKE / CATFISH bias
+    BaitCheese, // GOLDEN CARP bias
+    BaitCount = 4,
+} BaitId;
+
+typedef enum {
+    SnagBoot = 0,
+    SnagCan,
+    SnagBottle, // one per save (snags_mask bit)
+    SnagCrate,
+    SnagCount = 4,
+} SnagId;
+
+// Upper-case spelling for array dimensions / loops.
+#define BAIT_COUNT BaitCount
+
+typedef enum {
+    LootNone = 0,
+    LootTrinket,
+    LootLure,
+    LootBait,
+    LootSnag,
+} LootKind;
+
+// One drop (landing bonus, crate extra or snag result). `kind` is a LootKind
+// held in a byte so the GameState block stays tiny; `id` is a TrinketId /
+// LureId / BaitId / SnagId; `amount` is coins (LootSnag) or bait charges
+// (LootBait), else 0.
+typedef struct {
+    uint8_t kind; // LootKind
+    uint8_t id;
+    uint8_t amount;
+} LootDrop;
+
+// ---------------------------------------------------------------------------
 // Persistent save data (serialized with save_serialize / save_parse)
 // ---------------------------------------------------------------------------
 
@@ -140,7 +207,7 @@ typedef struct {
     uint8_t sound_on;
     uint8_t rod_level; // 1..MAX_ROD_LEVEL
     uint8_t line_level; // 1..MAX_LINE_LEVEL
-    uint8_t bait_charges; // 0..BAIT_MAX
+    uint8_t bait_count[BaitCount]; // charges per BaitId, 0..BAIT_MAX
     uint32_t coins;
     uint32_t best_trip;
     uint16_t best_cm;
@@ -149,6 +216,13 @@ typedef struct {
     uint32_t seen_mask; // one bit per species
     uint16_t species_best_cm[SPECIES_COUNT];
     uint16_t species_caught[SPECIES_COUNT]; // total landings per species
+    uint8_t bait_selected; // BaitId
+    uint8_t lures_mask; // bit per LureId owned (LureFloat always set)
+    uint8_t lure_selected; // LureId
+    uint16_t trinkets_mask; // bit per TrinketId found/owned
+    uint8_t trinket_equipped; // TrinketId or NO_TRINKET
+    uint8_t snags_mask; // bit per SnagId found
+    uint8_t trophies_mask; // bit per species with a mounted big fish
 } SaveData;
 
 // ---------------------------------------------------------------------------
@@ -392,6 +466,19 @@ typedef struct {
     uint32_t rng;
     uint32_t now_ms; // total simulated time (wall dt, drives animation)
     uint32_t pending_sfx;
+
+    // --- LOOT / SNAG (src/game/loot.c; per-cast result drop) ------------------
+    // result_drop: the landing / snag drop shown on the result card (LootNone
+    //   when nothing dropped). Loot functions also mark new items owned in
+    //   state->save and set save_dirty.
+    // snag_hooked: 0 = no snag being hauled, else SnagId + 1. L sets this when
+    //   the player tugs a seafloor snag free and U can read it for the haul;
+    //   the logic agent clears it after the haul resolves.
+    // loot_anim_ms: countdown for the result card's drop line animation.
+    LootDrop result_drop;
+    uint8_t snag_hooked;
+    uint16_t loot_anim_ms;
+    // -------------------------------------------------------------------------
 } GameState;
 
 // ---------------------------------------------------------------------------
@@ -462,3 +549,8 @@ uint32_t game_shop_price(const GameState* state, ShopItem item);
 void save_defaults(SaveData* save);
 size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out);
 bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generation);
+
+// Loot tables + modifier / roll API (src/game/loot.h). Included last so it can
+// use the enums, LootDrop, SaveData and GameState defined above; every
+// translation unit that includes game.h gets the loot declarations too.
+#include "loot.h"

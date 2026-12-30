@@ -54,7 +54,7 @@ static uint64_t hash_state(uint64_t h, const GameState* s) {
     H(s->save.sound_on);
     H(s->save.rod_level);
     H(s->save.line_level);
-    H(s->save.bait_charges);
+    H(s->save.bait_count[BaitWorm]);
     H(s->save.coins);
     H(s->save.best_trip);
     H(s->save.best_cm);

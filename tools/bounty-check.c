@@ -399,13 +399,13 @@ static void test_full_trips(void) {
 // ---------------------------------------------------------------------------
 
 static void test_save_format(void) {
-    CHECK(SAVE_BYTES == 68u, "SAVE_BYTES is 68");
+    CHECK(SAVE_BYTES == 80u, "SAVE_BYTES is 80");
     SaveData save;
     save_defaults(&save);
     uint8_t out[128];
     memset(out, 0xA5, sizeof(out));
     size_t n = save_serialize(&save, 0, out);
-    CHECK(n == 68u, "serialized size %zu == 68", n);
+    CHECK(n == 80u, "serialized size %zu == 80", n);
     CHECK(out[0] == 'P' && out[1] == 'A' && out[2] == 'N' && out[3] == 'G', "magic PANG");
     CHECK(out[4] == SAVE_VERSION, "version byte");
     uint64_t fnv = 1469598103934665603ull;
@@ -413,7 +413,7 @@ static void test_save_format(void) {
         fnv ^= out[i];
         fnv *= 1099511628211ull;
     }
-    CHECK(fnv == 0x84efecc47c2cdcb5ull, "save golden hash changed: %016llx", (unsigned long long)fnv);
+    CHECK(fnv == 0x9d3d8143260bff88ull, "save golden hash changed: %016llx", (unsigned long long)fnv);
     SaveData parsed;
     uint16_t gen = 0;
     CHECK(save_parse(out, n, &parsed, &gen), "save parses");
@@ -436,6 +436,6 @@ int main(void) {
         printf("bounty_check: %d FAILURE(S)\n", g_fails);
         return 1;
     }
-    printf("bounty_check OK: roll, progress, single bonus, expiry, 36 trips, save 68 B\n");
+    printf("bounty_check OK: roll, progress, single bonus, expiry, 36 trips, save 80 B\n");
     return 0;
 }
