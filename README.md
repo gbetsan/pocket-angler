@@ -128,10 +128,13 @@ src/
   render_play.c     cast, wait, retrieve and fight screens
   render_menus.c    title, mode select, dock (cast/shop/log), result, summary, pause
   save.c            save format (68 bytes: 'PANG', version, generation, CRC16)
-  sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
-tools/gen_sprites.py  regenerate src/sprites.h from ASCII art
+  sprites.h         3-level sprite descriptors + fish lookup tables - generated
+  sprites.c         packed ink/mask sprite data + self-check - generated
+tools/gen_sprites.py  regenerate src/sprites.{h,c} from the 01 sprite sources
 emu/                host simulator + browser hot-reload dev loop (dev only)
 docs/               research notes (see below)
+docs/ui-research/01-sprites/  per-species/size fish frame art + manifest
+
 ```
 
 The pure game/render modules (`game*.c`, `render*.c`, `save.c`) have no Flipper
@@ -148,7 +151,7 @@ make dev      # build + run the browser emulator at http://127.0.0.1:5173/
 make smoke    # headless emulator smoke test (60 frames, writes emu/build/smoke.pbm)
 make build    # ufbt build -> dist/pocket_angler.fap
 make launch   # ufbt launch onto a connected Flipper
-make sprites  # regenerate src/sprites.h
+make sprites  # regenerate src/sprites.{h,c}
 ```
 
 The emulator (see `emu/README.md`) compiles `src/` with the system `clang`
