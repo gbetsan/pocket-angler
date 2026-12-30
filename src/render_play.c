@@ -10,7 +10,7 @@
 void draw_cast(Canvas* canvas, const GameState* state) {
     draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_fish_population(canvas, state, 53, false);
@@ -73,7 +73,7 @@ void draw_cast(Canvas* canvas, const GameState* state) {
 void draw_wait(Canvas* canvas, const GameState* state) {
     draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
 
@@ -131,7 +131,7 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 void draw_retrieve(Canvas* canvas, const GameState* state) {
     draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_fish_population(canvas, state, 53, false);

@@ -182,19 +182,94 @@ void draw_play_bar(Canvas* canvas, const GameState* state) {
     bar_coins(canvas, state->save.coins);
 }
 
-void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_disc(canvas, x + 3, y + 2, 2);
-    canvas_draw_disc(canvas, x + 8, y + 1, 2);
-    canvas_draw_disc(canvas, x + 12, y + 2, 2);
-    canvas_draw_box(canvas, x + 1, y + 2, 13, 3);
+// 4x4 Bayer threshold matrix (0..15) for 1-bit dithers.
+static const uint8_t BAYER4[16] = {
+    0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+
+// 32-step integer sine (-16..16), avoids pulling libm into the renderer.
+static const int8_t WAVE_SIN[32] = {
+    0, 3, 6, 9, 12, 14, 15, 16, 16, 16, 15, 14, 12, 9, 6, 3,
+    0, -3, -6, -9, -12, -14, -15, -16, -16, -16, -15, -14, -12, -9, -6, -3};
+
+static int32_t wave_sin(int32_t phase) {
+    return WAVE_SIN[phase & 31];
 }
 
-// Waterline plus a few sparse animated dashes: the column stays readable so
-// fish underneath are clearly visible.
+static bool bayer_hit(int32_t x, int32_t y, int32_t level) {
+    return (int32_t)BAYER4[((y & 3) << 2) | (x & 3)] < level;
+}
+
+// Cloud shape: union of five puffs, ~16 px wide and rows y-2..y+5.
+static bool cloud_hit(int32_t dx, int32_t dy) {
+    static const int8_t PUFFS[5][3] = {
+        {-6, 1, 2}, {-3, 1, 2}, {1, 1, 3}, {4, 1, 2}, {0, 2, 3}};
+    for(int i = 0; i < 5; i++) {
+        int32_t ddx = dx - PUFFS[i][0];
+        int32_t ddy = dy - PUFFS[i][1];
+        int32_t r = PUFFS[i][2];
+        if(ddx * ddx + ddy * ddy <= r * r) return true;
+    }
+    return false;
+}
+
+// Far cloud: Bayer-dithered puff that lets the sky show through.
+void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
+    canvas_set_color(canvas, ColorBlack);
+    for(int32_t dy = -2; dy <= 5; dy++) {
+        for(int32_t dx = -8; dx <= 7; dx++) {
+            if(!cloud_hit(dx, dy)) continue;
+            if(bayer_hit(x + dx, y + dy, 6)) {
+                canvas_draw_dot(canvas, x + dx, y + dy);
+            }
+        }
+    }
+}
+
+// Near cloud: paper-filled with a 1-px ink edge, occluding the far layer.
+void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y) {
+    for(int32_t dy = -2; dy <= 5; dy++) {
+        for(int32_t dx = -8; dx <= 7; dx++) {
+            if(!cloud_hit(dx, dy)) continue;
+            bool edge = !cloud_hit(dx + 1, dy) || !cloud_hit(dx - 1, dy) ||
+                        !cloud_hit(dx, dy + 1) || !cloud_hit(dx, dy - 1);
+            canvas_set_color(canvas, edge ? ColorBlack : ColorWhite);
+            canvas_draw_dot(canvas, x + dx, y + dy);
+        }
+    }
+}
+
+// Two-layer sky: slow dithered far clouds + faster outlined near clouds.
+void draw_sky_clouds(Canvas* canvas, const GameState* state) {
+    int32_t far_x = 44 + (int32_t)((state->now_ms / 400u) % 150u);
+    int32_t near_x = 20 + (int32_t)((state->now_ms / 150u) % 170u);
+    draw_cloud(canvas, far_x, 10);
+    draw_cloud_near(canvas, near_x, 9);
+}
+
+// Animated waterline with drifting foam caps, plus a few sparse wave dashes:
+// the column stays open so fish underneath are clearly visible.
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y) {
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, 0, water_y, SCREEN_W - 1, water_y);
+    int32_t t = (int32_t)(state->now_ms / 120u);
+    for(int32_t x = 0; x < SCREEN_W; x++) {
+        int32_t wave_y =
+            water_y + wave_sin((x * 5) / 8 + t) / 12 + wave_sin((x * 3) / 2 - t) / 32;
+        canvas_draw_dot(canvas, x, wave_y);
+        // Foam gathers on the crests: a short dither cap below, spray above.
+        int32_t f = wave_sin((x * 9) / 8 - t * 2) + wave_sin((x * 3) / 8 + t);
+        if(f > 14) {
+            for(int32_t k = 0; k < 2; k++) {
+                if(bayer_hit(x, wave_y + 1 + k, 9 - k * 3)) {
+                    canvas_draw_dot(canvas, x, wave_y + 1 + k);
+                }
+            }
+            if(f > 23 && ((x + t) & 3) == 0) {
+                canvas_draw_dot(canvas, x, wave_y - 1);
+            }
+        } else if(f > 9 && bayer_hit(x, wave_y + 1, 3)) {
+            canvas_draw_dot(canvas, x, wave_y + 1);
+        }
+    }
     for(int32_t row = 0; row < 4; row++) {
         int32_t y = water_y + 8 + row * 7;
         if(y > max_y) break;
