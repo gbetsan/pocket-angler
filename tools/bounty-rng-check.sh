@@ -1,34 +1,34 @@
 #!/bin/sh
 # Bounty Board RNG / state equivalence check.
 #
-# Builds tools/bounty-trace.c (the perf-game-trace scripted session, hashing
-# GameState without the in-RAM bounty block and counting rng_next via
-# --wrap) against the base tree 1e6e502 and against this working tree, then
-# requires identical per-seed hashes, combined hash and rng_next call count.
+# The bounty roll is derived from save counters only, so it never consumes the
+# fish RNG stream. This check asserts that statically (no rng_next() call in
+# src/game/bounty.c) and then replays the scripted tools/bounty-trace.c session
+# and compares it with tools/bounty-rng-ref.txt (recorded on the tree that
+# merged bounty + big-fish; big-fish's extra cm draw means the reference can
+# no longer be the pre-bounty base commit 1e6e502).
 #
 #   sh tools/bounty-rng-check.sh
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-BASE=1e6e502
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bounty-rng.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT INT TERM
-mkdir -p "$TMP/base"
-git -C "$ROOT" archive "$BASE" src | tar -x -C "$TMP/base"
 CC=${CC:-cc}
 CFLAGS="-std=c11 -O2 -w -DPERF_WRAP"
 INC="-I$ROOT/emu/include -I$ROOT/emu/shim -I$ROOT/emu/shim/u8g2"
 WRAP="-Wl,--wrap=rng_next,--wrap=fish_update,--wrap=line_update,--wrap=game_update"
-$CC $CFLAGS $INC -I"$TMP/base/src/game" -I"$TMP/base/src" \
-    "$ROOT/tools/bounty-trace.c" "$TMP/base/src/game/"*.c $WRAP -o "$TMP/base_trace"
+
+if grep -v '^[[:space:]]*//' "$ROOT/src/game/bounty.c" | grep 'rng_next(' >/dev/null 2>&1; then
+    echo "bounty-rng-check FAIL: src/game/bounty.c calls rng_next()" >&2
+    exit 1
+fi
+
 $CC $CFLAGS $INC -I"$ROOT/src/game" -I"$ROOT/src" \
     "$ROOT/tools/bounty-trace.c" "$ROOT/src/game/"*.c $WRAP -o "$TMP/new_trace"
-"$TMP/base_trace" trace 400 > "$TMP/base.out"
-"$TMP/new_trace" trace 400 > "$TMP/new.out"
-grep -v '^sizeof' "$TMP/base.out" > "$TMP/base.cmp"
-grep -v '^sizeof' "$TMP/new.out" > "$TMP/new.cmp"
-if ! diff -u "$TMP/base.cmp" "$TMP/new.cmp"; then
-    echo "bounty-rng-check FAIL: trace differs" >&2
+"$TMP/new_trace" trace 400 | grep -v '^sizeof' > "$TMP/new.cmp"
+if ! diff -u "$ROOT/tools/bounty-rng-ref.txt" "$TMP/new.cmp"; then
+    echo "bounty-rng-check FAIL: trace differs from tools/bounty-rng-ref.txt" >&2
     exit 1
 fi
 tail -n 1 "$TMP/new.cmp"
-echo "bounty-rng-check OK: $BASE and the bounty branch match (20 seeds x 2 dt x 400 frames)"
+echo "bounty-rng-check OK: no rng_next() in bounty.c; trace matches the recorded reference"

@@ -265,7 +265,8 @@ static bool play_trip_checked(GameState* s, int frame_ms, int* landings_out) {
                 bool new_record = s->save.best_cm > best_before;
                 fish_coins += value;
                 fish_score += value + (s->result_perfect ? 25u : 0u) +
-                              (s->result_new_species ? 50u : 0u) + (new_record ? 100u : 0u);
+                              (s->result_new_species ? 50u : 0u) + (new_record ? 100u : 0u) +
+                              (s->result_big ? 150u : 0u); // big-fish trophy bonus
                 bool completed_now = s->bounty_done && !done_before;
                 uint32_t bonus = completed_now ? BOUNTY_BONUS_COINS : 0u;
                 CHECK(s->save.coins == coins_before + value + bonus,
