@@ -4,7 +4,7 @@
 //   - ViewPort + GUI integration (draw / input callbacks)
 //   - frame pacing loop (30 FPS) with a FuriMessageQueue for input events
 //   - persistent save data on the SD card (Storage API)
-//   - sounds and backlight control (Notification API)
+//   - sounds, haptics (vibrator cues) and backlight control (Notification API)
 
 #include "game/game.h"
 
@@ -30,16 +30,88 @@
 #define SAVE_PATH_B APP_DATA_PATH("save_b.bin")
 
 // ---------------------------------------------------------------------------
-// Sound cues (piezo speaker via Notification API)
+// Sound cues + haptics (piezo speaker + vibrator via Notification API)
+//
+// Firmware 1.5.1 facts (applications/services/notification):
+//  - notification_message() (notification_app_api.c:6-13) puts the sequence
+//    pointer into an 8-deep queue with FuriWaitForever; the notification
+//    service thread runs notification_process_notification_message()
+//    (notification_app.c:180-380).  A new call therefore queues behind the
+//    current sequence (it never interrupts/replaces it) and the app thread
+//    only blocks if 8 sequences are pending.
+//  - A sequence is a NULL-terminated array of const NotificationMessage*.
+//    Messages execute serially; a Delay message calls furi_delay_ms on the
+//    notification thread (notification_app.c:339) while speaker/light/vibro
+//    state persists, so sound and vibro run in parallel over the same delays.
+//  - NotificationMessage is public (notification.h:101) with a public
+//    {type, data union} layout, so custom delay lengths can be defined here as
+//    static const values (there is no message_custom API in 1.5.1).
+//  - The notification layer resets speaker/light/vibro at the end of a
+//    sequence when its reset mask is set; every haptic sequence here still
+//    ends with an explicit message_vibro_off so the motor is never left on.
 // ---------------------------------------------------------------------------
 
+// Custom delay lengths (firmware's shortest stock delays are 1/10/25/50 ms).
+static const NotificationMessage MSG_H_D5 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 5,
+};
+static const NotificationMessage MSG_H_D15 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 15,
+};
+static const NotificationMessage MSG_H_D20 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 20,
+};
+static const NotificationMessage MSG_H_D30 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 30,
+};
+static const NotificationMessage MSG_H_D40 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 40,
+};
+static const NotificationMessage MSG_H_D60 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 60,
+};
+static const NotificationMessage MSG_H_D80 = {
+    .type = NotificationMessageTypeDelay,
+    .data.delay.length = 80,
+};
+
+// Audio-only sequences (exactly the previous sound cues; used when haptics
+// is OFF).  Mixed (_AV) sequences carry the same notes/durations plus vibro;
+// vibro-only (_V) sequences drive the motor when sound is OFF.
+
+// Cast: soft single 25 ms pulse.  AV total 50, on 25.
 static const NotificationSequence SEQ_CAST = {
     &message_note_c5,
     &message_delay_50,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_CAST_V = {
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_CAST_AV = {
+    &message_vibro_on,
+    &message_note_c5,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Perfect cast: two quick 25 ms pulses.  AV total 100, on 50.
 static const NotificationSequence SEQ_PERFECT = {
     &message_note_c5,
     &message_delay_50,
@@ -48,14 +120,61 @@ static const NotificationSequence SEQ_PERFECT = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_PERFECT_V = {
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_PERFECT_AV = {
+    &message_vibro_on,
+    &message_note_c5,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_note_c6,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Nibble: tiny 10 ms tick.  AV total 25, on 10.
 static const NotificationSequence SEQ_NIBBLE = {
     &message_note_e4,
     &message_delay_25,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_NIBBLE_V = {
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &MSG_H_D15,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_NIBBLE_AV = {
+    &message_vibro_on,
+    &message_note_e4,
+    &message_delay_10,
+    &message_vibro_off,
+    &MSG_H_D15,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Bite: urgent double tap 30 on / 40 gap / 30 on.  AV total 150, on 60.
 static const NotificationSequence SEQ_BITE = {
     &message_note_e5,
     &message_delay_50,
@@ -64,14 +183,84 @@ static const NotificationSequence SEQ_BITE = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_BITE_V = {
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &MSG_H_D20,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &message_delay_50,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_BITE_AV = {
+    &message_vibro_on,
+    &message_note_e5,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &MSG_H_D20,
+    &message_note_a5,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &message_delay_50,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Hook: solid medium 70 ms pulse.  AV total 70, on 70.
 static const NotificationSequence SEQ_HOOK = {
     &message_note_a5,
     &message_delay_50,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_HOOK_V = {
+    &message_vibro_on,
+    &message_delay_50,
+    &MSG_H_D20,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_HOOK_AV = {
+    &message_vibro_on,
+    &message_note_a5,
+    &message_delay_50,
+    &message_sound_off,
+    &MSG_H_D20,
+    &message_vibro_off,
+    NULL,
+};
 
+// Snag / haul: low thud single 50 ms pulse.  AV total 50, on 50.
+static const NotificationSequence SEQ_SNAG = {
+    &message_note_a5,
+    &message_delay_50,
+    &message_sound_off,
+    NULL,
+};
+static const NotificationSequence SEQ_SNAG_V = {
+    &message_vibro_on,
+    &message_delay_50,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_SNAG_AV = {
+    &message_vibro_on,
+    &message_note_a5,
+    &message_delay_50,
+    &message_vibro_off,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
+
+// Thrash telegraph (LET GO!): three quick 25 ms pulses.  AV total 150, on 75.
 static const NotificationSequence SEQ_THRASH = {
     &message_note_d5,
     &message_delay_50,
@@ -82,7 +271,44 @@ static const NotificationSequence SEQ_THRASH = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_THRASH_V = {
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_THRASH_AV = {
+    &message_vibro_on,
+    &message_note_d5,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_note_d5,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_note_d5,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Landed / CAUGHT: rising triplet 25 / 40 / 60 ms.  AV total 200, on 125.
 static const NotificationSequence SEQ_LANDED = {
     &message_note_c5,
     &message_delay_50,
@@ -93,7 +319,44 @@ static const NotificationSequence SEQ_LANDED = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_LANDED_V = {
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &MSG_H_D40,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &MSG_H_D60,
+    &message_vibro_off,
+    &MSG_H_D40,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_LANDED_AV = {
+    &message_vibro_on,
+    &message_note_c5,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_note_e5,
+    &message_vibro_on,
+    &MSG_H_D40,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_note_g5,
+    &message_vibro_on,
+    &MSG_H_D60,
+    &message_vibro_off,
+    &MSG_H_D40,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Special / BIG ONE: long-short-long 80 / 30 / 80 ms.  AV total 250, on 190.
 static const NotificationSequence SEQ_SPECIAL = {
     &message_note_c5,
     &message_delay_50,
@@ -106,28 +369,173 @@ static const NotificationSequence SEQ_SPECIAL = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_SPECIAL_V = {
+    &message_vibro_on,
+    &message_delay_50,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &MSG_H_D20,
+    &message_delay_10,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &message_delay_10,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D80,
+    &message_vibro_off,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_SPECIAL_AV = {
+    &message_vibro_on,
+    &message_note_c5,
+    &message_delay_50,
+    &message_note_e5,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &MSG_H_D20,
+    &message_note_g5,
+    &message_delay_10,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_note_c6,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D80,
+    &message_vibro_off,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Snap: sharp double 40 on / 25 gap / 40 on.  AV total 105, on 80.
 static const NotificationSequence SEQ_SNAP = {
     &message_note_a2,
     &message_delay_100,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_SNAP_V = {
+    &message_vibro_on,
+    &MSG_H_D40,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_delay_10,
+    &MSG_H_D5,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_SNAP_AV = {
+    &message_vibro_on,
+    &message_note_a2,
+    &MSG_H_D40,
+    &message_vibro_off,
+    &message_delay_25,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_delay_10,
+    &message_sound_off,
+    &MSG_H_D5,
+    &message_vibro_off,
+    NULL,
+};
 
+// Escape: descending double (60 then 25 ms).  AV total 100, on 85.
 static const NotificationSequence SEQ_ESCAPE = {
     &message_note_b3,
     &message_delay_100,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_ESCAPE_V = {
+    &message_vibro_on,
+    &MSG_H_D60,
+    &message_vibro_off,
+    &MSG_H_D15,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_ESCAPE_AV = {
+    &message_vibro_on,
+    &message_note_b3,
+    &MSG_H_D60,
+    &message_vibro_off,
+    &MSG_H_D15,
+    &message_vibro_on,
+    &message_delay_25,
+    &message_vibro_off,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// UI tick: one short 15 ms pulse.  AV total 25, on 15.
 static const NotificationSequence SEQ_UI = {
     &message_note_c4,
     &message_delay_25,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_UI_V = {
+    &message_vibro_on,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_UI_AV = {
+    &message_vibro_on,
+    &message_note_c4,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Equip / select confirm: two rising pulses 15 then 30 ms.  AV total 75, on 45.
+static const NotificationSequence SEQ_EQUIP = {
+    &message_note_c4,
+    &message_delay_25,
+    &message_sound_off,
+    NULL,
+};
+static const NotificationSequence SEQ_EQUIP_V = {
+    &message_vibro_on,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &message_delay_10,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_EQUIP_AV = {
+    &message_vibro_on,
+    &message_note_c4,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_sound_off,
+    &MSG_H_D20,
+    &message_vibro_on,
+    &MSG_H_D30,
+    &message_vibro_off,
+    NULL,
+};
+
+// Buy: coin clink triple 10 ms pulses.  AV total 100, on 30.
 static const NotificationSequence SEQ_BUY = {
     &message_note_e5,
     &message_delay_50,
@@ -136,43 +544,167 @@ static const NotificationSequence SEQ_BUY = {
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_BUY_V = {
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_50,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_BUY_AV = {
+    &message_vibro_on,
+    &message_note_e5,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_note_g5,
+    &message_delay_50,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
 
+// Denied / failed buy: three fast hard 10 ms pulses.  AV total 50, on 30.
 static const NotificationSequence SEQ_DENIED = {
     &message_note_b3,
     &message_delay_50,
     &message_sound_off,
     NULL,
 };
+static const NotificationSequence SEQ_DENIED_V = {
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    NULL,
+};
+static const NotificationSequence SEQ_DENIED_AV = {
+    &message_vibro_on,
+    &message_note_b3,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_delay_10,
+    &message_vibro_on,
+    &message_delay_10,
+    &message_vibro_off,
+    &message_sound_off,
+    &message_vibro_off,
+    NULL,
+};
+
+// Trinket rarity card: shimmer, three fast 15/15/20 ms pulses (no sound).
+static const NotificationSequence SEQ_TRINKET_V = {
+    &message_vibro_on,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &MSG_H_D5,
+    &message_vibro_on,
+    &MSG_H_D15,
+    &message_vibro_off,
+    &MSG_H_D5,
+    &message_vibro_on,
+    &MSG_H_D20,
+    &message_vibro_off,
+    NULL,
+};
+
+// Trip summary: gentle double 40 / 30 gap / 40 ms (no sound).  total 110.
+static const NotificationSequence SEQ_TRIPEND_V = {
+    &message_vibro_on,
+    &MSG_H_D40,
+    &message_vibro_off,
+    &MSG_H_D30,
+    &message_vibro_on,
+    &MSG_H_D40,
+    &message_vibro_off,
+    NULL,
+};
+
+typedef struct {
+    const NotificationSequence* audio;
+    const NotificationSequence* vibro;
+    const NotificationSequence* both;
+} HapticCue;
 
 // Play at most one cue per frame: the highest-priority pending event wins.
-static void play_sfx(NotificationApp* notifications, uint32_t sfx) {
-    const NotificationSequence* seq = NULL;
+// Sound and haptics are independent: with haptics OFF only the audio
+// sequence is sent; with sound OFF only the vibro-only sequence is sent.
+static void play_sfx(
+    NotificationApp* notifications,
+    uint32_t sfx,
+    bool sound_on,
+    bool haptics_on) {
+    if(!sound_on && !haptics_on) return;
+    HapticCue cue = {NULL, NULL, NULL};
     if(sfx & GameSfxSpecial) {
-        seq = &SEQ_SPECIAL;
+        cue = (HapticCue){&SEQ_SPECIAL, &SEQ_SPECIAL_V, &SEQ_SPECIAL_AV};
     } else if(sfx & GameSfxPerfect) {
-        seq = &SEQ_PERFECT;
+        cue = (HapticCue){&SEQ_PERFECT, &SEQ_PERFECT_V, &SEQ_PERFECT_AV};
     } else if(sfx & GameSfxLanded) {
-        seq = &SEQ_LANDED;
+        cue = (HapticCue){&SEQ_LANDED, &SEQ_LANDED_V, &SEQ_LANDED_AV};
     } else if(sfx & GameSfxSnap) {
-        seq = &SEQ_SNAP;
+        cue = (HapticCue){&SEQ_SNAP, &SEQ_SNAP_V, &SEQ_SNAP_AV};
     } else if(sfx & GameSfxEscape) {
-        seq = &SEQ_ESCAPE;
+        cue = (HapticCue){&SEQ_ESCAPE, &SEQ_ESCAPE_V, &SEQ_ESCAPE_AV};
     } else if(sfx & GameSfxBite) {
-        seq = &SEQ_BITE;
+        cue = (HapticCue){&SEQ_BITE, &SEQ_BITE_V, &SEQ_BITE_AV};
     } else if(sfx & GameSfxNibble) {
-        seq = &SEQ_NIBBLE;
+        cue = (HapticCue){&SEQ_NIBBLE, &SEQ_NIBBLE_V, &SEQ_NIBBLE_AV};
     } else if(sfx & GameSfxHook) {
-        seq = &SEQ_HOOK;
+        cue = (HapticCue){&SEQ_HOOK, &SEQ_HOOK_V, &SEQ_HOOK_AV};
+    } else if(sfx & GameSfxSnag) {
+        cue = (HapticCue){&SEQ_SNAG, &SEQ_SNAG_V, &SEQ_SNAG_AV};
     } else if(sfx & GameSfxThrash) {
-        seq = &SEQ_THRASH;
+        cue = (HapticCue){&SEQ_THRASH, &SEQ_THRASH_V, &SEQ_THRASH_AV};
     } else if(sfx & GameSfxCast) {
-        seq = &SEQ_CAST;
+        cue = (HapticCue){&SEQ_CAST, &SEQ_CAST_V, &SEQ_CAST_AV};
     } else if(sfx & GameSfxBuy) {
-        seq = &SEQ_BUY;
+        cue = (HapticCue){&SEQ_BUY, &SEQ_BUY_V, &SEQ_BUY_AV};
     } else if(sfx & GameSfxDenied) {
-        seq = &SEQ_DENIED;
+        cue = (HapticCue){&SEQ_DENIED, &SEQ_DENIED_V, &SEQ_DENIED_AV};
+    } else if(sfx & GameSfxEquip) {
+        cue = (HapticCue){&SEQ_EQUIP, &SEQ_EQUIP_V, &SEQ_EQUIP_AV};
+    } else if(sfx & GameSfxTrinket) {
+        cue = (HapticCue){NULL, &SEQ_TRINKET_V, &SEQ_TRINKET_V};
+    } else if(sfx & GameSfxTripEnd) {
+        cue = (HapticCue){NULL, &SEQ_TRIPEND_V, &SEQ_TRIPEND_V};
     } else if(sfx & GameSfxUi) {
-        seq = &SEQ_UI;
+        cue = (HapticCue){&SEQ_UI, &SEQ_UI_V, &SEQ_UI_AV};
+    }
+    const NotificationSequence* seq = NULL;
+    if(sound_on && haptics_on) {
+        seq = cue.both;
+    } else if(sound_on) {
+        seq = cue.audio;
+    } else {
+        seq = cue.vibro;
     }
     if(seq != NULL) {
         notification_message(notifications, seq);
@@ -368,10 +900,12 @@ int32_t pocket_angler_app(void* p) {
             bool save_dirty = app->game.save_dirty;
             SaveData save_snapshot = app->game.save;
             app->game.save_dirty = false;
+            bool haptics_on = app->game.save.haptics_on != 0;
             furi_mutex_release(app->game_mutex);
 
             if(sfx != 0) {
-                play_sfx(app->notifications, sfx);
+                play_sfx(
+                    app->notifications, sfx, save_snapshot.sound_on != 0, haptics_on);
             }
             if(save_dirty) {
                 write_save(&save_snapshot, &save_slot);
@@ -399,6 +933,8 @@ int32_t pocket_angler_app(void* p) {
     furi_mutex_release(app->game_mutex);
     write_save(&final_save, &save_slot);
 
+    // Never leave the vibrator running if the player exits mid-cue.
+    notification_message(app->notifications, &sequence_reset_vibro);
     notification_message(app->notifications, &sequence_display_backlight_enforce_auto);
     furi_record_close(RECORD_NOTIFICATION);
 

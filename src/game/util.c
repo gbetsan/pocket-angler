@@ -12,9 +12,10 @@ uint32_t rng_next(GameState* state) {
 }
 
 void queue_sfx(GameState* state, uint32_t sfx) {
-    if(state->save.sound_on) {
-        state->pending_sfx |= sfx;
-    }
+    // Cues are latched regardless of the sound toggle: sound_on / haptics_on
+    // are applied by the device glue (play_sfx), so haptics can run with the
+    // speaker off and a sound cue is never lost in the queue.
+    state->pending_sfx |= sfx;
 }
 
 int32_t abs_i(int32_t v) {

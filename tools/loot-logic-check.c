@@ -716,7 +716,7 @@ static void test_snag_boot(void) {
     CHECK(s.lure_vy_milli == vy0, "no jig hop on a snag hook (%d -> %d)",
           (int)vy0, (int)s.lure_vy_milli);
     CHECK(s.jig_pulse_ms == 0 && s.jig_down == 0, "no jig pulse/down on a snag");
-    CHECK((game_take_sfx(&s) & GameSfxHook) != 0, "snag hook queues GameSfxHook");
+    CHECK((game_take_sfx(&s) & GameSfxSnag) != 0, "snag hook queues GameSfxSnag");
     game_on_input(&s, InputKeyDown, false);
 
     // Down during the haul is ignored (the snag is stuck).

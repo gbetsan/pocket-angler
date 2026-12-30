@@ -134,7 +134,7 @@ uint16_t save_loot_seed_advance(uint16_t seed) {
 //
 //  0..3   "PANG"
 //  4      version (3)
-//  5      flags (reserved, 0)
+//  5      flags (bit0 = haptics OFF; 0 = haptics ON default; other bits 0)
 //  6..7   generation (u16, bumped on every write; orders the A/B slots)
 //  8      sound_on
 //  9      rod_level
@@ -177,6 +177,7 @@ void save_defaults(SaveData* save) {
     // a fresh nonzero seed, and save_parse derives one for legacy saves.
     save->loot_seed = 0;
     save->loot_seed_derived = 0;
+    save->haptics_on = 1; // default ON (file flag bit0 = 0)
 }
 
 size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out) {
@@ -186,7 +187,8 @@ size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out) {
     out[2] = 'N';
     out[3] = 'G';
     out[4] = SAVE_VERSION;
-    out[5] = 0;
+    // Flags byte: bit0 is inverted haptics (0 = ON default for old saves).
+    out[5] = save->haptics_on ? 0u : 1u;
     put_u16(out + 6, generation);
     out[8] = save->sound_on ? 1 : 0;
     out[9] = save->rod_level;
@@ -258,6 +260,9 @@ bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generati
     }
 
     save.sound_on = in[8] ? 1 : 0;
+    // Byte 5 flags: bit0 = haptics OFF (0 = ON).  Old v1/v2/v3 saves have 0
+    // there, so they migrate with haptics ON.
+    save.haptics_on = (in[5] & 0x01u) ? 0u : 1u;
     save.rod_level = clamp_u8(in[9], 1, MAX_ROD_LEVEL);
     save.line_level = clamp_u8(in[10], 1, MAX_LINE_LEVEL);
     save.coins = get_u32(in + 12);
