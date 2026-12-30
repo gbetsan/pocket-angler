@@ -3,18 +3,12 @@
 #include "game.h"
 #include "render_internal.h"
 
-#include <stdio.h>
-
 // ---------------------------------------------------------------------------
 // Screen: cast (hold OK to pull the rod back, release to cast)
 // ---------------------------------------------------------------------------
 
 void draw_cast(Canvas* canvas, const GameState* state) {
-    char left[24];
-    char right[24];
-    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, left, right);
+    draw_play_bar(canvas, state);
 
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
@@ -45,7 +39,7 @@ void draw_cast(Canvas* canvas, const GameState* state) {
             int32_t t = k * 250;
             int32_t ax = tip_x + ((px - tip_x) * t) / 1000;
             int32_t ay = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
-            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the status line
+            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the top bar
             canvas_draw_dot(canvas, ax, ay);
         }
 
@@ -77,11 +71,7 @@ void draw_cast(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_wait(Canvas* canvas, const GameState* state) {
-    char left[24];
-    char right[24];
-    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, left, right);
+    draw_play_bar(canvas, state);
 
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
@@ -139,9 +129,7 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_retrieve(Canvas* canvas, const GameState* state) {
-    char right[24];
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, "REEL IN", right);
+    draw_play_bar(canvas, state);
 
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
@@ -172,9 +160,7 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_fight(Canvas* canvas, const GameState* state) {
-    char right[24];
-    snprintf(right, sizeof(right), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    draw_status(canvas, "FIGHT", right);
+    draw_play_bar(canvas, state);
 
     draw_water(canvas, state, WATER_Y, HUD_Y - 1);
     draw_fish_population(canvas, state, 47, false);

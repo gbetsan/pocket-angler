@@ -15,7 +15,8 @@ to the rod before you can cast again; landing a fish brings the lure back with
 it and resets the rod for the next cast.
 
 ```
-  rows  0..6   status line (CAST n/6, COINS)
+  rows  0..6   play top bar (trip pager, cast meter / bait and reel pips,
+               star badge, coin glyph + count)
   rows  7..17  sky + boat on the waterline
   rows 19..57  transparent water column, fish swimming underneath
   rows 58..63  seabed
@@ -122,9 +123,11 @@ src/
   game_fight.c      hooking, tension fight, landing / losing a fish
   game_util.c       rng, sound cue latch, integer helpers
   render_internal.h layout constants + shared draw-helper declarations
+  render_bar_art.h  play-bar outlined 7x7 icons + 3x5 coin font subset
   render.c          game_draw entry point (clears canvas, dispatches screens)
-  render_scene.c    shared drawing primitives: boat/rod poses, water, seabed,
-                    lure, ripple, badge, fish sprites + population, line, gauge
+  render_scene.c    shared drawing primitives: play top bar, boat/rod poses,
+                    water, seabed, lure, ripple, badge, fish sprites + population,
+                    line, gauge
   render_play.c     cast, wait, retrieve and fight screens
   render_menus.c    title, mode select, dock (cast/shop/log), result, summary, pause
   save.c            save format (68 bytes: 'PANG', version, generation, CRC16)

@@ -11,7 +11,8 @@
 #include <stdint.h>
 
 // Playfield (cross-section, 128x64, no bottom hint bar):
-//   rows 0..6   status line (CAST n/6, COINS)
+//   rows 0..6   play top bar (trip pager, cast meter / bait and reel pips,
+//               star badge, coin glyph + count)
 //   rows 7..17  sky with the boat on the waterline (WATER_Y = 18)
 //   rows 19..57 transparent water column with fish swimming underneath
 //   rows 58..63 seabed
@@ -28,10 +29,10 @@
 
 // Boat / rod geometry, relative to the waterline.
 #define BOAT_X 8 // left edge of the hull
-#define ROD_ARC 4 // cast arc height (kept under the status line)
+#define ROD_ARC 4 // cast arc height (kept under the top bar)
 
 // Shared scene primitives (render_scene.c)
-void draw_status(Canvas* canvas, const char* left, const char* right);
+void draw_play_bar(Canvas* canvas, const GameState* state);
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
