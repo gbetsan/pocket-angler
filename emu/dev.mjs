@@ -605,14 +605,15 @@ async function handlePost(req, res, pathname) {
 
 function handleRequest(req, res) {
   let url;
+  let pathname;
   try {
     url = new URL(req.url, `http://127.0.0.1:${state.port}`);
+    pathname = decodeURIComponent(url.pathname);
   } catch {
     res.writeHead(400);
     res.end('bad request');
     return;
   }
-  const pathname = decodeURIComponent(url.pathname);
 
   if (req.method === 'GET' && pathname === '/events') {
     handleEvents(req, res);
