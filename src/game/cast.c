@@ -322,6 +322,11 @@ void cast_lock(GameState* state) {
 }
 
 void retrieve_update(GameState* state, int32_t dt) {
+    // OK pressed during the cast flight enters the retrieve while the lure is
+    // still in the air. Keep the flight timer running here so the lure lands
+    // (lure_update needs it to reach CAST_FLIGHT_MS) and can then be reeled
+    // instead of hanging in Retrieve with the lure frozen mid-air.
+    if(state->lure_age_ms < CAST_FLIGHT_MS) state->lure_age_ms += dt;
     // Reeling in shortens the line; the lure keeps obeying the same gravity
     // and line constraints (it swings up toward the boat, and if OK is let go
     // it simply hangs/swings on the shorter line — nothing is reset).
