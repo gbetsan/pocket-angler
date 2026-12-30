@@ -27,6 +27,22 @@
 #define RUN_HOLD_PULL_BASE 60 // distance gained/s while holding during a run
 #define CALM_RELEASE_DISTANCE_RATE 30
 
+// Per-fish pull (power): every fish's species power_pct is scaled by where its
+// cm sits in the species range (75% at min_cm .. 125% at max_cm) and that
+// effective power drives tension, burst strength, reel speed and run costs.
+#define POWER_SIZE_MIN_PCT 75
+#define POWER_SIZE_SPAN_PCT 50
+#define REEL_POWER_SCALE 140 // reel speed = rod reel * 140 / (60 + power)
+
+// Distance-scaled fight: a hooked fish starts as far away / deep as the cast
+// was, so a near-shallow hook is a short fight and a far-deep one is a long
+// one. rel_x = hook world x - rod tip x (10..70 px), depth = lure depth px.
+#define FIGHT_DIST_BASE 400
+#define FIGHT_DIST_KX 7
+#define FIGHT_DIST_KY 2
+#define FIGHT_DIST_MIN 400
+#define FIGHT_DIST_MAX 1000
+
 // ---------------------------------------------------------------------------
 // Accessors
 // ---------------------------------------------------------------------------
@@ -51,6 +67,26 @@ int32_t game_snap_at(const GameState* state) {
 
 static int32_t current_reel_speed(const GameState* state) {
     return REEL_SPEED_BASE + REEL_SPEED_PER_ROD * ((int32_t)state->save.rod_level - 1);
+}
+
+// Hand-built states (tests) may not have run hook_fish; treat 0 as baseline.
+static int32_t fish_power(const GameState* state) {
+    return state->fish_power_pct > 0 ? state->fish_power_pct : 100;
+}
+
+// Effective reel speed while holding in calm water: a small fish comes in
+// fast, a heavy one is a grind. Integer math, dt stays in milli-units.
+static int32_t effective_reel_speed(const GameState* state) {
+    int32_t power = fish_power(state);
+    return current_reel_speed(state) * REEL_POWER_SCALE / (60 + power);
+}
+
+// Run costs scale with the same pull factor (clamped so extreme fish cannot
+// strip the whole line in a single frame).
+static int32_t power_scaled(int32_t base, int32_t power) {
+    if(power < 25) power = 25;
+    if(power > 250) power = 250;
+    return base * power / 100;
 }
 
 // ---------------------------------------------------------------------------
@@ -85,8 +121,31 @@ void hook_fish(GameState* state) {
     if(depth > LURE_Y_MAX) depth = LURE_Y_MAX;
     state->lure_depth_y = depth;
 
+    // Start the fight as far out as the cast was: a near-shallow hook is a
+    // short fight, a far-deep one is a long one (distance still 0..1000).
+    int32_t rel_x = state->fight_x - game_rod_tip_x(state);
+    if(rel_x < 0) rel_x = 0;
+    if(rel_x > 100) rel_x = 100;
+    int32_t start_dist = FIGHT_DIST_BASE + rel_x * FIGHT_DIST_KX + depth * FIGHT_DIST_KY;
+    if(start_dist < FIGHT_DIST_MIN) start_dist = FIGHT_DIST_MIN;
+    if(start_dist > FIGHT_DIST_MAX) start_dist = FIGHT_DIST_MAX;
+
+    // Per-fish pull: the species' typical power scaled by where this cm sits
+    // in its range (75% at min_cm .. 125% at max_cm).
+    int32_t size_frac = 0;
+    int32_t span = (int32_t)fish->max_cm - (int32_t)fish->min_cm;
+    if(span > 0) {
+        size_frac = ((int32_t)cm - (int32_t)fish->min_cm) * 100 / span;
+        if(size_frac < 0) size_frac = 0;
+        if(size_frac > 100) size_frac = 100;
+    }
+    int32_t power = (int32_t)fish->power_pct *
+                    (POWER_SIZE_MIN_PCT + POWER_SIZE_SPAN_PCT * size_frac / 100) / 100;
+    if(power < 1) power = 1;
+    state->fish_power_pct = power;
+
     state->tension_milli = FIGHT_START_TENSION * MILLI;
-    state->distance_milli = 1000 * MILLI;
+    state->distance_milli = start_dist * MILLI;
     state->snap_hold_ms = 0;
     state->slack_ms = 0;
     state->bursting = false;
@@ -97,10 +156,11 @@ void hook_fish(GameState* state) {
     state->burst_len_ms = jittered(fish->burst_len_ms, state);
 
     // A big fish (top tail of the range) feels heavy: +25..+35% burst strength
-    // scaled by how far into the tail the cm sits, plus one extra run.
+    // scaled by how far into the tail the cm sits, plus one extra run. This
+    // stacks on top of the per-fish power (which already scales with size).
     bool big = game_fish_is_large(species, cm);
     uint16_t bursts = fish->bursts_to_tire;
-    int32_t strength = fish->burst_strength;
+    int32_t strength = (int32_t)fish->burst_strength * power / 100;
     if(big) {
         uint32_t range = (uint32_t)(fish->max_cm - fish->min_cm);
         uint32_t cut = (uint32_t)fish->min_cm +
@@ -230,7 +290,12 @@ void fight_update(GameState* state, int32_t dt) {
     }
 
     bool tired = state->bursts_left == 0;
-    int32_t hold_rate = tired ? TIRED_HOLD_RATE : HOLD_TENSION_RATE;
+    int32_t power = fish_power(state);
+    int32_t hold_rate = (tired ? TIRED_HOLD_RATE : HOLD_TENSION_RATE) * power / 100;
+    int32_t run_free_rate = power_scaled(RUN_FREE_DISTANCE_RATE, power);
+    int32_t give_line_rate = power_scaled(GIVE_LINE_DISTANCE_RATE, power);
+    int32_t run_hold_rate = power_scaled(RUN_HOLD_PULL_BASE + state->burst_strength / 10, power);
+    int32_t reel_speed = effective_reel_speed(state);
     // Down (release the line) lets the fish have line: tension drops fast at
     // the cost of distance. It takes priority over holding OK.
     bool give_line = state->pay_line;
@@ -243,13 +308,13 @@ void fight_update(GameState* state, int32_t dt) {
         state->burst_phase_ms += dt;
         if(give_line) {
             state->tension_milli -= (RELEASE_TENSION_DECAY + GIVE_LINE_TENSION_DECAY) * dt;
-            state->distance_milli += GIVE_LINE_DISTANCE_RATE * dt;
+            state->distance_milli += give_line_rate * dt;
         } else if(holding) {
             state->tension_milli += (hold_rate + state->burst_strength) * dt;
-            state->distance_milli += (RUN_HOLD_PULL_BASE + state->burst_strength / 10) * dt;
+            state->distance_milli += run_hold_rate * dt;
         } else {
             state->tension_milli -= RELEASE_TENSION_DECAY * dt;
-            state->distance_milli += RUN_FREE_DISTANCE_RATE * dt;
+            state->distance_milli += run_free_rate * dt;
         }
         if(state->burst_phase_ms >= state->burst_len_ms) {
             state->bursting = false;
@@ -266,10 +331,10 @@ void fight_update(GameState* state, int32_t dt) {
         state->burst_phase_ms += dt;
         if(give_line) {
             state->tension_milli -= (RELEASE_TENSION_DECAY + GIVE_LINE_TENSION_DECAY) * dt;
-            state->distance_milli += GIVE_LINE_DISTANCE_RATE * dt;
+            state->distance_milli += give_line_rate * dt;
         } else if(holding) {
             state->tension_milli += hold_rate * dt;
-            state->distance_milli -= current_reel_speed(state) * dt;
+            state->distance_milli -= reel_speed * dt;
         } else {
             state->tension_milli -= RELEASE_TENSION_DECAY * dt;
             state->distance_milli += CALM_RELEASE_DISTANCE_RATE * dt;
