@@ -7,8 +7,8 @@
 #
 # Overrides (e.g. to test against a mock game kept outside the repo):
 #   make sim GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock
-# Defaults: the pure game modules in ../src (game.c, render.c, save.c) and headers
-# from ../src.
+# Defaults: every module in ../src except main.c (the Flipper glue), with headers
+# from ../src: game*.c (logic), render*.c (drawing), save.c (persistence).
 
 ifeq ($(origin CC),default)
 CC := clang
@@ -20,7 +20,7 @@ GAME_INC ?= $(GAME_DIR)
 ifdef GAME_SRC
 GAME_SRCS := $(GAME_SRC)
 else
-GAME_SRCS := $(sort $(wildcard $(GAME_DIR)/game.c $(GAME_DIR)/render.c $(GAME_DIR)/save.c))
+GAME_SRCS := $(sort $(filter-out $(GAME_DIR)/main.c,$(wildcard $(GAME_DIR)/*.c)))
 endif
 BUILD_DIR ?= build
 

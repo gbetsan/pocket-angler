@@ -1,7 +1,8 @@
 # Pocket Angler — host simulator & browser dev loop
 
 A dev-only, hot-reload simulator for the pure C game modules in `../src/`
-(`game.c`, `render.c`, `save.c`, `game.h`, `sprites.h`).
+(`game*.c`, `render*.c`, `save.c`, `game.h`, `sprites.h` - every source
+except `main.c`, the Flipper glue).
 It compiles the game natively on the Mac against a tiny Flipper SDK shim
 (Canvas + InputKey), runs a 60 Hz loop, and streams the real 128×64 1-bit
 framebuffer to a browser page with keyboard / on-screen gamepad input.
@@ -55,7 +56,7 @@ make smoke GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock
 make dev   GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock   # or prefix with GAME_SRC=... GAME_INC=...
 ```
 
-Defaults: `GAME_DIR=../src` (game.c, render.c, save.c), `GAME_INC=../src`. Any `*.h` in `GAME_INC` is a
+Defaults: `GAME_DIR=../src` (all `*.c` except `main.c`), `GAME_INC=../src`. Any `*.h` in `GAME_INC` is a
 build dependency, and switching `GAME_SRC`/`GAME_INC` always forces a relink
 (tracked in `build/config.stamp`). `dev.mjs` also reads `PORT` (default 5173)
 and `SIM_SEED` (default: random per build).
