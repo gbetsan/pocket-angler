@@ -8,7 +8,7 @@
 //   rows 7..17  sky with the boat on the waterline (WATER_Y = 18)
 //   rows 19..57 transparent water column with fish swimming underneath
 //   rows 58..63 seabed
-//   rows 52..63 white HUD panel (tension gauge / cast meter) over the bottom
+//   rows 52..63 white HUD panel (tension gauge) over the bottom during fights
 
 #include "game.h"
 #include "sprites.h"
@@ -25,19 +25,13 @@
 #define WATER_BOTTOM 57 // last row of the water column (seabed starts below it)
 #define SEABED_Y 58 // first row of the seabed strip
 
-// White HUD panel used by the cast meter and the tension gauge (rows 52..63).
+// White HUD panel used by the tension gauge during fights (rows 52..63).
 #define HUD_Y 52
 #define HUD_H 12
 
 // Boat / rod geometry, relative to the waterline.
 #define BOAT_X 8 // left edge of the hull
 #define ROD_ARC 4 // cast arc height (kept under the status line)
-
-// Power meter geometry: three zone boxes with 1 px gaps, x 8..119.
-static const int32_t ZONE_BOX_X[3] = {8, 45, 82};
-static const int32_t ZONE_BOX_W[3] = {36, 36, 38};
-static const int32_t ZONE_BOX_START[3] = {0, ZONE_NEAR_END, ZONE_MID_END};
-static const int32_t ZONE_BOX_END[3] = {ZONE_NEAR_END, ZONE_MID_END, POWER_MAX};
 
 // ---------------------------------------------------------------------------
 // Drawing helpers
@@ -98,10 +92,78 @@ static void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y
     canvas_draw_line(canvas, 63 - sway, seabed_y, 63, seabed_y - 2);
 }
 
-// Rod tip for a given bend (pixels the rod droops under tension).
+// Rod pose in boat-local terms. Two modes share one interpolation:
+//   - forward pose (pull = 0): the rod reaches forward; `bend` (0..7) droops
+//     the tip as line tension rises in a fight.
+//   - pull-back pose (pull = 1000): the angler leans back and the rod arches
+//     up and over the shoulder, tip pointing behind (the loaded cast).
+typedef struct {
+    int32_t hx, hy; // hand
+    int32_t mx, my; // rod mid joint
+    int32_t tx, ty; // rod tip (line / arc anchor)
+    int32_t lean; // angler leans back this many pixels
+} RodPose;
+
+static int32_t lerp_i(int32_t a, int32_t b, int32_t t) {
+    // t in 0..1000, rounded to nearest.
+    int32_t d = b - a;
+    return a + (d * t + (d >= 0 ? 500 : -500)) / 1000;
+}
+
+static RodPose boat_pose(int32_t base_x, int32_t water_y, int32_t bend, int32_t pull) {
+    RodPose p;
+    if(pull <= 0) {
+        // Forward pose (rest and fight): the rod reaches out; `bend` droops it.
+        p.hx = base_x + 11;
+        p.hy = water_y - 6;
+        p.mx = base_x + 19;
+        p.my = water_y - 8 + bend / 3;
+        p.tx = base_x + 26;
+        p.ty = water_y - 10 + bend;
+        p.lean = 0;
+        return p;
+    }
+    if(pull > 1000) pull = 1000;
+
+    // Pull-back stations at 0, 250, 500, 750, 1000 (offsets from base_x /
+    // water_y). The rod tip sweeps up and over the angler's shoulder while the
+    // hand and the angler lean back; the mid joint is derived as an arch so
+    // the rod stays visibly bent toward the end of the pull.
+    static const int32_t HAND_X[5] = {11, 11, 10, 9, 9}; // 19, 19, 18, 17, 17
+    static const int32_t HAND_Y[5] = {-6, -6, -7, -7, -7}; // 12, 12, 11, 11, 11
+    static const int32_t TIP_X[5] = {26, 24, 18, 2, -1}; // 34, 32, 26, 10, 7
+    static const int32_t TIP_Y[5] = {-10, -10, -10, -8, -9}; // 8, 8, 8, 10, 9
+
+    int32_t seg = pull / 250;
+    if(seg > 3) seg = 3;
+    int32_t u = (pull - seg * 250) * 4; // 0..1000 within the station pair
+    p.hx = base_x + lerp_i(HAND_X[seg], HAND_X[seg + 1], u);
+    p.hy = water_y + lerp_i(HAND_Y[seg], HAND_Y[seg + 1], u);
+    p.tx = base_x + lerp_i(TIP_X[seg], TIP_X[seg + 1], u);
+    p.ty = water_y + lerp_i(TIP_Y[seg], TIP_Y[seg + 1], u);
+    p.lean = (2 * pull + 500) / 1000;
+
+    // Mid joint: midpoint of hand/tip arched upward by the bow amount,
+    // never above row 8 (water_y - 10) so it stays clear of the status line.
+    int32_t bow = (3 * pull + 500) / 1000;
+    p.mx = (p.hx + p.tx) / 2;
+    p.my = (p.hy + p.ty) / 2 - bow;
+    if(p.my < water_y - 10) p.my = water_y - 10;
+    return p;
+}
+
+// Rod tip for the forward/bent pose (title, wait, fight).
 static void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty) {
-    *tx = base_x + 26;
-    *ty = water_y - 10 + bend;
+    RodPose p = boat_pose(base_x, water_y, bend, 0);
+    *tx = p.tx;
+    *ty = p.ty;
+}
+
+// Rod tip while the cast is pulled back (cast screen).
+static void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty) {
+    RodPose p = boat_pose(base_x, water_y, 0, pull);
+    *tx = p.tx;
+    *ty = p.ty;
 }
 
 static int32_t arc_offset(int32_t t) {
@@ -110,8 +172,15 @@ static int32_t arc_offset(int32_t t) {
 }
 
 // The boat: a simple hull straddling the waterline (deck above, keel below
-// the surface), a seated angler and a rod that bends down as tension rises.
-static void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend) {
+// the surface), a seated angler and a rod. `bend` droops the tip in a fight;
+// `pull` loads the rod up and back over the angler's shoulder for a cast.
+static void draw_boat_pose(
+    Canvas* canvas,
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t pull) {
+    RodPose rod = boat_pose(base_x, water_y, bend, pull);
     canvas_set_color(canvas, ColorBlack);
 
     // Hull above the waterline: narrow gunwale, wide sheer, rounding in.
@@ -123,24 +192,25 @@ static void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t b
     // Keel below the waterline: the hull continues under the surface.
     canvas_draw_box(canvas, base_x + 4, water_y + 1, 13, 1);
 
-    // Angler: body on the deck, round head above it.
-    canvas_draw_box(canvas, base_x + 6, water_y - 6, 4, 2);
-    canvas_draw_disc(canvas, base_x + 8, water_y - 8, 2);
+    // Angler: body on the deck, round head above it; leans back while pulling.
+    canvas_draw_box(canvas, base_x + 6 - rod.lean, water_y - 6, 4, 2);
+    canvas_draw_disc(canvas, base_x + 8 - rod.lean, water_y - 8, 2);
 
-    // Rod: two segments from the hand to the tip.
-    int32_t hx = base_x + 11;
-    int32_t hy = water_y - 6;
-    int32_t mx = base_x + 19;
-    int32_t my = water_y - 8 + bend / 3;
-    int32_t tx = 0;
-    int32_t ty = 0;
-    boat_tip(base_x, water_y, bend, &tx, &ty);
-    canvas_draw_line(canvas, hx, hy, mx, my);
-    canvas_draw_line(canvas, mx, my, tx, ty);
+    // Rod: two segments from the hand through the mid joint to the tip.
+    canvas_draw_line(canvas, rod.hx, rod.hy, rod.mx, rod.my);
+    canvas_draw_line(canvas, rod.mx, rod.my, rod.tx, rod.ty);
 
     // Wake ticks on the surface either side of the submerged hull.
     canvas_draw_line(canvas, 1, water_y + 1, base_x + 2, water_y + 1);
     canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
+}
+
+static void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend) {
+    draw_boat_pose(canvas, base_x, water_y, bend, 0);
+}
+
+static void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pull) {
+    draw_boat_pose(canvas, base_x, water_y, 0, pull);
 }
 
 static void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big) {
@@ -502,32 +572,8 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
 }
 
 // ---------------------------------------------------------------------------
-// Screen: cast (aim the throw: power meter + landing preview)
+// Screen: cast (hold OK to pull the rod back, release to cast)
 // ---------------------------------------------------------------------------
-
-static void draw_power_meter(Canvas* canvas, const GameState* state) {
-    int32_t p = game_power(state);
-    canvas_set_color(canvas, ColorBlack);
-
-    for(int32_t z = 0; z < 3; z++) {
-        canvas_draw_frame(canvas, ZONE_BOX_X[z], 56, (size_t)ZONE_BOX_W[z], 7);
-        int32_t span = ZONE_BOX_END[z] - ZONE_BOX_START[z];
-        int32_t fill = p - ZONE_BOX_START[z];
-        if(fill < 0) fill = 0;
-        if(fill > span) fill = span;
-        int32_t inner = (ZONE_BOX_W[z] - 4) * fill / span;
-        if(inner > 0) {
-            canvas_draw_box(canvas, ZONE_BOX_X[z] + 2, 58, (size_t)inner, 3);
-        }
-    }
-
-    // Sweet-spot tick for the zone the meter is currently in.
-    uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
-    int32_t span = ZONE_BOX_END[zone] - ZONE_BOX_START[zone];
-    int32_t sweet_x = ZONE_BOX_X[zone] + 2 +
-                      (game_sweet_spot(zone) - ZONE_BOX_START[zone]) * (ZONE_BOX_W[zone] - 4) / span;
-    canvas_draw_line(canvas, sweet_x, 53, sweet_x, 55);
-}
 
 static void draw_cast(Canvas* canvas, const GameState* state) {
     char left[24];
@@ -537,29 +583,59 @@ static void draw_cast(Canvas* canvas, const GameState* state) {
     draw_status(canvas, left, right);
 
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
-    draw_water(canvas, state, WATER_Y, HUD_Y - 1);
-    draw_ambient_fish(canvas, state, 22, 48, HUD_Y - 1);
-    draw_boat(canvas, BOAT_X, WATER_Y, 0);
+    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+    draw_ambient_fish(canvas, state, 22, 48, WATER_BOTTOM);
 
-    // Landing preview: dotted arc from the rod tip to the waterline marker.
+    // The rod itself is the power meter: holding OK pulls it back further and
+    // further; releasing casts with the loaded power.
+    int32_t pull = state->cast_charging ? game_power(state) : 0;
+    draw_boat_pull(canvas, BOAT_X, WATER_Y, pull);
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip(BOAT_X, WATER_Y, 0, &tip_x, &tip_y);
-    int32_t px = game_cast_x(state);
-    canvas_set_color(canvas, ColorBlack);
-    for(int32_t k = 1; k <= 4; k++) {
-        int32_t t = k * 250;
-        int32_t ax = tip_x + ((px - tip_x) * t) / 1000;
-        int32_t ay = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
-        canvas_draw_dot(canvas, ax, ay);
-    }
-    canvas_draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
-    canvas_draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
+    boat_tip_pull(BOAT_X, WATER_Y, pull, &tip_x, &tip_y);
 
-    // Clean HUD panel along the bottom so the meter reads over the scene.
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 0, HUD_Y, SCREEN_W, HUD_H);
-    draw_power_meter(canvas, state);
+    // Weak sweet-spot posts on the waterline: one per zone (near/mid/far).
+    canvas_set_color(canvas, ColorBlack);
+    for(uint8_t z = 0; z < 3; z++) {
+        int32_t sx = game_cast_sweet_x(z);
+        canvas_draw_line(canvas, sx, WATER_Y - 2, sx, WATER_Y - 1);
+    }
+
+    if(state->cast_charging) {
+        int32_t px = game_cast_x(state);
+        bool sweet = game_cast_sweet(state);
+
+        // Dotted arc from the loaded rod tip to the landing marker.
+        for(int32_t k = 1; k <= 4; k++) {
+            int32_t t = k * 250;
+            int32_t ax = tip_x + ((px - tip_x) * t) / 1000;
+            int32_t ay = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
+            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the status line
+            canvas_draw_dot(canvas, ax, ay);
+        }
+
+        if(sweet) {
+            // Inside the sweet-spot window: the marker turns into a solid
+            // target with a glint, blinking sparks and a wider ripple.
+            canvas_draw_box(canvas, px - 1, WATER_Y - 4, 3, 3);
+            canvas_set_color(canvas, ColorWhite);
+            canvas_draw_dot(canvas, px, WATER_Y - 3);
+            canvas_set_color(canvas, ColorBlack);
+            if(((state->now_ms / 140u) % 2u) == 0) {
+                canvas_draw_dot(canvas, px - 4, WATER_Y - 3);
+                canvas_draw_dot(canvas, px + 4, WATER_Y - 3);
+            }
+            draw_ripple(canvas, px, WATER_Y, true);
+        } else {
+            // Normal landing marker: a chevron pointing at the waterline and
+            // a small ripple.
+            canvas_draw_line(canvas, px - 2, WATER_Y - 4, px, WATER_Y - 2);
+            canvas_draw_line(canvas, px + 2, WATER_Y - 4, px, WATER_Y - 2);
+            canvas_draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
+            canvas_draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -577,16 +653,19 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_ambient_fish(canvas, state, 22, 48, WATER_BOTTOM);
-    draw_boat(canvas, BOAT_X, WATER_Y, 0);
+
+    // The rod snaps forward on release and settles while the lure flies.
+    bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
+    bool submerged = !flying;
+    int32_t follow = flying ? (4 * (CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS : 0;
+    draw_boat(canvas, BOAT_X, WATER_Y, follow);
 
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip(BOAT_X, WATER_Y, 0, &tip_x, &tip_y);
+    boat_tip(BOAT_X, WATER_Y, follow, &tip_x, &tip_y);
 
     int32_t lx = state->float_x;
     int32_t ly = game_lure_y(state);
-    bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
-    bool submerged = !flying;
 
     canvas_set_color(canvas, ColorBlack);
     if(flying) {

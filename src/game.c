@@ -127,6 +127,18 @@ int32_t game_cast_x(const GameState* state) {
     return CAST_X_MIN + (p * CAST_X_SPAN) / (POWER_MAX * MILLI);
 }
 
+int32_t game_cast_sweet_x(uint8_t zone) {
+    int32_t sweet = game_sweet_spot(zone);
+    return CAST_X_MIN + (sweet * CAST_X_SPAN) / POWER_MAX;
+}
+
+bool game_cast_sweet(const GameState* state) {
+    int32_t p = game_power(state);
+    uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
+    int32_t sweet = SWEET_SPOT[zone];
+    return p >= sweet - SWEET_TOLERANCE && p <= sweet + SWEET_TOLERANCE;
+}
+
 int32_t game_power(const GameState* state) {
     int32_t p = state->power_milli / MILLI;
     if(p < 0) p = 0;
@@ -183,7 +195,7 @@ void game_init(GameState* state, uint32_t seed) {
     state->mode_index = 0;
     state->dock_tab = DockTabCast;
     state->casts_left = TRIP_CASTS;
-    state->power_dir = 1;
+    state->cast_charging = false;
 }
 
 static void start_trip(GameState* state) {
@@ -201,7 +213,7 @@ static void start_trip(GameState* state) {
 static void enter_cast(GameState* state) {
     state->screen = ScreenCast;
     state->power_milli = 0;
-    state->power_dir = 1;
+    state->cast_charging = false; // OK must be pressed fresh to start a pull
     state->paused = false;
     state->holding = false;
     state->biting = false;
@@ -221,8 +233,7 @@ static void lock_cast(GameState* state) {
     int32_t p = game_power(state);
     uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
     state->cast_zone = zone;
-    state->cast_perfect =
-        (p >= SWEET_SPOT[zone] - SWEET_TOLERANCE && p <= SWEET_SPOT[zone] + SWEET_TOLERANCE);
+    state->cast_perfect = game_cast_sweet(state);
     state->easy_first = (state->save.total_catches == 0);
     // Counted in memory; persisted with the next real save point (catch, shop,
     // trip end, exit) instead of writing to SD as the lure flies.
@@ -528,14 +539,13 @@ static void shop_buy(GameState* state) {
 // --- Updates ----------------------------------------------------------------
 
 static void cast_update(GameState* state, int32_t dt) {
+    // Only charges while OK is held down: power rises at a constant rate and
+    // clamps at full pull. Releasing OK commits the cast (see play_on_key).
+    if(!state->cast_charging) return;
     // power_milli is milli-units: rate (units/s) * dt (ms) is exact.
-    state->power_milli += (int32_t)state->power_dir * POWER_SPEED_PER_S * dt;
+    state->power_milli += POWER_SPEED_PER_S * dt;
     if(state->power_milli >= POWER_MAX * MILLI) {
         state->power_milli = POWER_MAX * MILLI;
-        state->power_dir = -1;
-    } else if(state->power_milli <= 0) {
-        state->power_milli = 0;
-        state->power_dir = 1;
     }
 }
 
@@ -782,6 +792,8 @@ static void pause_on_key(GameState* state, InputKey key) {
         } else if(state->pause_cursor == PauseQuit) {
             state->paused = false;
             state->holding = false;
+            state->cast_charging = false;
+            state->power_milli = 0;
             state->dock_tab = DockTabCast;
             state->screen = ScreenDock;
         }
@@ -797,7 +809,20 @@ static void pause_on_key(GameState* state, InputKey key) {
 static void play_on_key(GameState* state, InputKey key, bool pressed) {
     switch(state->screen) {
     case ScreenCast:
-        if(pressed && key == InputKeyOk) lock_cast(state);
+        if(key == InputKeyOk) {
+            if(pressed) {
+                // Start (or restart) the pull-back; a repeated press mid-pull
+                // does not reset the charge.
+                if(!state->cast_charging) {
+                    state->cast_charging = true;
+                    state->power_milli = 0;
+                }
+            } else if(state->cast_charging) {
+                // Release casts with whatever power has been loaded.
+                state->cast_charging = false;
+                lock_cast(state);
+            }
+        }
         break;
     case ScreenWait:
         if(pressed && key == InputKeyOk) wait_on_ok(state);
@@ -856,6 +881,10 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
             state->paused = true;
             state->pause_cursor = PauseResume;
             state->holding = false;
+            // Pausing cancels any cast pull: resuming returns to the cast
+            // screen with the rod forward and the charge reset.
+            state->cast_charging = false;
+            state->power_milli = 0;
             return false;
         }
         play_on_key(state, key, pressed);
