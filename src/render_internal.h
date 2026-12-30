@@ -6,6 +6,7 @@
 #pragma once
 
 #include "game.h"
+#include "sprites.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -31,8 +32,14 @@
 #define BOAT_X 8 // left edge of the hull
 #define ROD_ARC 4 // cast arc height (kept under the top bar)
 
+// Sprite blitter flags (draw_spr, render_scene.c)
+#define SPR_FLIP 0x01u // mirror left/right at blit time (no _R copies stored)
+#define SPR_INVERT 0x02u // swap ink and opaque white (selection bars)
+#define SPR_CHECKER 0x04u // 50% ink-only checker silhouette (unseen log rows)
+
 // Shared scene primitives (render_scene.c)
 void draw_play_bar(Canvas* canvas, const GameState* state);
+void draw_spr(Canvas* canvas, const Spr* spr, int32_t x, int32_t y, uint8_t scale, uint8_t flags);
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
@@ -44,13 +51,26 @@ void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pul
 void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big);
 void draw_lure(Canvas* canvas, int32_t x, int32_t y);
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y);
-void draw_fish(Canvas* canvas, int32_t x, int32_t y, uint8_t index, uint8_t scale, bool flip);
-// Raw 12x5 XBM rows for a species (10 bytes: 2 bytes per row, LSB first).
-const uint8_t* fish_sprite_bits(uint8_t index, bool flip);
+// Fish sprite lookup: species index, normal/large size class, frame A/B.
+const Spr* fish_sprite(uint8_t index, bool large, bool frame_b);
+// Normal vs large hand-drawn size class: upper half of the species cm range.
+bool fish_is_large(uint8_t index, uint16_t cm);
+void draw_fish(
+    Canvas* canvas,
+    int32_t x,
+    int32_t y,
+    uint8_t index,
+    bool large,
+    bool frame_b,
+    uint8_t scale,
+    bool flip);
+// Bottom row clamp: the lowest row a fish sprite may touch (WATER_BOTTOM in
+// play, HUD_Y - 1 during fights). `title_water` squeezes the bands into the
+// title screen's shallower water (waterline row 31).
 void draw_fish_population(
     Canvas* canvas,
     const GameState* state,
-    int32_t max_top_y,
+    int32_t max_bottom_y,
     bool title_water);
 void draw_line_rope(
     Canvas* canvas,
