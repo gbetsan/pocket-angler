@@ -68,6 +68,13 @@ void lure_update(GameState* state, int32_t dt);
 void retrieve_update(GameState* state, int32_t dt);
 
 // ---------------------------------------------------------------------------
+// Fishing line rope (game_line.c)
+// ---------------------------------------------------------------------------
+
+void line_update(GameState* state, int32_t dt);
+void line_reset(GameState* state);
+
+// ---------------------------------------------------------------------------
 // Fight (game_fight.c)
 // ---------------------------------------------------------------------------
 

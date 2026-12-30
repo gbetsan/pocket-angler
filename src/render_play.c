@@ -96,22 +96,22 @@ void draw_wait(Canvas* canvas, const GameState* state) {
     int32_t tip_y = 0;
     boat_tip(BOAT_X, WATER_Y, follow, &tip_x, &tip_y);
 
-    int32_t lx = state->float_x;
+    // The lure is simulated in the game state: it flies from the rod tip on a
+    // ballistic arc, drops into the water and sinks under gravity (and drops
+    // fast when the line is released).
+    int32_t lx = game_lure_x(state);
     int32_t ly = game_lure_y(state);
 
     canvas_set_color(canvas, ColorBlack);
     if(flying) {
-        int32_t t = state->lure_age_ms * 1000 / CAST_FLIGHT_MS;
-        lx = tip_x + ((state->float_x - tip_x) * t) / 1000;
-        ly = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
-        canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+        draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         draw_lure(canvas, lx, ly);
     } else {
         int32_t since = state->lure_age_ms - CAST_FLIGHT_MS;
         if(since >= 0 && since < 380) {
             draw_ripple(canvas, state->float_x, WATER_Y, since < 200);
         }
-        canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+        draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
         if(state->nibble_anim_ms > 0) draw_ripple(canvas, state->float_x, WATER_Y, false);
         if(state->biting) draw_ripple(canvas, state->float_x, WATER_Y, true);
@@ -156,7 +156,7 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
     int32_t ly = game_lure_y(state);
 
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+    draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
     draw_lure(canvas, lx, ly);
 
     // While reeling, small wake ticks peel off the lure.
@@ -223,9 +223,7 @@ void draw_fight(Canvas* canvas, const GameState* state) {
 
     int32_t mouth_x = flip ? fx + 10 : fx + 1;
     int32_t mouth_y = fy + 2;
-    int32_t sag = ((1000 - tension) * 4) / 1000;
-    if(sag < 0) sag = 0;
-    draw_line_sag(canvas, tip_x, tip_y, mouth_x, mouth_y, sag);
+    draw_line_rope(canvas, state, tip_x, tip_y, mouth_x, mouth_y);
 
     if(flip) {
         // Bubbles streaming off the fish while it turns and runs.
