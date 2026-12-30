@@ -129,6 +129,22 @@ void draw_fight(Canvas* canvas, const GameState* state);
 // Menu / card screens (render_menus.c)
 void draw_title(Canvas* canvas, const GameState* state);
 void draw_mode_select(Canvas* canvas, const GameState* state);
+
+// Mode-select PB plate layout (tests): the geometry render_mode_select will
+// draw for `save` before the shake offset. The plate is sized from the actual
+// icon + cm text, so icon_x0 + icon_w must stay left of text_x0.
+typedef struct {
+    int32_t left;
+    int32_t width;
+    int32_t icon_x0;
+    int32_t icon_w;
+    int32_t icon_h;
+    int32_t text_x0;
+    int32_t text_w;
+    int32_t plate_y;
+    int32_t plate_h;
+} ModeRecordLayout;
+void render_mode_record_layout(Canvas* canvas, const SaveData* save, ModeRecordLayout* out);
 void draw_dock(Canvas* canvas, const GameState* state);
 void draw_log(Canvas* canvas, const GameState* state);
 void draw_shop(Canvas* canvas, const GameState* state);

@@ -172,53 +172,75 @@ static void draw_mode_bars(Canvas* canvas, const ModeInfo* mode, int32_t dx) {
     }
 }
 
-static void draw_mode_dots(Canvas* canvas, uint8_t current, int32_t dx) {
+// PB record plate plan: the plate is sized from the ACTUAL fish icon and cm
+// text widths (right-anchored at x=124), so the fish and the number can never
+// overlap whatever species holds the personal best (a pike is 16 px wide,
+// "130cm" is 27 px in FontSecondary) and the icon always sits inside the
+// frame.
+typedef struct {
+    int32_t fish_idx; // best species index, -1 when nothing is seen yet
+    uint16_t cm;
+    int32_t fw; // icon width in px
+    int32_t fh; // icon height in px
+    int32_t tw; // cm text width in px
+    int32_t w; // plate width
+    int32_t left; // plate left screen x (before dx)
+    char text[16];
+} ModeRecordPlan;
+
+#define MODE_PLATE_RIGHT 124
+#define MODE_PLATE_Y 4
+#define MODE_PLATE_H 11
+
+static void mode_record_plan(Canvas* canvas, const SaveData* save, ModeRecordPlan* p) {
+    p->fish_idx = -1;
+    p->cm = 0;
+    for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
+        if(!(save->seen_mask & (1u << i))) continue;
+        if(p->fish_idx < 0 || save->species_best_cm[i] > p->cm) {
+            p->fish_idx = (int32_t)i;
+            p->cm = save->species_best_cm[i];
+        }
+    }
+    // Empty state shows the small minnow checker like the placeholder icon.
+    const uint8_t icon_idx = p->fish_idx >= 0 ? (uint8_t)p->fish_idx : 0u;
+    const Spr* spr = fish_sprite(icon_idx, false, false);
+    p->fw = (int32_t)spr->w;
+    p->fh = (int32_t)spr->h;
+    if(p->fish_idx >= 0) {
+        snprintf(p->text, sizeof(p->text), "%ucm", (unsigned)p->cm);
+    } else {
+        snprintf(p->text, sizeof(p->text), "--");
+    }
+    canvas_set_font(canvas, FontSecondary);
+    p->tw = (int32_t)canvas_string_width(canvas, p->text);
+    // left pad 3 + icon + gap 3 + text + right pad 4
+    p->w = 3 + p->fw + 3 + p->tw + 4;
+    if(p->w < 30) p->w = 30; // keeps the empty plate from looking like a chip
+    p->left = MODE_PLATE_RIGHT - p->w;
+}
+
+static void draw_mode_dots(
+    Canvas* canvas,
+    uint8_t current,
+    int32_t dx,
+    int32_t left,
+    int32_t right) {
     uint8_t count = game_mode_count();
+    if(count == 0) return;
+    // Centre the dots between the difficulty bars and whatever sits to the
+    // right (the PB plate or the lock badge) so they never touch either.
+    int32_t dots_w = (int32_t)(count - 1u) * 6 + 4;
+    int32_t span = right - left;
+    if(span < dots_w) span = dots_w;
+    int32_t start = left + (span - dots_w) / 2;
     canvas_set_color(canvas, ColorBlack);
     for(uint8_t i = 0; i < count; i++) {
         if(i == current) {
-            canvas_draw_box(canvas, 55 + dx + (int32_t)i * 6, 4, 4, 4);
+            canvas_draw_box(canvas, start + dx + (int32_t)i * 6, 4, 4, 4);
         } else {
-            canvas_draw_box(canvas, 56 + dx + (int32_t)i * 6, 5, 2, 2);
+            canvas_draw_box(canvas, start + dx + (int32_t)i * 6 + 1, 5, 2, 2);
         }
-    }
-}
-
-static void draw_mode_record(Canvas* canvas, const SaveData* save, int32_t dx) {
-    int32_t best_idx = -1;
-    uint16_t best_cm = 0;
-    for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
-        if(!(save->seen_mask & (1u << i))) continue;
-        if(best_idx < 0 || save->species_best_cm[i] > best_cm) {
-            best_idx = (int32_t)i;
-            best_cm = save->species_best_cm[i];
-        }
-    }
-
-    canvas_set_font(canvas, FontSecondary);
-    canvas_set_color(canvas, ColorBlack);
-
-    int32_t x = 81 + dx;
-    const int32_t y = 4;
-    const int32_t w = 43;
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, x, y, (size_t)w, 11);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_frame(canvas, x, y, (size_t)w, 11);
-    // Two 2x1 rivets on the top border.
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, x + 2, y, 2, 1);
-    canvas_draw_box(canvas, x + w - 4, y, 2, 1);
-    canvas_set_color(canvas, ColorBlack);
-
-    if(best_idx >= 0) {
-        draw_fish(canvas, x + 3, y + 3, (uint8_t)best_idx, false, false, 1, false);
-        char buf[16];
-        snprintf(buf, sizeof(buf), "%ucm", (unsigned)best_cm);
-        canvas_draw_str_aligned(canvas, x + 39, y + 8, AlignRight, AlignBottom, buf);
-    } else {
-        draw_fish_checker(canvas, x + 3, y + 3, 0, 1, ColorBlack);
-        canvas_draw_str_aligned(canvas, x + 39, y + 8, AlignRight, AlignBottom, "--");
     }
 }
 
@@ -226,6 +248,21 @@ static void draw_mode_lock_badge(Canvas* canvas, int32_t dx) {
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, 111 + dx, 3, 13, 13);
     icon_draw(canvas, 115 + dx, 6, &ICON_LOCK, 1, ColorWhite);
+}
+
+void render_mode_record_layout(Canvas* canvas, const SaveData* save, ModeRecordLayout* out) {
+    if(out == NULL) return;
+    ModeRecordPlan p;
+    mode_record_plan(canvas, save, &p);
+    out->left = p.left;
+    out->width = p.w;
+    out->icon_x0 = p.left + 3;
+    out->icon_w = p.fw;
+    out->icon_h = p.fh;
+    out->text_x0 = p.left + p.w - 4 - p.tw;
+    out->text_w = p.tw;
+    out->plate_y = MODE_PLATE_Y;
+    out->plate_h = MODE_PLATE_H;
 }
 
 static void draw_mode_nameplate(Canvas* canvas, const ModeInfo* mode, int32_t dx) {
@@ -249,6 +286,39 @@ static void draw_mode_nameplate(Canvas* canvas, const ModeInfo* mode, int32_t dx
     }
 }
 
+static void draw_mode_record(Canvas* canvas, const ModeRecordPlan* p, int32_t dx) {
+    canvas_set_font(canvas, FontSecondary);
+    canvas_set_color(canvas, ColorBlack);
+
+    int32_t x = p->left + dx;
+    const int32_t y = MODE_PLATE_Y;
+    const int32_t w = p->w;
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x, y, (size_t)w, MODE_PLATE_H);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, x, y, (size_t)w, MODE_PLATE_H);
+    // Two 2x1 rivets on the top border.
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x + 2, y, 2, 1);
+    canvas_draw_box(canvas, x + w - 4, y, 2, 1);
+    canvas_set_color(canvas, ColorBlack);
+
+    // Centre the icon in the 9-row interior (rows y+1..y+9) so its top and
+    // bottom never touch the frame, whatever the species sprite height is.
+    const int32_t interior_h = MODE_PLATE_H - 2;
+    int32_t fy = y + 1 + (interior_h - p->fh) / 2;
+    if(p->fish_idx >= 0) {
+        draw_fish(canvas, x + 3, fy, (uint8_t)p->fish_idx, false, false, 1, false);
+    } else {
+        draw_fish_checker(canvas, x + 3, fy, 0, 1, ColorBlack);
+    }
+    // The text starts 3 px to the right of the icon (plate width was sized
+    // from icon + text widths), so the two can never touch.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, x + w - 4, y + 9, AlignRight, AlignBottom, p->text);
+}
+
 static void draw_mode_overlays(
     Canvas* canvas,
     const GameState* state,
@@ -256,10 +326,14 @@ static void draw_mode_overlays(
     bool chevron,
     int32_t dx) {
     const ModeInfo* info = game_mode_info(mode);
+    ModeRecordPlan plan;
+    mode_record_plan(canvas, &state->save, &plan);
     draw_mode_bars(canvas, info, dx);
-    draw_mode_dots(canvas, mode, dx);
+    // Dots sit centred between the difficulty bars (end at x=20) and the
+    // PB plate (or the lock badge, which starts at x=111).
+    draw_mode_dots(canvas, mode, dx, 24, info->available ? plan.left : 109);
     if(info->available) {
-        draw_mode_record(canvas, &state->save, dx);
+        draw_mode_record(canvas, &plan, dx);
     } else {
         draw_mode_lock_badge(canvas, dx);
     }
