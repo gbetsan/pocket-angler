@@ -49,13 +49,13 @@ void draw_fish_population(
     const GameState* state,
     int32_t max_top_y,
     bool title_water);
-void draw_line_sag(
+void draw_line_rope(
     Canvas* canvas,
-    int32_t x0,
-    int32_t y0,
-    int32_t x1,
-    int32_t y1,
-    int32_t sag);
+    const GameState* state,
+    int32_t tip_x,
+    int32_t tip_y,
+    int32_t end_x,
+    int32_t end_y);
 void draw_tension_gauge(Canvas* canvas, const GameState* state);
 
 // Play screens (render_play.c)

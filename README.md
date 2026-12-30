@@ -32,8 +32,15 @@ the way back to the rod before you can cast again.
 3. **Wait — lure & fish** — the water holds 5 real fish at a time, each with a
    species, size, depth band and swimming direction. They swim in from the
    screen edges, cruise their habitat depth, and leave off the other edge
-   (nothing spawns at the lure). The lure flies out, splashes and sinks to its
-   cast depth. Where it is presented matters: the water column has three
+   (nothing spawns at the lure). The lure is a little simulated weight: it
+   leaves the rod tip on a ballistic arc, drops into the water with a splash
+   and sinks under gravity to its cast depth. Holding **Down** releases the
+   line so the weight free-spools and drops quickly (accelerating) deeper,
+   stopping where you let go, shifting it into the next habitat (near → mid →
+   far) up to just above the seabed. The fishing line itself is a rope
+   simulation: it trails behind the flying lure, sags when slack, pays out as
+   the lure drops, whips around as the lure / fish moves and pulls straight
+   under tension. Where it is presented matters: the water column has three
    overlapping habitat boxes — **near/shallow** (close to the boat, e.g.
    MINNOW/PERCH), **mid-depth** (PERCH/BREAM/PIKE) and **far/deep**
    (PIKE/CATFISH/GOLDEN CARP). A cast lands in its zone's box; holding
@@ -92,7 +99,9 @@ src/
   game_internal.h   internal declarations shared between the game modules
   game.c            flow transitions, input handling, shop, fixed-step sim loop
   game_data.c       species / mode / habitat tables + lookup accessors
-  game_cast.c       cast charging, lure physics, retrieve, cast/lure accessors
+  game_cast.c       cast charging, lure physics (arc / sink / drop), retrieve,
+                    cast/lure accessors
+  game_line.c       fishing line rope simulation (gravity, drag, constraints)
   game_fish.c       the swimming fish population and species rolls
   game_fight.c      hooking, tension fight, landing / losing a fish
   game_util.c       rng, sound cue latch, integer helpers

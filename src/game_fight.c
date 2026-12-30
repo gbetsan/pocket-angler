@@ -97,6 +97,7 @@ void hook_fish(GameState* state) {
     state->nibble_window_ms = 0;
     queue_sfx(state, GameSfxHook);
     state->screen = ScreenFight;
+    line_reset(state); // rope now runs from the rod tip to the hooked fish
 }
 
 static void finish_cast(GameState* state) {

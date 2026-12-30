@@ -85,6 +85,7 @@ void enter_wait(GameState* state) {
     state->nibble_window_ms = 0;
     state->quiet_ms = 0;
     fish_calm_down(state);
+    line_reset(state); // rope laid straight from the rod tip to the lure
 }
 
 static void enter_retrieve(GameState* state) {
@@ -98,6 +99,7 @@ static void enter_retrieve(GameState* state) {
     state->ret_x_milli = state->float_x * MILLI;
     state->ret_y0_milli = state->lure_y_milli;
     fish_calm_down(state);
+    line_reset(state);
 }
 
 // Called once the lure is back at the rod (or when the trip is over).
@@ -256,6 +258,8 @@ static void sim_step(GameState* state, int32_t dt) {
     default:
         break;
     }
+    // The rope follows whatever moved this step (lure, fish, rod line-out).
+    line_update(state, dt);
 }
 
 void game_update(GameState* state, uint32_t dt_ms) {
