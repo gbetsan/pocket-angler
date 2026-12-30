@@ -21,14 +21,16 @@ line tension so the line neither snaps nor goes slack.
 1. **Title → Mode select → Dock.** Choose a mode (`OPEN WATER` is playable;
    `DEEP SEA` and `RIVER` are placeholders for later). The dock has three tabs:
    **CAST** (start a trip), **SHOP** (upgrades), **LOG** (species caught).
-2. **Cast** — the power meter sweeps across three zones (near / mid / far) with
-   a sweet spot each. **OK** locks the cast; a perfect cast gives +1 luck and
-   +10% coins. The dotted arc previews where the lure will land.
+2. **Cast** — hold **OK** to pull the rod back; the further it is pulled, the
+   more power is loaded. Release **OK** to cast. The dotted arc and waterline
+   marker preview where the lure will land; the three posts on the waterline
+   mark the near / mid / far sweet spots. Releasing inside a sweet-spot window
+   (marker turns into a solid target) gives +1 luck and +10% coins.
 3. **Wait** — the lure flies out, splashes and sinks to its depth. Fish swim in
    the column; one rolls in toward the lure, hovers, nibbles, then takes it.
    **OK** on the bite (`!` badge) hooks the fish. Striking a nibble spooks it
-   (loses a bait charge, quiet spot); **OK** with nothing near reels back to
-   the cast screen without spending the cast.
+   (loses a bait charge, quiet spot); **OK** with nothing near reels in early
+   and spends the cast.
 4. **Fight** — hold **OK** to reel; release to let the tension drop. The fish
    runs in telegraphed bursts (`THRASH! LET GO`): holding through a run spikes
    tension and lets it strip line; letting it run costs some line but keeps it
@@ -41,7 +43,7 @@ line tension so the line neither snaps nor goes slack.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
 
-Controls: **OK** = cast / strike / hold to reel; **Back** = pause overlay
+Controls: **OK** = hold & release to cast, strike, hold to reel; **Back** = pause overlay
 (Resume, Sound on/off, Quit to dock) during play, exit on the title. Left/Right
 switch dock tabs and modes; Up/Down browse shop and log.
 

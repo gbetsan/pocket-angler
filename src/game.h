@@ -178,8 +178,8 @@ typedef struct {
     bool trip_new_best;
 
     // Cast (power/rates are fixed-point: milli-units so dt never loses a remainder)
-    int32_t power_milli; // 0..POWER_MAX*1000
-    int8_t power_dir; // +1 / -1
+    int32_t power_milli; // 0..POWER_MAX*1000 (charged while OK is held)
+    bool cast_charging; // OK is held down: the rod is pulled back, loading power
     uint8_t cast_zone; // 0 near, 1 mid, 2 far
     bool cast_perfect;
     bool easy_first; // first catch of a save: common fish, no bursts
@@ -275,6 +275,8 @@ const ModeInfo* game_mode_info(uint8_t index);
 int32_t game_snap_at(const GameState* state); // tension that breaks the line
 int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
 int32_t game_cast_x(const GameState* state); // landing x for the current power
+int32_t game_cast_sweet_x(uint8_t zone); // waterline x of that zone's sweet spot
+bool game_cast_sweet(const GameState* state); // current power is in the sweet window
 int32_t game_lure_y(const GameState* state); // current lure depth in px
 int32_t game_power(const GameState* state); // 0..POWER_MAX display units
 int32_t game_tension(const GameState* state); // 0..1000 display units
