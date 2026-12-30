@@ -199,28 +199,43 @@ the bottom line describes the highlighted row.
 Every GEAR change sets the save-dirty flag and is persisted through the normal
 save path.
 
-**Loot drops.** A landed fish can drop one item, drawn under the size/coins
-row as a compact `FOUND: …` line on the catch card (trinket / lure name, bait
-`x n`, or a snag payout). Landing roll chances: trinket 3% (12% for a big
-fish), unowned lure 1%, bait 1–3 charges 6%. Duplicate trinkets and owned
-lures are never rolled. A sunken crate also rolls its own bonus item and the
-snag card shows it below the payout.
+**Loot drops.** A landed fish can drop one item. Trinket drops (3%, 12% for a
+big fish) roll as a two-step reveal: the catch card stays clean (no `FOUND:`
+line), then pressing **OK** opens a dedicated **TRINKET!** rarity card in the
+same visual family as the fish card — RARE (double frame) or LEGENDARY
+(creeping hatch frame + corner stars) frame, the hand-coded 14x14 trinket icon
+(compass, spoon, anchor, feather, glass float, penny, blood hook, tooth),
+rarity label + tier stars, the trinket name in the big font, a `NEW!` chip when
+the trinket was just added to the collection, and the one-line effect; no coins
+are shown. Duplicate trinkets are never rolled. Lure drops (1%, unowned only)
+and bait drops (6%, 1–3 charges) still show the compact `FOUND: …` line on the
+catch card. A sunken crate also rolls a bonus item: about 60% of the time that
+is a trinket, which replaces the **SNAGGED!** card with the same trinket rarity
+card (the crate's coins are still credited, just not shown on that card);
+otherwise the crate card shows the lure / bait / bonus line on top of its
+payout.
 
-**Seafloor snags.** Four fixed snag objects sit on the seabed and scroll with
-the camera: OLD BOOT (x 70..96), TIN CAN (172..186), RIVER BOTTLE (244..258)
-and SUNKEN CRATE (322..338). Snags do not bite: bottom the lure over a spot
-(a tiny sparkle marks the lure when it is deep enough, rows 47..51) and tug it
-to hook the object; while hauling, the object is drawn attached to the lure and
-lifted up with it. **ResultLoot** shows a calm **SNAGGED!** card with the snag
-name, its coin payout, the flavour line and (for the crate) the bonus item
-line. The river bottle is a once-per-save find; the other spots are
-refillable.
+**Seafloor snags.** Snags are not at fixed spots any more: every save derives a
+random seabed layout from its loot seed. The crate sits furthest out and is
+present in only about half of saves (old boot ~85%, tin can ~80%, river bottle
+~65%; if none of the three junk items roll in, the boot is placed so every save
+has at least one non-crate snag). Absent snags simply do not appear; a snag
+that has been hauled is gone for good from that save. Snags do not bite:
+bottom the lure over one (a tiny sparkle marks the lure when it is deep enough,
+rows 47..51) and tug it to hook the object; while hauling, the object is drawn
+attached to the lure and lifted up with it. **ResultLoot** shows the calm
+**SNAGGED!** card with the snag name, its coin payout, the flavour line and (for
+a crate without a trinket) the bonus item line. A crate trinket opens the
+**TRINKET!** rarity card directly.
 
 **Fish log collection pages.** **Left/Right** on the LOG screen pages through
-the three species pages and then three collection cards: **TRINKETS n/8**
-(names, `???` for unfound), **SNAGS n/4**, and **TROPHIES n/6** (species with a
-mounted big fish). The six pager dots include the collection pages; **Up/Down**
-and **OK** act on the species cards only.
+the three species pages and then three collection cards: **TRINKETS n/8**,
+**SNAGS n/4**, and **TROPHIES n/6** (species with a mounted big fish). Each
+owned trinket row carries a small boxed tier badge — **R** for RARE, **L** for
+LEGENDARY — with an empty badge frame while the trinket is still unfound
+(`???`), so the collection reads by tier at a glance. The six pager dots
+include the collection pages; **Up/Down** and **OK** act on the species cards
+only.
 
 ### World & landmarks
 
@@ -367,7 +382,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical (no longer applicable after map-boat: the world moved positions to world x / changed the cast accessors; the RNG counts still match the branch base `f75220d`) | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
 | `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
-| `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, snag card (bottle / crate), collection log pages, shop lures and seabed snags/haul; prints the ink count per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
+| `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, trinket rarity cards (RARE / LEGENDARY / NEW! / crate-trinket), snag card (bottle / crate), collection log pages with rarity badges, shop lures and random seabed snags (two seeds) / haul; prints the ink count, right-edge clip guard and row-57 guard per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
 
