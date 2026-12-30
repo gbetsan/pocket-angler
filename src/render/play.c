@@ -86,6 +86,22 @@ void draw_cast(Canvas* canvas, const GameState* state) {
 // Screen: wait (lure sinks, fish swim in, nibble, bite)
 // ---------------------------------------------------------------------------
 
+// Same hit rule as loot_snag_at() (|world_x - x| <= 6 on the seabed), but
+// walked over the per-save random placement (loot_snag_present / loot_snag_x)
+// so the sparkle only ever marks a snag that is really on the seabed.
+static bool snag_under_lure(const GameState* state) {
+    int32_t lx = game_lure_x(state);
+    int32_t ly = game_lure_y(state);
+    if(ly < SNAG_MIN_LURE_Y || ly > LURE_Y_MAX) return false;
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        if(!loot_snag_present(state, i)) continue;
+        int32_t dx = lx - loot_snag_x(state, i);
+        if(dx < 0) dx = -dx;
+        if(dx <= 6) return true;
+    }
+    return false;
+}
+
 void draw_wait(Canvas* canvas, const GameState* state) {
     draw_play_bar(canvas, state);
 
@@ -135,9 +151,7 @@ void draw_wait(Canvas* canvas, const GameState* state) {
             draw_snag_at(canvas, (uint8_t)(state->snag_hooked - 1u), lx, ly);
         } else if(!state->biting) {
             // Subtle sparkle when the lure is bottomed over a snag spot.
-            SnagId hint = SnagBoot;
-            if(loot_snag_at(state, game_lure_x(state), game_lure_y(state), &hint) &&
-               ((state->now_ms / 180u) & 1u) == 0u) {
+            if(snag_under_lure(state) && ((state->now_ms / 180u) & 1u) == 0u) {
                 canvas_set_color(canvas, ColorBlack);
                 canvas_draw_dot(canvas, lx - 4, ly - 3);
                 canvas_draw_dot(canvas, lx + 4, ly - 2);

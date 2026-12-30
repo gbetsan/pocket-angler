@@ -412,7 +412,8 @@ void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y) {
 }
 
 // ---------------------------------------------------------------------------
-// Seafloor snags (SNAG_SPOTS): small 1-bit objects on the seabed
+// Seafloor snags: small 1-bit objects drawn on the seabed at the per-save
+// random placement (loot_snag_present / loot_snag_x), not the old fixed table.
 // ---------------------------------------------------------------------------
 
 static const char* const SNAG_ART_BOOT[8] = {
@@ -490,8 +491,9 @@ void draw_snags(Canvas* canvas, const GameState* state) {
     for(uint8_t i = 0; i < SnagCount; i++) {
         // The spot being hauled is drawn at the lure by play.c instead.
         if(state->snag_hooked == (uint8_t)(i + 1u)) continue;
-        const SnagSpot* spot = &SNAG_SPOTS[i];
-        int32_t cx = ((int32_t)spot->x0 + (int32_t)spot->x1) / 2 - cam;
+        // Random per-save placement: absent snags simply do not appear.
+        if(!loot_snag_present(state, i)) continue;
+        int32_t cx = loot_snag_x(state, i) - cam;
         int32_t w = (int32_t)SNAG_ART[i].w;
         if(cx + w / 2 < 0 || cx - w / 2 >= SCREEN_W) continue;
         draw_snag_object(canvas, i, cx, SEABED_Y - 1);

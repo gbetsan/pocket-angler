@@ -37,6 +37,39 @@ static unsigned ink_count(const uint8_t* fb) {
     return ink;
 }
 
+static bool ink_at(const uint8_t* fb, int x, int y) {
+    return ((fb[(y >> 3) * 128 + x] >> (y & 7)) & 1u) != 0;
+}
+
+static unsigned row_ink(const uint8_t* fb, int row) {
+    unsigned n = 0;
+    for(int x = 0; x < 128; x++) {
+        if(ink_at(fb, x, row)) n++;
+    }
+    return n;
+}
+
+// Right-edge clipping guard: ink at x=127 that sits next to x=126 in a row
+// that is not a full-width structural line (waterline / seabed). Outer card
+// frames only touch x=0 and x=127 (x=126 stays clear), so a clipped glyph or
+// icon is the only thing that trips this.
+static unsigned edge127_ink(const uint8_t* fb) {
+    unsigned n = 0;
+    for(int y = 0; y < 64; y++) {
+        if(!ink_at(fb, 127, y)) continue;
+        if(row_ink(fb, y) >= 128) continue; // full-width structural line
+        // Outer card frame border: left + right edges only, inner column clear.
+        if(ink_at(fb, 0, y) && !ink_at(fb, 126, y)) continue;
+        // Playfield waterline (row 18) / seabed (row 58) horizontal lines.
+        if((y == 18 || y == 58) && ink_at(fb, 0, y)) continue;
+        // Double rarity frame: inner right edge x=124, the band rows (2..13)
+        // and the bottom gutter row 62 are frame art, not clipped content.
+        if(ink_at(fb, 124, y) || (y >= 2 && y <= 13) || y == 62) continue;
+        n++;
+    }
+    return n;
+}
+
 static bool write_pbm(const char* path, const uint8_t* fb) {
     FILE* f = fopen(path, "wb");
     if(!f) return false;
@@ -58,18 +91,59 @@ static bool write_pbm(const char* path, const uint8_t* fb) {
     return ok;
 }
 
-static void render_state(const char* name, const GameState* state) {
+// Content ink on a guarded row inside the card frames: columns 0..5 and
+// 122..127 belong to the single/double rarity frames, so only the interior
+// columns (6..121) count.
+static unsigned row_content_ink(const uint8_t* fb, int row) {
+    unsigned n = 0;
+    for(int x = 6; x <= 121; x++) {
+        if(ink_at(fb, x, row)) n++;
+    }
+    return n;
+}
+
+static void render_state_ex(const char* name, const GameState* state, int guard_row) {
     canvas_reset(&g_canvas);
     game_draw(&g_canvas, state);
     const uint8_t* fb = canvas_get_buffer(&g_canvas);
     char path[256];
     snprintf(path, sizeof(path), "%s/%s.pbm", g_dir ? g_dir : ".", name);
     bool dumped = write_pbm(path, fb);
-    printf("%-22s ink=%u %s\n", name, ink_count(fb), dumped ? "" : "(dump failed)");
+    unsigned edge = edge127_ink(fb);
+    unsigned guard = guard_row >= 0 && guard_row < 64 ? row_content_ink(fb, guard_row) : 0;
+    printf(
+        "%-24s ink=%4u clip127=%u row%d=%u %s%s",
+        name,
+        ink_count(fb),
+        edge,
+        guard_row >= 0 ? guard_row : 0,
+        guard,
+        dumped ? "" : "(dump failed)",
+        edge != 0 ? " EDGE-FAIL" : "");
+    if(guard_row >= 0 && guard != 0) printf(" ROW-GUARD-FAIL(row %d)", guard_row);
+    printf("\n");
+}
+
+static void render_state(const char* name, const GameState* state) {
+    render_state_ex(name, state, -1);
 }
 
 static void base(GameState* st) {
     game_init(st, 1);
+}
+
+// Pick a save counter value so at least one snag is present inside the home
+// water (screen x 10..118 at cam 0); seeds the random seabed fixtures.
+static void pick_home_snags(GameState* st, uint8_t want_visible) {
+    for(uint32_t k = 0; k < 5000; k++) {
+        st->save.total_casts = k;
+        uint8_t n = 0;
+        for(uint8_t i = 0; i < SnagCount; i++) {
+            int32_t x = loot_snag_x(st, i);
+            if(loot_snag_present(st, i) && x >= 10 && x <= 118) n++;
+        }
+        if(n >= want_visible) return;
+    }
 }
 
 int main(int argc, char** argv) {
@@ -110,7 +184,7 @@ int main(int argc, char** argv) {
     st.save.bait_selected = BaitWorm;
     render_state("gear_baits", &st);
 
-    // --- result: caught fish with a trinket drop --------------------------
+    // --- result: caught fish with a trinket drop (FOUND: suppressed) ------
     base(&st);
     st.screen = ScreenResult;
     st.result_kind = ResultCaught;
@@ -129,6 +203,34 @@ int main(int argc, char** argv) {
     st.result_drop.id = BaitMaggot;
     st.result_drop.amount = 2;
     render_state("result_bait", &st);
+
+    // --- result: trinket rarity cards (ResultTrinket) ---------------------
+    base(&st);
+    st.screen = ScreenResult;
+    st.result_kind = ResultTrinket;
+    st.result_trinket = TrinketCompass; // RARE
+    st.result_trinket_new = false;
+    st.result_drop.kind = LootTrinket;
+    st.result_drop.id = TrinketCompass;
+    st.now_ms = 2000;
+    st.result_age_ms = 700;
+    render_state_ex("result_trinket_rare", &st, 57);
+
+    st.result_trinket = TrinketBloodHook; // LEGENDARY
+    st.result_trinket_new = false;
+    render_state_ex("result_trinket_legendary", &st, 57);
+
+    st.result_trinket = TrinketFeather; // LEGENDARY + NEW!
+    st.result_trinket_new = true;
+    render_state_ex("result_trinket_new", &st, 57);
+
+    // Crate trinket result: crate pays coins then hands over to the same
+    // ResultTrinket card (no coins on the trinket card).
+    st.result_trinket = TrinketTooth; // RARE + NEW!
+    st.result_trinket_new = true;
+    st.result_drop.kind = LootTrinket;
+    st.result_drop.id = TrinketTooth;
+    render_state_ex("result_crate_trinket", &st, 57);
 
     // --- result: snag haul (river bottle) ---------------------------------
     base(&st);
@@ -149,28 +251,13 @@ int main(int argc, char** argv) {
     st.result_drop.kind = LootBait;
     st.result_drop.id = BaitCheese;
     st.result_drop.amount = 2;
-    render_state("result_snag_crate", &st);
-
-    // --- result: trinket rarity card (ResultTrinket, NEW) ------------------
-    base(&st);
-    st.screen = ScreenResult;
-    st.result_kind = ResultTrinket;
-    st.result_trinket = TrinketCompass;
-    st.result_trinket_new = true;
-    st.result_fish = SnagCrate;
-    st.result_coins = 27;
-    st.result_drop.kind = LootTrinket;
-    st.result_drop.id = TrinketCompass;
-    st.result_drop.amount = 1;
-    st.result_age_ms = 700;
-    st.now_ms = 2000;
-    render_state("result_trinket", &st);
+    render_state_ex("result_snag_crate", &st, 57);
 
     // --- log collection pages --------------------------------------------
     base(&st);
     st.screen = ScreenLog;
     st.save.seen_mask = 0x3Fu;
-    st.save.trinkets_mask = 0x15u;
+    st.save.trinkets_mask = 0xC9u; // COMPASS/TOOTH (R) + FEATHER/BLOOD HOOK (L)
     st.save.snags_mask = 0x03u;
     st.save.trophies_mask = 0x05u;
     st.log_page = LOG_PAGES_SPECIES + 0;
@@ -191,47 +278,74 @@ int main(int argc, char** argv) {
     st.shop_cursor = ShopItemLureSpoon; // owned -> OWNED chip
     render_state("shop_spoon_owned", &st);
 
-    // --- play: snag spot on the seabed, lure bottomed over it -------------
-    // Pick a seed whose random layout has a BOOT present, then bottom the lure
-    // on its per-save x (loot_snag_present / loot_snag_x).
+    // --- play: lure bottomed over a present snag (random placement) --------
     base(&st);
-    uint32_t boot_seed = 0;
-    for(uint32_t seed = 1; seed <= 500; seed++) {
-        base(&st);
-        if(loot_snag_present(&st, SnagBoot)) {
-            boot_seed = seed;
+    st.screen = ScreenWait;
+    st.casts_left = 5;
+    st.save.bait_count[BaitWorm] = 3;
+    st.save.total_casts = 0;
+    pick_home_snags(&st, 1);
+    uint8_t sid = SnagBoot;
+    int32_t sx = 70;
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        int32_t x = loot_snag_x(&st, i);
+        if(loot_snag_present(&st, i) && x >= 10 && x <= 118) {
+            sid = i;
+            sx = x;
             break;
         }
     }
-    int32_t boot_x = loot_snag_x(&st, SnagBoot);
-    printf("wait_snag_spot uses seed=%u boot_x=%d (present=%d)\n",
-           (unsigned)boot_seed,
-           (int)boot_x,
-           (int)loot_snag_present(&st, SnagBoot));
-    st.screen = ScreenWait;
-    st.boat_x_milli = 8 * 1000;
-    st.casts_left = 5;
+    int32_t boat = sx - 56;
+    if(boat < 8) boat = 8;
+    if(boat > 100) boat = 100;
+    st.boat_x_milli = boat * 1000;
     st.lure_age_ms = 2000;
     st.lure_wet = true;
-    st.float_x = boot_x;
-    st.lure_x_milli = boot_x * 1000;
+    st.float_x = sx;
+    st.lure_x_milli = sx * 1000;
     st.lure_y_milli = 47000;
-    st.save.bait_count[BaitWorm] = 3;
-    st.now_ms = 1000;
+    st.now_ms = 360; // sparkle phase (now_ms / 180 even)
     render_state("wait_snag_spot", &st);
 
-    // --- play: hauling the crate up (attached at the lure) ----------------
+    // --- play: hauling that snag up (attached at the lure) ---------------
     st.screen = ScreenRetrieve;
-    st.snag_hooked = (uint8_t)(SnagCrate + 1);
+    st.snag_hooked = (uint8_t)(sid + 1u);
     st.lure_y_milli = 40000;
     render_state("retrieve_snag_haul", &st);
 
-    // --- play: wait with snag object drawn on the seabed ------------------
+    // --- play: seabed snags at home water, lure hanging high --------------
+    base(&st);
     st.screen = ScreenWait;
-    st.snag_hooked = 0;
+    st.casts_left = 5;
+    st.save.bait_count[BaitWorm] = 3;
+    st.boat_x_milli = 8 * 1000;
+    st.lure_age_ms = 2000;
+    st.lure_wet = true;
+    st.float_x = 83;
+    st.lure_x_milli = 83000;
     st.lure_y_milli = 30000;
     st.now_ms = 300;
+    pick_home_snags(&st, 1);
     render_state("wait_seabed_snags", &st);
+
+    // --- play: two different random seabed seeds (home water) ------------
+    // Seeds set the logic loot_seed (seed >> 8) and the shim placement hash.
+    uint32_t seeds[2] = {0x0100u, 0x0200u};
+    for(uint8_t s = 0; s < 2; s++) {
+        game_init(&st, seeds[s]);
+        st.screen = ScreenWait;
+        st.casts_left = 5;
+        st.save.bait_count[BaitWorm] = 3;
+        st.boat_x_milli = 8 * 1000;
+        st.lure_age_ms = 2000;
+        st.lure_wet = true;
+        st.float_x = 83;
+        st.lure_x_milli = 83000;
+        st.lure_y_milli = 30000;
+        st.now_ms = 300;
+        pick_home_snags(&st, 1);
+        render_state(s == 0 ? "seabed_seed01" : "seabed_seed02", &st);
+    }
 
     return 0;
 }

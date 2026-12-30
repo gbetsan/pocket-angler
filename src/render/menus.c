@@ -5,6 +5,7 @@
 #include "../game/bounty.h"
 #include "fx.h"
 #include "render.h"
+#include "trinket_art.h"
 
 #include <stdio.h>
 
@@ -574,6 +575,28 @@ static void draw_collection_item(Canvas* canvas, int32_t x, int32_t y, const cha
     canvas_set_color(canvas, ColorBlack);
 }
 
+// Trinket collection row: a small boxed rarity tier badge (R / L) to the left
+// of the name, so the 8 trinkets can be read by tier at a glance. Unowned
+// rows keep an empty badge frame until the trinket is found.
+static void draw_collection_trinket(
+    Canvas* canvas,
+    int32_t x,
+    int32_t y,
+    const char* name,
+    bool found,
+    Rarity rarity) {
+    if(found) {
+        const char* tier = rarity == RarityLegendary ? "L" : "R";
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, x - 1, y - 1, 7, 7);
+        pix_draw(canvas, x + 1, y, tier, 1, ColorWhite, false);
+    } else {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_frame(canvas, x, y, 5, 5);
+    }
+    draw_collection_item(canvas, x + 9, y, name, found);
+}
+
 static uint8_t bit_count(uint32_t mask, uint8_t count) {
     uint8_t n = 0;
     for(uint8_t i = 0; i < count; i++) {
@@ -594,7 +617,8 @@ static void draw_log_collection(Canvas* canvas, const GameState* state, uint8_t 
             int32_t x = 6 + (int32_t)(i / 4u) * 62;
             int32_t y = 22 + (int32_t)(i % 4u) * 9;
             bool have = (save->trinkets_mask & (1u << i)) != 0;
-            draw_collection_item(canvas, x, y, TRINKETS[i].name, have);
+            draw_collection_trinket(
+                canvas, x, y, TRINKETS[i].name, have, TRINKETS[i].rarity);
         }
         return;
     }
@@ -1459,7 +1483,9 @@ static void draw_catch_info(
     draw_spr(canvas, &SPR_COIN, coin_cx - 2, 49, 1, 0);
 
     // Loot drop line (loot-ui): bottom strip, clear of the size / coins row.
-    if(state->result_drop.kind != LootNone) {
+    // A trinket drop gets its own rarity card next, so the catch card stays
+    // quiet (no FOUND: line that would steal the reveal).
+    if(state->result_drop.kind != LootNone && state->result_drop.kind != LootTrinket) {
         char loot[32];
         loot_text(&state->result_drop, loot, sizeof(loot));
         if(loot[0] != '\0') {
@@ -1546,9 +1572,118 @@ static void draw_snag_card(Canvas* canvas, const GameState* state) {
     canvas_set_color(canvas, ColorBlack);
 }
 
+// Legendary corner stars for the trinket card: four SPR_STAR sprites around
+// the icon plate (top 22, bottom 42), each in a 7x7 white diamond notch that
+// clears the halo underneath. Kept above row 48 so the effect line (row 52)
+// never touches them.
+static void draw_trinket_stars(Canvas* canvas) {
+    static const int8_t STAR_X[4] = {5, 30, 5, 30};
+    static const int8_t STAR_Y[4] = {22, 22, 42, 42};
+
+    canvas_set_color(canvas, ColorWhite);
+    for(uint8_t i = 0; i < 4; i++) {
+        int32_t cx = STAR_X[i] + 2;
+        int32_t cy = STAR_Y[i] + 2;
+        for(int32_t dy = -3; dy <= 3; dy++) {
+            int32_t half = 3 - (dy < 0 ? -dy : dy);
+            canvas_draw_box(canvas, cx - half, cy + dy, (size_t)(2 * half + 1), 1);
+        }
+    }
+    for(uint8_t i = 0; i < 4; i++) {
+        draw_spr(canvas, &SPR_STAR, STAR_X[i], STAR_Y[i], 1, 0);
+    }
+}
+
+// Trinket rarity card (ResultTrinket): same visual family as the catch card --
+// rarity frame + halo + (legendary) corner stars, top band with an optional
+// NEW! chip, the hand-coded 14x14 trinket icon, rarity label + tier pips, the
+// name in FontPrimary and the one-line effect at the bottom. No coins: this
+// card replaces the old FOUND: line / coin receipt for a trinket drop.
+static void draw_trinket_card(Canvas* canvas, const GameState* state) {
+    uint8_t id = state->result_trinket;
+    if(id >= TrinketCount) id = 0;
+    const TrinketInfo* info = &TRINKETS[id];
+    Rarity rarity = info->rarity;
+    bool is_new = state->result_trinket_new;
+
+    // Rarity frame (double frame for RARE / LEGENDARY, creeping hatch for
+    // LEGENDARY; shared with the catch card).
+    draw_catch_frame(canvas, rarity, state->now_ms);
+
+    // Top band: title + NEW! chip (white box, black text, NEW badge sprite).
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 2, 2, 124, 12);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_set_font(canvas, FontPrimary);
+    const char* title = "TRINKET!";
+    int32_t chip_w = 0;
+    int32_t chip_right = 126;
+    if(is_new) {
+        chip_w = (int32_t)canvas_string_width(canvas, "NEW!") + 8 + 8;
+        chip_right = 125 - chip_w;
+    }
+    int32_t title_w = (int32_t)canvas_string_width(canvas, title);
+    int32_t title_x = (5 + chip_right - title_w + 1) / 2;
+    canvas_draw_str(canvas, title_x, 12, title);
+    if(is_new) {
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_box(canvas, 125 - chip_w, 2, (size_t)chip_w, 12);
+        draw_spr(canvas, &SPR_BADGE_NEW, chip_right + 3, 5, 1, 0);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_set_font(canvas, FontPrimary);
+        int32_t text_w = (int32_t)canvas_string_width(canvas, "NEW!");
+        canvas_draw_str(canvas, chip_right + 8 + (chip_w - 8 - text_w) / 2, 12, "NEW!");
+    }
+
+    // Radial halo behind the icon, sized by rarity (legendary breathes).
+    int32_t halo_r = 15;
+    uint8_t halo_s = 9;
+    if(rarity == RarityLegendary) {
+        halo_r = ((state->now_ms / 150u) & 1u) ? 20 : 18;
+        halo_s = 11;
+    } else if(rarity == RarityRare) {
+        halo_r = 16;
+        halo_s = 10;
+    }
+    draw_bayer_halo(canvas, 20, 35, halo_r, halo_s, ColorBlack, 5, 19, 37, 54);
+
+    // Hand-coded 14x14 trinket icon, centred on the left plate (x 13..26,
+    // rows 28..41), with a 1 px white clearance so it reads over the halo.
+    draw_spr3(canvas, TRINKET_ART[id], TRINKET_ART_SIZE, TRINKET_ART_SIZE,
+              13, 28, 1, true, false, ColorBlack);
+
+    if(rarity == RarityLegendary) draw_trinket_stars(canvas);
+
+    // Right column: rarity label + tier pips, then the name in FontPrimary.
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontSecondary);
+    const char* rname = game_rarity_name(rarity);
+    canvas_draw_str(canvas, 40, 27, rname);
+    int32_t pips = (int32_t)rarity + 1;
+    if(pips > 4) pips = 4;
+    int32_t pip_x = 40 + (int32_t)canvas_string_width(canvas, rname) + 4;
+    if(pip_x + pips * 7 <= 124) {
+        for(int32_t i = 0; i < pips; i++) {
+            draw_spr(canvas, &SPR_STAR, pip_x + i * 7, 21, 1, 0);
+        }
+    }
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 40, 40, info->name);
+
+    // One-line effect in the 3x5 font just above the inner rarity frame
+    // (rows 52..56; row 57 and below stay clear, matching the card row guard).
+    pix_draw_centered(canvas, 64, 52, info->desc, 1, ColorBlack, false);
+    canvas_set_color(canvas, ColorBlack);
+}
+
 void draw_result(Canvas* canvas, const GameState* state) {
     if(state->result_kind == ResultCaught) {
         draw_catch_card(canvas, state, CardModeCatch);
+        return;
+    }
+    if(state->result_kind == ResultTrinket) {
+        draw_trinket_card(canvas, state);
         return;
     }
     if(state->result_kind == ResultLoot) {
