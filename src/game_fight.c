@@ -121,7 +121,9 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_cm = state->fish_cm;
     state->result_coins = 0;
     state->result_new_species = false;
+    state->result_new_best = false;
     state->result_perfect = state->cast_perfect;
+    state->result_zone = 0;
     fish_on_escaped(state);
     queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
     finish_cast(state);
@@ -136,6 +138,7 @@ static void land_fish(GameState* state) {
 
     uint32_t bit = 1u << state->fish_index;
     bool new_species = (state->save.seen_mask & bit) == 0;
+    uint16_t prev_best = state->save.species_best_cm[state->fish_index];
     state->save.seen_mask |= bit;
     if(cm > state->save.species_best_cm[state->fish_index]) {
         state->save.species_best_cm[state->fish_index] = cm;
@@ -164,7 +167,10 @@ static void land_fish(GameState* state) {
     state->result_cm = cm;
     state->result_coins = value;
     state->result_new_species = new_species;
+    state->result_new_best = !new_species && cm > prev_best;
     state->result_perfect = state->cast_perfect;
+    state->result_zone =
+        state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;
 
     // The caught fish leaves the tank; a fresh one is already swimming in
     // from an edge to take its place.
