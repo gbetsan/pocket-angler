@@ -189,7 +189,7 @@ void draw_dock(Canvas* canvas, const GameState* state) {
         uint8_t top = state->log_cursor < visible ? 0 : (uint8_t)(state->log_cursor - visible + 1);
         for(uint8_t row = 0; row < visible && (uint8_t)(top + row) < SPECIES_COUNT; row++) {
             uint8_t idx = (uint8_t)(top + row);
-            int32_t y = 10 + row * 10;
+            int32_t y = 13 + row * 10;
             bool selected = (idx == state->log_cursor);
             if(selected) {
                 canvas_set_color(canvas, ColorBlack);
