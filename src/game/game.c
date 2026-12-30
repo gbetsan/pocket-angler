@@ -125,6 +125,12 @@ static void enter_cast(GameState* state) {
     state->quiet_ms = 0;
     state->nibble_anim_ms = 0;
     state->nibble_window_ms = 0;
+    // A fresh cast starts clean: no snag hooked/used, no stale result drop.
+    state->snag_hooked = 0;
+    state->snag_used = 0;
+    state->result_drop.kind = LootNone;
+    state->result_drop.id = 0;
+    state->result_drop.amount = 0;
     fish_calm_down(state);
 }
 
@@ -190,13 +196,81 @@ void advance_after_cast(GameState* state) {
 }
 
 static void result_continue(GameState* state) {
-    if(state->result_kind == ResultCaught) {
-        // The fish is landed at the boat, so the lure came in with it: the cast
-        // is over and the rod resets for the next cast (or the trip summary).
+    if(state->result_kind == ResultCaught || state->result_kind == ResultLoot) {
+        // The fish/snag is landed at the boat, so the lure came in with it: the
+        // cast is over and the rod resets for the next cast (or the summary).
         advance_after_cast(state);
     } else {
         enter_retrieve(state); // the lure is still out: reel it back before casting
     }
+}
+
+// ---------------------------------------------------------------------------
+// Seafloor snags (lure bottomed over a SNAG_SPOTS range; a tug hooks it)
+// ---------------------------------------------------------------------------
+
+// Try to hook a snag on a tug (Down tap or early-reel OK) while the lure is
+// bottomed over a spot and no snag has been hooked this cast. On a hit the
+// jig/bite state is cancelled, the snag is latched and the haul starts in
+// ScreenRetrieve (hold OK to reel; release stops; Down is ignored while the
+// snag is stuck). Returns true when a snag was hooked.
+static bool snag_try_hook(GameState* state, bool holding_ok) {
+    if(state->screen != ScreenWait) return false;
+    if(!state->lure_wet || state->lure_age_ms < CAST_FLIGHT_MS) return false;
+    if(state->biting || state->snag_hooked != 0 || state->snag_used != 0) return false;
+    SnagId id;
+    if(!loot_snag_at(state, game_lure_x(state), game_lure_y(state), &id)) return false;
+
+    state->snag_hooked = (uint8_t)(id + 1);
+    state->snag_used = 1;
+    state->jig_down = false;
+    state->jig_pulse_ms = 0;
+    state->jig_anim_ms = 0;
+    state->nibble_anim_ms = 0;
+    state->nibble_window_ms = 0;
+    state->quiet_ms = 0;
+    fish_cancel_focus(state);
+    fish_calm_down(state);
+    queue_sfx(state, GameSfxHook);
+    enter_retrieve(state);
+    state->holding = holding_ok; // Down-tap snag starts idle; OK press is held
+    return true;
+}
+
+// The lure reached the rod tip while hauling a snag: pay it, fill the result
+// card (no fish) and show ScreenResult. A repeat river-bottle haul still
+// resolves (LootNone, 0 coins). Snags never call the bounty board.
+void snag_resolve(GameState* state) {
+    if(state->snag_hooked == 0) return;
+    uint8_t id = (uint8_t)(state->snag_hooked - 1);
+    state->snag_hooked = 0;
+
+    state->result_drop.kind = LootNone;
+    state->result_drop.id = 0;
+    state->result_drop.amount = 0;
+    LootDrop drop = {LootNone, 0, 0};
+    loot_snag_apply(state, (SnagId)id, &drop); // sets result_drop to the final drop
+    uint32_t coins = drop.kind == LootSnag ? (uint32_t)drop.amount : 0u;
+    state->trip_coins += coins;
+    state->trip_score += coins;
+
+    state->result_kind = ResultLoot;
+    state->result_fish = 0;
+    state->result_cm = 0;
+    state->result_coins = coins;
+    state->result_new_species = false;
+    state->result_new_best = false;
+    state->result_first_catch = false;
+    state->result_perfect = state->cast_perfect;
+    state->result_big = false;
+    state->result_zone = 0;
+    state->result_age_ms = 0;
+
+    state->holding = false;
+    state->pay_line = false;
+    state->biting = false;
+    fish_calm_down(state);
+    state->screen = ScreenResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,13 +287,17 @@ static void wait_on_ok(GameState* state) {
     if(state->nibble_window_ms > 0) {
         // Struck too early: the fish is spooked and bolts, the spot goes
         // quiet, and the bait charge is deducted (persisted at the next save).
-        if(state->save.bait_count[BaitWorm] > 0) {
-            state->save.bait_count[BaitWorm]--;
+        uint8_t bait = game_bait_selected(state);
+        if(state->save.bait_count[bait] > 0) {
+            state->save.bait_count[bait]--;
         }
         if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
         fish_cancel_focus(state);
         return;
     }
+    // Early-reel OK over a bottomed seafloor snag hauls it instead of
+    // reeling the lure in.
+    if(snag_try_hook(state, true)) return;
     // Early reel-in: the lure heads back to the rod. The cast was already
     // spent when it left the rod, and the lure has to come all the way in
     // before the next cast can start.
@@ -242,8 +320,9 @@ static bool wait_nibbling(const GameState* state) {
 // bait charge is deducted (persisted at the next save). Shared by an early
 // strike and by a jig that yanks the lure while a fish is on it.
 static void wait_spook(GameState* state) {
-    if(state->save.bait_count[BaitWorm] > 0) {
-        state->save.bait_count[BaitWorm]--;
+    uint8_t bait = game_bait_selected(state);
+    if(state->save.bait_count[bait] > 0) {
+        state->save.bait_count[bait]--;
     }
     if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
     fish_cancel_focus(state);
@@ -254,7 +333,8 @@ static void wait_spook(GameState* state) {
 // already on the lure is an over-eager action: the fish is spooked exactly
 // like an early strike (see wait_spook), the hop included.
 static void wait_jig(GameState* state) {
-    state->jig_pulse_ms = JIG_PULSE_MS;
+    // The jig pulse length scales with the selected lure (JIG 150%).
+    state->jig_pulse_ms = (int32_t)((JIG_PULSE_MS * game_mod_jig_pulse_pct(state)) / 100);
     state->jig_anim_ms = JIG_ANIM_MS;
     lure_jig(state); // the yank itself always shows in the water
     if(wait_nibbling(state)) {
@@ -616,6 +696,8 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
                 state->jig_down = false;
                 state->pay_line = false;
             } else if(state->lure_wet && state->lure_age_ms >= CAST_FLIGHT_MS && !state->biting) {
+                // Down-tap tug over a seafloor snag: hook it (no jig hop).
+                if(snag_try_hook(state, false)) break;
                 // Down press with the lure hanging in the water: a tap jigs
                 // the lure straight away; holding it past JIG_TAP_MS falls
                 // through to the line release (wait_update), so hold-to-sink
@@ -641,6 +723,8 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
         if(key == InputKeyOk) {
             state->holding = pressed; // reel: shorten the line
         } else if(key == InputKeyDown && pressed) {
+            // Down is ignored while hauling a stuck snag.
+            if(state->snag_hooked != 0) break;
             // Release the line back into the water: the same cast continues
             // with the line running out under gravity.
             state->pay_line = true;

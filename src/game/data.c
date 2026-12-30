@@ -80,12 +80,26 @@ const char* game_rarity_name(Rarity rarity) {
     return RARITY_NAME[rarity < RarityCount ? rarity : RarityCommon];
 }
 
-bool game_fish_is_large(uint8_t index, uint16_t cm) {
+// Large-class cut in cm for the base rule (pct = FISH_LARGE_CUT_PCT) or the
+// state-aware rule (pct shifted by the equipped trinket's big-cut delta).
+static uint32_t large_cut_with_pct(uint8_t index, int32_t pct) {
     const SpeciesInfo* sp = game_species(index);
+    if(pct < 0) pct = 0;
+    if(pct > 100) pct = 100;
     uint32_t range = (uint32_t)(sp->max_cm - sp->min_cm);
-    uint32_t cut = (uint32_t)sp->min_cm +
-                   (range * (uint32_t)FISH_LARGE_CUT_PCT + 99u) / 100u;
-    return (uint32_t)cm >= cut;
+    return (uint32_t)sp->min_cm + (range * (uint32_t)pct + 99u) / 100u;
+}
+
+bool game_fish_is_large(uint8_t index, uint16_t cm) {
+    return (uint32_t)cm >= large_cut_with_pct(index, (int32_t)FISH_LARGE_CUT_PCT);
+}
+
+uint32_t game_large_cut_cm(const GameState* state, uint8_t index) {
+    return large_cut_with_pct(index, (int32_t)FISH_LARGE_CUT_PCT + game_mod_big_cut_delta(state));
+}
+
+bool game_fish_is_large_for_state(const GameState* state, uint8_t index, uint16_t cm) {
+    return (uint32_t)cm >= game_large_cut_cm(state, index);
 }
 
 uint8_t game_mode_count(void) {

@@ -61,13 +61,30 @@ static uint16_t landmark_mult(const GameState* state, uint8_t species) {
     return 100;
 }
 
+// Rarity luck (the old bait +1 luck path): a perfect cast contributes 1 and
+// the equipped trinket / charged selected bait contribute game_mod_luck.
+// Luck >= 2 unlocks the legendary's perfect-cast gate on its own and gives a
+// second species roll, keeping the rarer fish (so SPOON + WORM can land a
+// GOLDEN CARP off a non-perfect cast).
+static int32_t fish_luck(const GameState* state) {
+    int32_t luck = state->cast_perfect ? 1 : 0;
+    luck += (int32_t)game_mod_luck_active(state);
+    return luck;
+}
+
+static bool fish_legendary_ok(const GameState* state) {
+    return state->cast_perfect || fish_luck(state) >= 2;
+}
+
 static uint32_t species_weight(const GameState* state, uint8_t species, uint8_t zone) {
     if(!(SPECIES[species].zone_mask & (1u << zone))) return 0;
     uint32_t w = RARITY_WEIGHT[SPECIES[species].rarity];
+    // Lure/bait species bias first, then the landmark bias on top (integer).
+    w = (w * (uint32_t)game_mod_species_weight_pct_active(state, species)) / 100u;
     return (w * (uint32_t)landmark_mult(state, species)) / 100u;
 }
 
-static uint8_t pick_species_for_zone(GameState* state, uint8_t zone) {
+static uint8_t pick_species_roll(GameState* state, uint8_t zone) {
     uint32_t total = 0;
     for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
         total += species_weight(state, i, zone);
@@ -83,6 +100,16 @@ static uint8_t pick_species_for_zone(GameState* state, uint8_t zone) {
         roll -= w;
     }
     return last;
+}
+
+static uint8_t pick_species_for_zone(GameState* state, uint8_t zone) {
+    uint8_t best = pick_species_roll(state, zone);
+    if(fish_luck(state) >= 2) {
+        // Two rolls, keep the rarer fish (same rule as the old luck path).
+        uint8_t second = pick_species_roll(state, zone);
+        if(SPECIES[second].rarity > SPECIES[best].rarity) best = second;
+    }
+    return best;
 }
 
 // Fill one slot with a fresh fish. With at_edge the fish enters from the left
@@ -285,7 +312,7 @@ static uint8_t lure_zone_bits(int32_t lx, int32_t ly) {
 static bool fish_can_notice(const GameState* state, const Fish* f, int32_t lx, int32_t ly) {
     const SpeciesInfo* sp = &SPECIES[f->species];
     if(state->easy_first && sp->rarity != RarityCommon) return false;
-    if(sp->rarity == RarityLegendary && !state->cast_perfect) return false;
+    if(sp->rarity == RarityLegendary && !fish_legendary_ok(state)) return false;
     if(!state->easy_first && !(sp->zone_mask & lure_zone_bits(lx, ly))) return false;
     int32_t cx = (f->x_milli + 500) / MILLI;
     int32_t cy = (f->y_milli + 500) / MILLI;
@@ -304,7 +331,7 @@ static bool fish_can_notice(const GameState* state, const Fish* f, int32_t lx, i
 static bool fish_keeps_interest(const GameState* state, const Fish* f, int32_t lx, int32_t ly) {
     if(state->quiet_ms > 0) return false;
     const SpeciesInfo* sp = &SPECIES[f->species];
-    if(sp->rarity == RarityLegendary && !state->cast_perfect) return false;
+    if(sp->rarity == RarityLegendary && !fish_legendary_ok(state)) return false;
     if(state->easy_first && sp->rarity != RarityCommon) return false;
     if(!state->easy_first && !(sp->zone_mask & lure_zone_bits(lx, ly))) return false;
     return true;
@@ -351,8 +378,9 @@ void fish_update(GameState* state, int32_t dt) {
                fish_can_notice(state, f, lure_x, lure_y)) {
                 f->state = FishInterested;
                 int32_t ms = 500 + (int32_t)(rng_next(state) % 250u);
-                if(state->save.bait_count[BaitWorm] > 0) ms -= 150;
                 if(state->cast_perfect) ms -= 100;
+                // Lure/bait settle multiplier (100 = neutral; WORM 85%).
+                ms = (ms * (int32_t)game_mod_settle_pct_active(state)) / 100;
                 if(ms < 150) ms = 150;
                 f->timer_ms = ms;
                 f->dir = (f->x_milli < lure_x * MILLI) ? 1 : -1;
@@ -390,7 +418,7 @@ void fish_update(GameState* state, int32_t dt) {
             if(move_toward(&f->x_milli, &f->y_milli, tx, ty, FISH_APPROACH_SPEED * dt)) {
                 f->state = FishHover;
                 int32_t settle = 600 + (int32_t)(rng_next(state) % 400u);
-                if(state->save.bait_count[BaitWorm] > 0) settle -= 150;
+                settle = (settle * (int32_t)game_mod_settle_pct_active(state)) / 100;
                 if(settle < 200) settle = 200;
                 f->timer_ms = settle;
                 f->nibbles_left = -1;
@@ -448,7 +476,8 @@ void fish_update(GameState* state, int32_t dt) {
                         state->wait_fish_index = f->species;
                         state->bite_age_ms = 0;
                         state->bite_window_ms =
-                            1100 + 150 * ((int32_t)state->save.rod_level - 1);
+                            1100 + 150 * ((int32_t)state->save.rod_level - 1) +
+                            game_mod_strike_window_ms_add(state);
                         state->nibble_anim_ms = 0;
                         state->nibble_window_ms = 0;
                         queue_sfx(state, GameSfxBite);

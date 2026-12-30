@@ -65,7 +65,9 @@ bool game_cast_sweet(const GameState* state) {
     int32_t p = game_power(state);
     uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
     int32_t sweet = SWEET_SPOT[zone];
-    return p >= sweet - SWEET_TOLERANCE && p <= sweet + SWEET_TOLERANCE;
+    // PERFECT window scales with the COMPASS trinket (100% = SWEET_TOLERANCE).
+    int32_t tol = (SWEET_TOLERANCE * game_mod_perfect_window_pct(state)) / 100;
+    return p >= sweet - tol && p <= sweet + tol;
 }
 
 // 0 = line still at the cast line length, 1000 = at the rod-tip threshold.
@@ -308,6 +310,12 @@ void cast_lock(GameState* state) {
     state->lure_age_ms = 0;
     state->bite_fish = 0;
     state->wait_fish_index = 0;
+    // One seafloor snag per cast; a fresh spot/hook state for the new cast.
+    state->snag_used = 0;
+    state->snag_hooked = 0;
+    state->result_drop.kind = LootNone;
+    state->result_drop.id = 0;
+    state->result_drop.amount = 0;
     queue_sfx(state, GameSfxCast);
     if(state->cast_perfect) queue_sfx(state, GameSfxPerfect);
     enter_wait(state); // sets ScreenWait and re-lays the line from the rod tip
@@ -328,6 +336,10 @@ void retrieve_update(GameState* state, int32_t dt) {
             state->lure_vy_milli = 0;
             state->holding = false;
             state->pay_line = false;
+            if(state->snag_hooked != 0) {
+                snag_resolve(state); // haul complete: pay the snag, show the result
+                return;
+            }
             advance_after_cast(state); // next cast or trip summary
             return;
         }

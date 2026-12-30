@@ -153,6 +153,33 @@ int16_t game_mod_jig_pulse_pct(const GameState* state) {
 }
 
 // ---------------------------------------------------------------------------
+// Bait-gated wrappers (selected bait only counts while it has charges)
+// ---------------------------------------------------------------------------
+
+bool game_bait_active(const GameState* state) {
+    return game_bait_charges(state, game_bait_selected(state)) > 0;
+}
+
+int16_t game_mod_luck_active(const GameState* state) {
+    int16_t luck = game_mod_luck(state);
+    if(!game_bait_active(state)) luck -= BAITS[game_bait_selected(state)].luck_add;
+    return luck;
+}
+
+int16_t game_mod_settle_pct_active(const GameState* state) {
+    if(game_bait_active(state)) return game_mod_settle_pct(state);
+    int32_t pct = (int32_t)LURES[game_lure_selected(state)].settle_pct;
+    if(game_trinket_equipped(state) == TrinketBloodHook) pct = pct * 75 / 100;
+    return (int16_t)pct;
+}
+
+int16_t game_mod_species_weight_pct_active(const GameState* state, uint8_t species) {
+    if(species >= SPECIES_COUNT) return 100;
+    if(game_bait_active(state)) return game_mod_species_weight_pct(state, species);
+    return LURES[game_lure_selected(state)].species_pct[species];
+}
+
+// ---------------------------------------------------------------------------
 // Drop rolls
 // ---------------------------------------------------------------------------
 

@@ -90,6 +90,21 @@ it and resets the rod for the next cast.
    shorten interest/settle times; the legendary GOLDEN CARP only shows
    interest after a perfect cast; the first catch of a fresh save is always a
    common fish with no runs.
+
+   **Gear, drops and seabed snags.** The selected lure is always active
+   (FLOAT neutral, SPOON PIKE/CATFISH bias, JIG bottom bias and a 50% longer
+   jig pulse). The selected bait only counts while it has charges (WORM 85%
+   settle and +1 luck, MAGGOT faster bites, MINNOW PIKE/CATFISH bias, CHEESE
+   GOLDEN CARP bias); one charge of the selected bait is spent on a landing.
+   The equipped trinket is active while equipped: COMPASS +20% perfect-cast
+   window, SPOON +1 luck, ANCHOR +40 snap, FEATHER -6 big-fish cut, FLOAT
+   +150 ms strike window, PENNY +10% coins, BLOOD HOOK faster/snap -60, TOOTH
+   +25% bounty. Landed fish can drop a new trinket, lure or bait. Over a
+   seabed spot (old boot, tin can, river bottle, sunken crate) a tug while
+   the lure is bottomed (Down tap or early-reel OK) hooks the snag instead of
+   a fish: hold OK to haul it up (release stops, Down is ignored), the result
+   card shows the snag's coins and any crate bonus, and each spot is reusable
+   on later casts (the river bottle only pays once per save).
 4. **Fight** — hold **OK** to reel; release to let the tension drop; hold
    **Down** (release the line) to give the fish line: tension drops fast while
    distance grows (it overrides OK). The fish runs in telegraphed bursts
@@ -99,7 +114,10 @@ it and resets the rod for the next cast.
    breaks if tension stays at/above it for 350 ms). The hooked fish is the one
    from the population that bit; it runs, dives, turns and flips as it fights,
    the rod bends under load. The boat is anchored (Left/Right do nothing)
-   while a fish is on, so the fight geometry stays put.
+   while a fish is on, so the fight geometry stays put. The equipped trinket
+   and selected lure also apply here (ANCHOR/BLOOD HOOK move the snap
+   threshold, FLOAT widens the strike window, FEATHER shifts the big-fish cut
+   that drives extra hook bursts and the result bonus).
 
    **Per-fish pull.** Every species has a pull factor (a MINNOW barely loads
    the line, a CATFISH is a heavy grind), scaled 75–125 % by where the fish's
