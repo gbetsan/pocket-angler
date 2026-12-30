@@ -4,7 +4,9 @@ App(
     apptype=FlipperAppType.EXTERNAL,
     entry_point="pocket_angler_app",
     requires=["gui", "notification"],
-    sources=["src/*.c*"],
+    # ufbt's source glob is not recursive: list each src/ level explicitly so
+    # every module under src/ is compiled and nothing outside src/ is.
+    sources=["src/*.c*", "src/*/*.c*"],
     stack_size=4 * 1024,
     fap_version="1.0",
     fap_icon="icon.png",

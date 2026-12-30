@@ -1,7 +1,7 @@
 // Pocket Angler - the play screens: cast, wait, retrieve and fight.
 
-#include "game.h"
-#include "render_internal.h"
+#include "../game/game.h"
+#include "render.h"
 
 #include <stdio.h>
 

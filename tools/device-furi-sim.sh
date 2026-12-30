@@ -20,8 +20,8 @@ mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
 CC=${CC:-cc}
-CFLAGS="-std=c11 -O1 -g -w -I$ROOT/tools/device-mock -I$ROOT/emu/include -I$ROOT/src -I$ROOT/emu/shim -I$ROOT/emu/shim/u8g2"
-GAME="$(ls "$ROOT"/src/game*.c "$ROOT"/src/render*.c "$ROOT"/src/save.c)"
+CFLAGS="-std=c11 -O1 -g -w -I$ROOT/tools/device-mock -I$ROOT/emu/include -I$ROOT/src -I$ROOT/src/game -I$ROOT/src/render -I$ROOT/emu/shim -I$ROOT/emu/shim/u8g2"
+GAME="$(ls "$ROOT"/src/game/*.c "$ROOT"/src/render/*.c)"
 LIBS="$ROOT/emu/shim/canvas.c $ROOT/emu/shim/input.c $ROOT/emu/build/libu8g2.a -lpthread -lm"
 
 build() {

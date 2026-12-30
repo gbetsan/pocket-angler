@@ -5,7 +5,7 @@
  *   node dev.mjs [env: PORT, GAME_DIR, GAME_SRC, GAME_INC]
  *
  * Does three things:
- *   1. Watches the game sources (GAME_INC/*.c, *.h), the shim and the web page;
+ *   1. Watches the game sources (GAME_INC and its subfolders), the shim and the web page;
  *      on change it rebuilds `build/sim` with the system clang via `make -s sim`
  *      (never ufbt), then respawns the simulator (~30 ms).
  *   2. Serves `web/` on http://127.0.0.1:5173 (falls back to the next free port)
@@ -360,7 +360,7 @@ function watchDir(dir, { recursive = false, filter, onEvent, label }) {
 function startWatching() {
   // Game sources + headers live in GAME_INC (repo src/, or a mock directory).
   watchDir(GAME_INC, {
-    recursive: false,
+    recursive: true,
     filter: isSourceName,
     onEvent: (_ev, name) => scheduleBuild(name),
     label: 'game sources',
@@ -368,7 +368,7 @@ function startWatching() {
   if (path.resolve(GAME_INC) !== path.resolve(GAME_DIR)) {
     // The real game may also be edited in the repo while testing a mock.
     watchDir(GAME_DIR, {
-      recursive: false,
+      recursive: true,
       filter: isSourceName,
       onEvent: (_ev, name) => scheduleBuild(name),
       label: 'game sources (repo)',
@@ -659,7 +659,7 @@ function startServer(port, attempt = 0) {
     console.log(`  watching game: ${relGame}  (GAME_INC=${path.relative(ROOT, GAME_INC) || '.'})`);
     console.log('  Ctrl+C to stop');
     console.log('');
-    const entrySource = GAME_SRC || path.join(GAME_INC, 'game.c');
+    const entrySource = GAME_SRC || path.join(GAME_INC, 'game', 'game.c');
     if (!fs.existsSync(entrySource)) {
       log(`note: ${entrySource} does not exist yet — waiting for it to appear (build-error is shown in the page)`);
     }

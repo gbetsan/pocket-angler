@@ -9,8 +9,8 @@
 //   render_menus.c  title, mode select, dock (cast/shop/log), result, summary,
 //                   pause overlay
 
-#include "game.h"
-#include "render_internal.h"
+#include "../game/game.h"
+#include "render.h"
 
 void game_draw(Canvas* canvas, const GameState* state) {
     // The GUI resets the canvas before the draw callback, but clearing here

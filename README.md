@@ -94,36 +94,39 @@ title. Left/Right switch dock tabs and modes; Up/Down browse shop and log.
 ## Repository layout
 
 ```
-application.fam     FAP manifest (appid pocket_angler, sources src/*.c*, icon)
+application.fam     FAP manifest (appid pocket_angler, sources src/*.c* and
+                    src/*/*.c*, icon)
 Makefile            build / launch / dev / smoke / sprites / clean
 icon.png            10x10 launcher icon
 src/
   main.c            Flipper glue: ViewPort, 30 Hz-ish frame loop, input queue,
                     Storage save/load, Notification sound sequences, backlight
-  game.h            public state, tunables, species/mode tables, API
-  game_internal.h   internal declarations shared between the game modules
-  game.c            flow transitions, input handling, shop, fixed-step sim loop
-  game_data.c       species / mode / habitat tables + lookup accessors
-  game_cast.c       cast charging, lure physics (arc / sink / drop), retrieve,
+  game/             pure simulation + persistence (no Flipper glue)
+    game.h          public state, tunables, species/mode tables, API
+    game_internal.h internal declarations shared between the game modules
+    game.c          flow transitions, input handling, shop, fixed-step sim loop
+    data.c          species / mode / habitat tables + lookup accessors
+    cast.c          cast charging, lure physics (arc / sink / drop), retrieve,
                     cast/lure accessors
-  game_line.c       fishing line rope simulation (gravity, drag, constraints)
-  game_fish.c       the swimming fish population and species rolls
-  game_fight.c      hooking, tension fight, landing / losing a fish
-  game_util.c       rng, sound cue latch, integer helpers
-  render_internal.h layout constants + shared draw-helper declarations
-  render.c          game_draw entry point (clears canvas, dispatches screens)
-  render_scene.c    shared drawing primitives: boat/rod poses, water, seabed,
+    line.c          fishing line rope simulation (gravity, drag, constraints)
+    fish.c          the swimming fish population and species rolls
+    fight.c         hooking, tension fight, landing / losing a fish
+    util.c          rng, sound cue latch, integer helpers
+    save.c          save format (68 bytes: 'PANG', version, generation, CRC16)
+  render/           pure drawing (Canvas + GameState only)
+    render.h        layout constants + shared draw-helper declarations
+    render.c        game_draw entry point (clears canvas, dispatches screens)
+    scene.c         shared drawing primitives: boat/rod poses, water, seabed,
                     lure, ripple, badge, fish sprites + population, line, gauge
-  render_play.c     cast, wait, retrieve and fight screens
-  render_menus.c    title, mode select, dock (cast/shop/log), result, summary, pause
-  save.c            save format (68 bytes: 'PANG', version, generation, CRC16)
-  sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
-tools/gen_sprites.py  regenerate src/sprites.h from ASCII art
+    play.c          cast, wait, retrieve and fight screens
+    menus.c         title, mode select, dock (cast/shop/log), result, summary, pause
+    sprites.h       12x5 fish bitmaps (left- and right-facing) - generated
+tools/gen_sprites.py  regenerate src/render/sprites.h from ASCII art
 emu/                host simulator + browser hot-reload dev loop (dev only)
 docs/               research notes (see below)
 ```
 
-The pure game/render modules (`game*.c`, `render*.c`, `save.c`) have no Flipper
+The pure game/render modules (`src/game/*.c`, `src/render/*.c`) have no Flipper
 dependencies - only `Canvas`/`InputKey` from the SDK headers - so the same code
 runs on device and in the host emulator.
 
@@ -137,7 +140,7 @@ make dev      # build + run the browser emulator at http://127.0.0.1:5173/
 make smoke    # headless emulator smoke test (60 frames, writes emu/build/smoke.pbm)
 make build    # ufbt build -> dist/pocket_angler.fap
 make launch   # ufbt launch onto a connected Flipper
-make sprites  # regenerate src/sprites.h
+make sprites  # regenerate src/render/sprites.h
 ```
 
 The emulator (see `emu/README.md`) compiles `src/` with the system `clang`

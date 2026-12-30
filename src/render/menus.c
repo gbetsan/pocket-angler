@@ -1,8 +1,8 @@
 // Pocket Angler - the menu and card screens: title, mode selector, dock
 // (cast / shop / log), result card, trip summary and the pause overlay.
 
-#include "game.h"
-#include "render_internal.h"
+#include "../game/game.h"
+#include "render.h"
 
 #include <stdio.h>
 
