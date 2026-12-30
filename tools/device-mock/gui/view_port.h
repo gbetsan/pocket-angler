@@ -6,7 +6,7 @@
 typedef void (*ViewPortDrawCallback)(Canvas* canvas, void* context);
 typedef void (*ViewPortInputCallback)(InputEvent* event, void* context);
 typedef struct ViewPort ViewPort;
-struct ViewPort { ViewPortDrawCallback draw_cb; void* draw_ctx; ViewPortInputCallback input_cb; void* input_ctx; bool enabled; };
+struct ViewPort { ViewPortDrawCallback draw_cb; void* draw_ctx; ViewPortInputCallback input_cb; void* input_ctx; bool enabled; void* priv; };
 ViewPort* view_port_alloc(void);
 void view_port_free(ViewPort* vp);
 void view_port_draw_callback_set(ViewPort* vp, ViewPortDrawCallback cb, void* ctx);
