@@ -280,12 +280,6 @@ void draw_brackets(
 // Fish helpers
 // ---------------------------------------------------------------------------
 
-static bool fish_pixel(const uint8_t* bmp, int32_t row, int32_t col) {
-    if(row < 0 || row >= 5 || col < 0 || col >= 12) return false;
-    uint16_t bits = (uint16_t)bmp[row * 2] | ((uint16_t)bmp[row * 2 + 1] << 8);
-    return ((bits >> col) & 1u) != 0;
-}
-
 void draw_fish_color(
     Canvas* canvas,
     int32_t x,
@@ -294,20 +288,10 @@ void draw_fish_color(
     uint8_t scale,
     bool flip,
     Color color) {
-    const uint8_t* bmp = fish_sprite_bits(index, flip);
-    canvas_set_color(canvas, color);
-    for(int32_t row = 0; row < 5; row++) {
-        for(int32_t col = 0; col < 12; col++) {
-            if(fish_pixel(bmp, row, col)) {
-                canvas_draw_box(
-                    canvas,
-                    x + col * scale,
-                    y + row * scale,
-                    scale,
-                    scale);
-            }
-        }
-    }
+    if(scale == 0) return;
+    uint8_t flags = flip ? SPR_FLIP : 0u;
+    if(color == ColorWhite) flags |= SPR_INVERT;
+    draw_spr(canvas, fish_sprite(index, false, false), x, y, scale, flags);
 }
 
 void draw_fish_outlined(
@@ -317,32 +301,16 @@ void draw_fish_outlined(
     uint8_t index,
     uint8_t scale,
     bool flip) {
-    const uint8_t* bmp = fish_sprite_bits(index, flip);
-    // 1-cell 8-neighbour white halo around the ink mask.
-    for(int32_t row = -1; row <= 5; row++) {
-        for(int32_t col = -1; col <= 12; col++) {
-            if(fish_pixel(bmp, row, col)) continue;
-            bool near = false;
-            for(int32_t dr = -1; dr <= 1 && !near; dr++) {
-                for(int32_t dc = -1; dc <= 1; dc++) {
-                    if((dr != 0 || dc != 0) && fish_pixel(bmp, row + dr, col + dc)) {
-                        near = true;
-                        break;
-                    }
-                }
-            }
-            if(near) {
-                canvas_set_color(canvas, ColorWhite);
-                canvas_draw_box(
-                    canvas,
-                    x + col * scale,
-                    y + row * scale,
-                    scale,
-                    scale);
-            }
-        }
-    }
-    draw_fish_color(canvas, x, y, index, scale, flip, ColorBlack);
+    if(scale == 0) return;
+    uint8_t species = index < FISH_SPECIES_COUNT ? index : 0;
+    uint8_t flags = flip ? SPR_FLIP : 0u;
+    draw_spr(
+        canvas,
+        SPR_FISH_O[species],
+        x - (int32_t)scale,
+        y - (int32_t)scale,
+        scale,
+        flags);
 }
 
 void draw_fish_checker(
@@ -352,22 +320,10 @@ void draw_fish_checker(
     uint8_t index,
     uint8_t scale,
     Color color) {
-    const uint8_t* bmp = fish_sprite_bits(index, false);
-    canvas_set_color(canvas, color);
-    for(int32_t row = 0; row < 5; row++) {
-        for(int32_t col = 0; col < 12; col++) {
-            if(!fish_pixel(bmp, row, col)) continue;
-            for(int32_t dy = 0; dy < scale; dy++) {
-                for(int32_t dx = 0; dx < scale; dx++) {
-                    int32_t px = x + col * scale + dx;
-                    int32_t py = y + row * scale + dy;
-                    if(((px + py) & 1) == 0) {
-                        canvas_draw_dot(canvas, px, py);
-                    }
-                }
-            }
-        }
-    }
+    if(scale == 0) return;
+    uint8_t flags = SPR_CHECKER;
+    if(color == ColorWhite) flags |= SPR_INVERT;
+    draw_spr(canvas, fish_sprite(index, false, false), x, y, scale, flags);
 }
 
 // ---------------------------------------------------------------------------

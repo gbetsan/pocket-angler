@@ -354,6 +354,7 @@ int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
 int32_t game_cast_x(const GameState* state); // landing x for the current power
 int32_t game_cast_sweet_x(uint8_t zone); // waterline x of that zone's sweet spot
 bool game_cast_sweet(const GameState* state); // current power is in the sweet window
+int32_t game_reel_progress(const GameState* state); // 0..1000 reeling progress
 int32_t game_lure_x(const GameState* state); // current lure x in px
 int32_t game_lure_y(const GameState* state); // current lure depth in px
 int32_t game_power(const GameState* state); // 0..POWER_MAX display units

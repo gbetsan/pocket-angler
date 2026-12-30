@@ -3,23 +3,17 @@
 #include "game.h"
 #include "render_internal.h"
 
-#include <stdio.h>
-
 // ---------------------------------------------------------------------------
 // Screen: cast (hold OK to pull the rod back, release to cast)
 // ---------------------------------------------------------------------------
 
 void draw_cast(Canvas* canvas, const GameState* state) {
-    char left[24];
-    char right[24];
-    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, left, right);
+    draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_fish_population(canvas, state, 53, false);
+    draw_fish_population(canvas, state, WATER_BOTTOM, false);
 
     // The rod itself is the power meter: holding OK pulls it back further and
     // further; releasing casts with the loaded power.
@@ -45,7 +39,7 @@ void draw_cast(Canvas* canvas, const GameState* state) {
             int32_t t = k * 250;
             int32_t ax = tip_x + ((px - tip_x) * t) / 1000;
             int32_t ay = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
-            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the status line
+            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the top bar
             canvas_draw_dot(canvas, ax, ay);
         }
 
@@ -77,13 +71,9 @@ void draw_cast(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_wait(Canvas* canvas, const GameState* state) {
-    char left[24];
-    char right[24];
-    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, left, right);
+    draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
 
@@ -111,6 +101,10 @@ void draw_wait(Canvas* canvas, const GameState* state) {
         if(since >= 0 && since < 380) {
             draw_ripple(canvas, state->float_x, WATER_Y, since < 200);
         }
+        if(since >= 0 && since < 400) {
+            // Lure entry splash: 11x5 sprite over the waterline for 400 ms.
+            draw_spr(canvas, &SPR_SPLASH, state->float_x - 5, WATER_Y - 4, 1, 0);
+        }
         draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
         if(state->nibble_anim_ms > 0) draw_ripple(canvas, lx, WATER_Y, false);
@@ -119,7 +113,7 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 
     // The whole tank: cruisers, the fish swimming in to the lure, the nibbler
     // and the biter are all the same simulated population.
-    draw_fish_population(canvas, state, 53, false);
+    draw_fish_population(canvas, state, WATER_BOTTOM, false);
 
     if(state->biting) {
         bool show = state->bite_age_ms < 700 || ((state->now_ms / 150u) % 2u) == 0;
@@ -139,14 +133,12 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_retrieve(Canvas* canvas, const GameState* state) {
-    char right[24];
-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
-    draw_status(canvas, "REEL IN", right);
+    draw_play_bar(canvas, state);
 
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_fish_population(canvas, state, 53, false);
+    draw_fish_population(canvas, state, WATER_BOTTOM, false);
     draw_boat(canvas, BOAT_X, WATER_Y, 0);
 
     int32_t tip_x = 0;
@@ -172,12 +164,10 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 void draw_fight(Canvas* canvas, const GameState* state) {
-    char right[24];
-    snprintf(right, sizeof(right), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
-    draw_status(canvas, "FIGHT", right);
+    draw_play_bar(canvas, state);
 
     draw_water(canvas, state, WATER_Y, HUD_Y - 1);
-    draw_fish_population(canvas, state, 47, false);
+    draw_fish_population(canvas, state, HUD_Y - 1, false);
 
     bool warn_period = state->bursts_left > 0 && !state->bursting &&
                        state->burst_period_ms - state->burst_phase_ms <= THRASH_WARN_MS;
@@ -213,28 +203,36 @@ void draw_fight(Canvas* canvas, const GameState* state) {
     } else if(warn_period) {
         jx = ((state->now_ms / 70u) % 2u) ? 2 : 0;
     }
-    int32_t fx = cx - 6 + jx;
-    int32_t fy = cy - 2 + dive;
+    const bool large = fish_is_large(state->fish_index, state->fish_cm);
+    // The tail flick (frame B) plays while the fish turns and runs.
+    const bool frame_b = flip;
+    const Spr* spr = fish_sprite(state->fish_index, large, frame_b);
+    const int32_t fw = (int32_t)spr->w;
+    const int32_t fh = (int32_t)spr->h;
+
+    int32_t fx = cx - fw / 2 + jx;
+    int32_t fy = cy - fh / 2 + dive;
     if(!running) fy += (int32_t)((state->now_ms / 300u) % 2u); // hover bob
-    if(fy > 47) fy = 47; // stay above the HUD panel (top row 52)
+    if(fy + fh - 1 > HUD_Y - 1) fy = HUD_Y - 1 - fh + 1; // stay above the HUD panel
     if(fy < WATER_Y - 1) fy = WATER_Y - 1;
     if(fx < 0) fx = 0;
-    if(fx > SCREEN_W - 12) fx = SCREEN_W - 12;
+    if(fx > SCREEN_W - fw) fx = SCREEN_W - fw;
 
-    int32_t mouth_x = flip ? fx + 10 : fx + 1;
-    int32_t mouth_y = fy + 2;
+    int32_t mouth_x = flip ? fx + fw - 2 : fx + 1;
+    int32_t mouth_y = fy + fh / 2;
     draw_line_rope(canvas, state, tip_x, tip_y, mouth_x, mouth_y);
 
     if(flip) {
-        // Bubbles streaming off the fish while it turns and runs.
+        // 3x3 bubble ring sprites streaming off the fish while it turns and
+        // runs (also during the THRASH telegraph).
         for(int32_t i = 0; i < 3; i++) {
             int32_t bx = fx + 2 + i * 4 + (int32_t)(((state->now_ms / 150u) + (uint32_t)i) % 2u);
             int32_t by = fy - 2 - i * 3 - (int32_t)((state->now_ms / 90u) % 3u);
             if(by < 20) by = 20;
-            canvas_draw_circle(canvas, bx, by, 1);
+            draw_spr(canvas, &SPR_BUBBLE, bx - 1, by - 1, 1, 0);
         }
     }
-    draw_fish(canvas, fx, fy, state->fish_index, 1, flip);
+    draw_fish(canvas, fx, fy, state->fish_index, large, frame_b, 1, flip);
 
     // Alert bar in the sky, right of the boat.
     if(running || warn_period) {

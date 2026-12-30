@@ -19,7 +19,7 @@
 // length of line (the cast distance) and swings under gravity toward the boat
 // without the line getting shorter; releasing the line (Down) spools more line
 // out so it drops fast toward the seabed.
-#define AIR_GRAVITY 240 // px/s^2 on the cast arc (stays below the status line)
+#define AIR_GRAVITY 240 // px/s^2 on the cast arc (stays below the top bar)
 #define WATER_GRAVITY 180 // px/s^2 while sinking: terminal 180/10 = 18 px/s
 #define PAYOUT_GRAVITY 360 // px/s^2 when the line is released: drops at up to 36 px/s
 #define WATER_DRAG 10 // 1/s, decelerating the lure in the water
@@ -51,6 +51,20 @@ bool game_cast_sweet(const GameState* state) {
     uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
     int32_t sweet = SWEET_SPOT[zone];
     return p >= sweet - SWEET_TOLERANCE && p <= sweet + SWEET_TOLERANCE;
+}
+
+// 0 = line still at the cast line length, 1000 = at the rod-tip threshold.
+int32_t game_reel_progress(const GameState* state) {
+    int64_t dx = (int64_t)(state->float_x - ROD_TIP_X) * MILLI;
+    int64_t dy = (int64_t)(WATER_Y - ROD_TIP_Y) * MILLI;
+    int32_t total = (int32_t)isqrt_u64((uint64_t)(dx * dx + dy * dy));
+    int32_t done = REEL_DONE_LINE_MILLI;
+    if(total <= done) return 1000;
+    int32_t span = total - done;
+    int32_t prog = ((total - state->lure_line_len_milli) * 1000 + span / 2) / span;
+    if(prog < 0) prog = 0;
+    if(prog > 1000) prog = 1000;
+    return prog;
 }
 
 int32_t game_power(const GameState* state) {
