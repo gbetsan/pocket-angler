@@ -635,6 +635,7 @@ static void log_on_key(GameState* state, InputKey key) {
     if(state->log_cursor >= SPECIES_COUNT) state->log_cursor = 0;
     uint8_t page = state->log_page;
     if(page >= LOG_PAGES_TOTAL) page = 0;
+    state->log_page = page;
     uint8_t row = (uint8_t)(state->log_cursor % 2u);
     if(page < LOG_PAGES_SPECIES && (uint8_t)(state->log_cursor / 2u) != page) {
         log_set_species_cursor(state, page, row);

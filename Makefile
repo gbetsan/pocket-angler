@@ -4,7 +4,7 @@
 #   make launch     build and upload/run on a connected Flipper (ufbt launch)
 #   make dev        browser hot-reload emulator (emu/dev.mjs)
 #   make smoke      headless emulator smoke test
-#   make sprites    regenerate src/render/sprites.h from tools/gen_sprites.py
+#   make sprites    regenerate src/render/sprites.{h,c} + shop_sprites.h
 #   make clean      remove build outputs
 #
 # ufbt is looked up in .venv first (see README "Toolchain"), then on PATH.
@@ -27,6 +27,7 @@ smoke:
 
 sprites:
 	python3 tools/gen_sprites.py
+	python3 tools/gen_shop_sprites.py
 
 clean:
 	rm -rf build dist .ufbt .vscode
