@@ -4,14 +4,15 @@ A tiny fishing game for the **Flipper Zero** (128×64, 1-bit), inspired by *Cast
 
 You sit in a boat on the surface and watch a transparent water column: a real
 population of fish swims underneath at different depths. You cast a lure, watch
-it fly out and sink, present it where a fish's habitat is — paying out line
-(**Down**) lets it sink deeper — wait for one of the swimming fish to notice it,
-approach, nibble and bite, strike on the bite, then fight the fish in (hold
-**OK** to reel, let go when it thrashes) managing line tension so the line
-neither snaps nor goes slack. When the line snaps or the hook pops out the lure
-is still out, so it has to be reeled all the way back to the rod before you can
-cast again; landing a fish brings the lure back with it and resets the rod for
-the next cast.
+it fly out, splash in and swing down toward the boat on its fixed length of
+line under gravity, present it where a fish's habitat is — releasing line
+(**Down**) spools more out so it drops deeper — wait for one of the swimming
+fish to notice it, approach, nibble and bite, strike on the bite, then fight
+the fish in (hold **OK** to reel, let go when it thrashes) managing line
+tension so the line neither snaps nor goes slack. When the line snaps or the
+hook pops out the lure is still out, so it has to be reeled all the way back
+to the rod before you can cast again; landing a fish brings the lure back with
+it and resets the rod for the next cast.
 
 ```
   rows  0..6   status line (CAST n/6, COINS)
@@ -35,19 +36,24 @@ the next cast.
    species, size, depth band and swimming direction. They swim in from the
    screen edges, cruise their habitat depth, and leave off the other edge
    (nothing spawns at the lure). The lure is a little simulated weight: it
-   leaves the rod tip on a ballistic arc, drops into the water with a splash
-   and sinks under gravity to its cast depth. Holding **Down** releases the
-   line so the weight free-spools and drops quickly (accelerating) deeper,
-   stopping where you let go, shifting it into the next habitat (near → mid →
-   far) up to just above the seabed. The fishing line itself is a rope
-   simulation: it trails behind the flying lure, sags when slack, pays out as
-   the lure drops, whips around as the lure / fish moves and pulls straight
-   under tension. Where it is presented matters: the water column has three
-   overlapping habitat boxes — **near/shallow** (close to the boat, e.g.
-   MINNOW/PERCH), **mid-depth** (PERCH/BREAM/PIKE) and **far/deep**
-   (PIKE/CATFISH/GOLDEN CARP). A cast lands in its zone's box; holding
-   **Down** releases line so the lure sinks deeper, shifting it into the next
-   habitat (near → mid → far) up to just above the seabed. Only a fish whose
+   leaves the rod tip on a ballistic arc and drops into the water with a
+   splash. The cast lays out a fixed length of line (the straight rod-tip to
+   landing distance); once in the water the lure hangs on that line with the
+   length never getting shorter — gravity swings it down and toward the boat
+   along a circular arc (its horizontal position moves toward the rod tip as
+   it sinks) until it hangs below the boat or reaches the seabed. Holding
+   **Down** releases the line: more line spools out so the lure free-spools
+   deeper under gravity (accelerating, up to 36 px/s), stopping where you let
+   go, shifting it into the next habitat (near → mid → far) up to just above
+   the seabed. The fishing line itself is a rope simulation: it trails behind
+   the flying lure, is taut at exactly the spooled length while the lure
+   swings, sags when there is slack (e.g. after the lure bottoms out), whips
+   around as the lure / fish moves and pulls straight under tension. Where it
+   is presented matters: the water column has three habitat boxes —
+   **near/shallow** (close to the boat, e.g. MINNOW/PERCH), **mid-depth**
+   (PERCH/BREAM/PIKE) and **far/deep** (PIKE/CATFISH/GOLDEN CARP) — shaped
+   so a sweet-spot near cast settles in the near box, a mid cast swings into
+   the mid box and a far cast bottoms out in the far box. Only a fish whose
    habitat contains the lure and that is swimming close by (within ~60 px
    horizontally / 16 px vertically) becomes interested: it turns, swims over
    (26 px/s — no teleporting), settles beside the lure, nibbles 0–2 times and

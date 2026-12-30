@@ -113,8 +113,8 @@ void draw_wait(Canvas* canvas, const GameState* state) {
         }
         draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
-        if(state->nibble_anim_ms > 0) draw_ripple(canvas, state->float_x, WATER_Y, false);
-        if(state->biting) draw_ripple(canvas, state->float_x, WATER_Y, true);
+        if(state->nibble_anim_ms > 0) draw_ripple(canvas, lx, WATER_Y, false);
+        if(state->biting) draw_ripple(canvas, lx, WATER_Y, true);
     }
 
     // The whole tank: cruisers, the fish swimming in to the lure, the nibbler
@@ -196,7 +196,7 @@ void draw_fight(Canvas* canvas, const GameState* state) {
     // Fish position follows the line out (distance) between the hook spot
     // and the boat; runs and turns add darts, dives and jitter on top.
     int32_t d = game_distance(state);
-    int32_t cx = tip_x + ((state->float_x - tip_x) * d) / 1000;
+    int32_t cx = tip_x + ((state->fight_x - tip_x) * d) / 1000;
     int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
     int32_t jx = 0;
     int32_t dive = 0;
