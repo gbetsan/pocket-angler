@@ -231,6 +231,11 @@ void draw_dock(Canvas* canvas, const GameState* state) {
 #define CARD_FISH_W 24
 #define CARD_FISH_H 10
 
+typedef enum {
+    CardModeCatch = 0,
+    CardModeLog,
+} CardMode;
+
 // Star / spark bitmaps (5x5 and 3x3, LSB first per row).
 static const uint8_t CARD_STAR_BITS[5] = {0x04, 0x0E, 0x1F, 0x0E, 0x0A};
 static const uint8_t CARD_SPARK_BITS[5] = {0x04, 0x0A, 0x1F, 0x0A, 0x04};
@@ -562,24 +567,47 @@ static void draw_catch_frame(Canvas* canvas, Rarity rarity, uint32_t now_ms) {
     }
 }
 
-static void draw_catch_band(Canvas* canvas, const GameState* state) {
+static uint8_t catch_species_index(const GameState* state, CardMode mode) {
+    if(mode == CardModeLog) {
+        return state->log_cursor < SPECIES_COUNT ? state->log_cursor : 0;
+    }
+    return state->result_fish;
+}
+
+static void draw_catch_band(Canvas* canvas, const GameState* state, CardMode mode) {
     static const char* const ZONE_TAG[3] = {"NEAR", "MID", "DEEP"};
+    char chip_buf[24];
+    const char* title = "CAUGHT!";
+    const char* chip = NULL;
+    int32_t span_left;
 
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, 2, 2, 124, 12);
 
-    uint8_t zone = state->result_zone < 3 ? state->result_zone : 2;
-    const char* tag = ZONE_TAG[zone];
-    canvas_set_color(canvas, ColorWhite);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str(canvas, 5, 12, tag);
-    int32_t tag_w = (int32_t)canvas_string_width(canvas, tag);
-
-    const char* chip = NULL;
-    if(state->result_new_species) {
-        chip = "NEW!";
-    } else if(state->result_new_best) {
-        chip = "BEST!";
+    if(mode == CardModeLog) {
+        // Log detail: full-width title span (no habitat tag), chip is the
+        // per-species catch count and is always fully visible.
+        snprintf(
+            chip_buf,
+            sizeof(chip_buf),
+            "CAUGHT x%u",
+            (unsigned)state->save.species_caught[catch_species_index(state, mode)]);
+        title = "FISH LOG";
+        chip = chip_buf;
+        span_left = 2;
+    } else {
+        uint8_t zone = state->result_zone < 3 ? state->result_zone : 2;
+        const char* tag = ZONE_TAG[zone];
+        canvas_set_color(canvas, ColorWhite);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str(canvas, 5, 12, tag);
+        int32_t tag_w = (int32_t)canvas_string_width(canvas, tag);
+        span_left = 5 + tag_w + 4;
+        if(state->result_new_species) {
+            chip = "NEW!";
+        } else if(state->result_new_best) {
+            chip = "BEST!";
+        }
     }
     canvas_set_font(canvas, FontPrimary);
     int32_t chip_w = 0;
@@ -589,20 +617,23 @@ static void draw_catch_band(Canvas* canvas, const GameState* state) {
         chip_right = 125 - chip_w;
     }
 
-    int32_t title_w = (int32_t)canvas_string_width(canvas, "CAUGHT!");
-    int32_t span_left = 5 + tag_w + 4;
+    int32_t title_w = (int32_t)canvas_string_width(canvas, title);
     int32_t title_x = (span_left + chip_right - title_w + 1) / 2;
-    canvas_draw_str(canvas, title_x, 12, "CAUGHT!");
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_str(canvas, title_x, 12, title);
 
     if(chip) {
-        int32_t age = state->result_age_ms;
-        int32_t vis = 0;
-        if(age >= 260) {
-            vis = chip_w;
-        } else if(age >= 120) {
-            vis = (chip_w * (age - 120)) / 140;
+        int32_t vis = chip_w;
+        if(mode == CardModeCatch) {
+            int32_t age = state->result_age_ms;
+            vis = 0;
+            if(age >= 260) {
+                vis = chip_w;
+            } else if(age >= 120) {
+                vis = (chip_w * (age - 120)) / 140;
+            }
+            if(vis > chip_w) vis = chip_w;
         }
-        if(vis > chip_w) vis = chip_w;
         if(vis > 0) {
             canvas_set_color(canvas, ColorWhite);
             canvas_draw_box(canvas, 125 - vis, 2, (size_t)vis, 12);
@@ -747,9 +778,13 @@ static void draw_catch_sparks(Canvas* canvas, Rarity rarity, int32_t age) {
     }
 }
 
-static void draw_catch_info(Canvas* canvas, const GameState* state, const SpeciesInfo* sp) {
+static void draw_catch_info(
+    Canvas* canvas,
+    const GameState* state,
+    const SpeciesInfo* sp,
+    CardMode mode) {
     char buf[32];
-    int32_t age = state->result_age_ms;
+    int32_t age = mode == CardModeLog ? 528 : state->result_age_ms;
     canvas_set_color(canvas, ColorBlack);
 
     canvas_set_font(canvas, FontPrimary);
@@ -766,6 +801,23 @@ static void draw_catch_info(Canvas* canvas, const GameState* state, const Specie
         if(age < start) continue;
         int32_t y = (age - start < 50) ? 31 : 32; // 1 px pop hop
         draw_bitmap_rows(canvas, pip_x + i * 7, y, CARD_STAR_BITS, 5, 5);
+    }
+
+    if(mode == CardModeLog) {
+        // Log detail: BEST <BigNumbers> cm replaces the size + coins row.
+        uint8_t idx = catch_species_index(state, mode);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str(canvas, 40, 55, "BEST");
+        int32_t best_w = (int32_t)canvas_string_width(canvas, "BEST");
+        int32_t digits_x = 40 + best_w + 4;
+        canvas_set_font(canvas, FontBigNumbers);
+        snprintf(buf, sizeof(buf), "%u", (unsigned)state->save.species_best_cm[idx]);
+        canvas_draw_str(canvas, digits_x, 55, buf);
+        int32_t size_w = (int32_t)canvas_string_width(canvas, buf);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str(canvas, digits_x + size_w + 4, 55, "cm");
+        canvas_set_color(canvas, ColorBlack);
+        return;
     }
 
     canvas_set_font(canvas, FontBigNumbers);
@@ -790,30 +842,36 @@ static void draw_catch_info(Canvas* canvas, const GameState* state, const Specie
     canvas_set_color(canvas, ColorBlack);
 }
 
-static void draw_catch_card(Canvas* canvas, const GameState* state) {
-    const SpeciesInfo* sp = game_species(state->result_fish);
+static void draw_catch_card(Canvas* canvas, const GameState* state, CardMode mode) {
+    uint8_t fish = catch_species_index(state, mode);
+    const SpeciesInfo* sp = game_species(fish);
+    int32_t age = mode == CardModeLog ? 528 : state->result_age_ms;
     uint32_t dil[14];
-    build_fish_masks(state->result_fish, dil);
+    build_fish_masks(fish, dil);
 
     // Layer order follows the design sheet: rarity frame, band (tag, title,
     // chip), halo, ring, fish, stars, sparks, right-hand text column.
     draw_catch_frame(canvas, sp->rarity, state->now_ms);
-    draw_catch_band(canvas, state);
+    draw_catch_band(canvas, state, mode);
     draw_catch_halo(canvas, halo_table_for(sp->rarity, state->now_ms), dil);
-    draw_catch_ring(canvas, state->result_age_ms);
-    if(state->result_age_ms < 100) {
-        draw_catch_fish_flash(canvas, state->result_fish, dil);
+    draw_catch_ring(canvas, age);
+    if(age < 100) {
+        draw_catch_fish_flash(canvas, fish, dil);
     } else {
-        draw_fish(canvas, CARD_FISH_X, CARD_FISH_Y, state->result_fish, 2, false);
+        draw_fish(canvas, CARD_FISH_X, CARD_FISH_Y, fish, 2, false);
     }
     if(sp->rarity == RarityLegendary) draw_catch_stars(canvas);
-    draw_catch_sparks(canvas, sp->rarity, state->result_age_ms);
-    draw_catch_info(canvas, state, sp);
+    draw_catch_sparks(canvas, sp->rarity, age);
+    draw_catch_info(canvas, state, sp, mode);
+}
+
+void draw_log_detail(Canvas* canvas, const GameState* state) {
+    draw_catch_card(canvas, state, CardModeLog);
 }
 
 void draw_result(Canvas* canvas, const GameState* state) {
     if(state->result_kind == ResultCaught) {
-        draw_catch_card(canvas, state);
+        draw_catch_card(canvas, state, CardModeCatch);
         return;
     }
 

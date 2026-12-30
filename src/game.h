@@ -104,6 +104,7 @@ typedef enum {
     ScreenTitle,
     ScreenModeSelect,
     ScreenDock,
+    ScreenLogDetail,
     ScreenCast,
     ScreenWait,
     ScreenFight,
