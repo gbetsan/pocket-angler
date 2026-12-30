@@ -8,8 +8,10 @@ it fly out and sink, present it where a fish's habitat is — paying out line
 (**Down**) lets it sink deeper — wait for one of the swimming fish to notice it,
 approach, nibble and bite, strike on the bite, then fight the fish in (hold
 **OK** to reel, let go when it thrashes) managing line tension so the line
-neither snaps nor goes slack. After every cast the lure has to be reeled all
-the way back to the rod before you can cast again.
+neither snaps nor goes slack. When the line snaps or the hook pops out the lure
+is still out, so it has to be reeled all the way back to the rod before you can
+cast again; landing a fish brings the lure back with it and resets the rod for
+the next cast.
 
 ```
   rows  0..6   status line (CAST n/6, COINS)
@@ -65,18 +67,21 @@ the way back to the rod before you can cast again.
    breaks if tension stays at/above it for 350 ms). The hooked fish is the one
    from the population that bit; it runs, dives, turns and flips as it fights,
    the rod bends under load.
-5. **Result → Retrieve → next cast / Summary.** Catches auto-sell for coins
-   (`base + cm × mult`, +10% perfect cast); trip score adds bonuses for perfect
-   casts, new species and personal-best sizes. After the result card **OK**
-   starts the **REEL IN** phase: the lure is still out, and you must hold
-   **OK** to reel it all the way back to the rod tip before the next cast can
-   start (the status line reads `REEL IN` while the lure rises along the line).
-   Holding **Down** during retrieval releases the line again: the lure sinks
-   back into the water and you return to fishing the same cast. Pressing **OK**
-   during the wait with no fish on the lure reels in early in the same way —
-   the cast was already spent as it left the rod. A trip is 6 casts; the
-   summary appears once the lure is back at the rod after the sixth cast. Back
-   on the summary goes to dock.
+5. **Result → next cast / Summary (or Retrieve on a loss).** Catches auto-sell
+   for coins (`base + cm × mult`, +10% perfect cast); trip score adds bonuses
+   for perfect casts, new species and personal-best sizes. The fish is landed
+   at the boat with the lure, so pressing **OK** on a catch result resets the
+   cast immediately: the rod is ready for the next cast (or the trip summary
+   if that was the sixth cast). On a snap or slack result the lure is still out
+   and pressing **OK** starts the **REEL IN** phase: you must hold **OK** to
+   reel it all the way back to the rod tip before the next cast can start (the
+   status line reads `REEL IN` while the lure rises along the line). Holding
+   **Down** during retrieval releases the line again: the lure sinks back into
+   the water and you return to fishing the same cast. Pressing **OK** during
+   the wait with no fish on the lure reels in early in the same way — the cast
+   was already spent as it left the rod. A trip is 6 casts; the summary
+   appears once the last cast is resolved (after the retrieve if the lure was
+   still out). Back on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
 
