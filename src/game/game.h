@@ -533,6 +533,12 @@ typedef struct {
     uint8_t result_trinket; // TrinketId shown on the ResultTrinket card
     bool result_trinket_new; // true when the drop was added to trinkets_mask
     // <<< loot-redesign block
+    // >>> world-refresh block (agent/world-refresh; merge, do not reorder) ----
+    // Per-trip seabed state: bit id set once that snag has been hauled THIS
+    // trip (it vanishes until the next trip re-rolls the world in start_trip).
+    // save.snags_mask stays the permanent collection mask. RAM only.
+    uint8_t snag_trip_mask;
+    // <<< world-refresh block
     // -------------------------------------------------------------------------
 } GameState;
 
@@ -617,6 +623,9 @@ bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generati
 // zero seed (bytes 70..71 == 0) is left 0 by save_parse so it round-trips and
 // game_update / game_on_input derive it lazily and set save_dirty.
 uint16_t save_loot_seed_derive(const SaveData* save);
+// Next trip's seabed seed: a pure mix of the current seed (nonzero). Called by
+// start_trip so every trip leaving the dock gets a fresh random layout.
+uint16_t save_loot_seed_advance(uint16_t seed);
 
 // Loot tables + modifier / roll API (src/game/loot.h). Included last so it can
 // use the enums, LootDrop, SaveData and GameState defined above; every

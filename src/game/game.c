@@ -145,6 +145,15 @@ void game_init(GameState* state, uint32_t seed) {
 }
 
 static void start_trip(GameState* state) {
+    // WORLD REFRESH: every trip leaving the dock rolls a new seabed seed and
+    // clears the per-trip caught mask, so the layout (which snags are out,
+    // their x, whether a crate is in) is re-rolled for each trip. The bottle
+    // stays once-per-save through save.snags_mask; the collection mask keeps
+    // what was ever found. No rng draw: placement stays a pure hash of the
+    // seed.
+    state->save.loot_seed = save_loot_seed_advance(state->save.loot_seed);
+    state->snag_trip_mask = 0;
+    state->save_dirty = true;
     state->casts_left = TRIP_CASTS;
     state->trip_catches = 0;
     state->trip_new_species = 0;

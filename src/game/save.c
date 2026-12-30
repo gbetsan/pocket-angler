@@ -120,6 +120,15 @@ uint16_t save_loot_seed_derive(const SaveData* save) {
     return seed != 0 ? seed : (uint16_t)0xA5A5u;
 }
 
+uint16_t save_loot_seed_advance(uint16_t seed) {
+    // Different salt from save_loot_seed_derive so the trip chain and the
+    // legacy-derived seed never coincide by construction.
+    uint32_t h = loot_mix32(0x3C6EF372u ^ (uint32_t)seed);
+    h = loot_mix32(h ^ 0x9E37u);
+    uint16_t next = (uint16_t)(h ^ (h >> 16));
+    return next != 0 ? next : (uint16_t)0x5A5Bu;
+}
+
 // ---------------------------------------------------------------------------
 // Save data (serialized by hand: 80 bytes, little-endian, CRC-16 at the end)
 //

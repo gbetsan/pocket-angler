@@ -280,13 +280,16 @@ static const char* loot_kind_name(uint8_t kind) {
 static GameState g_a; // the Part A session (rendered / saved at the end)
 static GameState g_b; // the Part B session (landing with a real drop)
 
-// Find a game seed whose per-save layout has the BOOT present at world x=78,
-// the natural landing x of the scripted row + 450 ms cast below.
+// Find a game seed whose TRIP-1 layout has the BOOT present at world x=78,
+// the natural landing x of the scripted row + 450 ms cast below. Every trip
+// leaving the dock re-rolls the seabed (start_trip advances save.loot_seed),
+// so the layout the player sees is that of save_loot_seed_advance(init seed).
 static uint32_t find_seed_boot_at(int32_t want_x) {
     for(uint32_t k = 0; k < 65536u; k++) {
         uint32_t seed = 12u + k * 256u;
         GameState t;
         game_init(&t, seed);
+        t.save.loot_seed = save_loot_seed_advance(t.save.loot_seed);
         if(loot_snag_present(&t, SnagBoot) && loot_snag_x(&t, SnagBoot) == want_x) return seed;
     }
     return 0;

@@ -349,8 +349,12 @@ static uint8_t snag_presence_raw(uint16_t seed) {
 
 bool loot_snag_present(const GameState* state, uint8_t id) {
     if(state == NULL || id >= SnagCount) return false;
-    if((state->save.snags_mask & (uint8_t)(1u << id)) != 0) return false;
-    return (snag_presence_raw(state->save.loot_seed) & (uint8_t)(1u << id)) != 0;
+    uint8_t bit = (uint8_t)(1u << id);
+    // World refresh: a snag hauled THIS trip is gone until the next trip.
+    if((state->snag_trip_mask & bit) != 0) return false;
+    // The bottle pays once per SAVE: once collected it never respawns.
+    if(id == SnagBottle && (state->save.snags_mask & bit) != 0) return false;
+    return (snag_presence_raw(state->save.loot_seed) & bit) != 0;
 }
 
 int16_t loot_snag_x(const GameState* state, uint8_t id) {
@@ -408,8 +412,10 @@ bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out) {
     drop_clear(out);
     if(state == NULL || id >= SnagCount) return false;
 
-    // Hauled snags are gone forever: the mask bit is the disappearance.
-    if((state->save.snags_mask & (uint8_t)(1u << id)) != 0) return false;
+    // Only a snag that is actually on the seabed this trip can be hauled: a
+    // snag caught earlier this trip (trip mask) or an already-collected
+    // bottle (save mask) is refused and pays nothing.
+    if(!loot_snag_present(state, id)) return false;
 
     state->result_trinket_new = false;
 
@@ -418,6 +424,9 @@ bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out) {
     uint8_t coins = (uint8_t)(info->coins_min + (uint8_t)(rng_next(state) % span));
 
     state->save.coins += coins;
+    // Gone for the rest of this trip; kept in snags_mask as the permanent
+    // collection (and the bottle once-per-save latch).
+    state->snag_trip_mask |= (uint8_t)(1u << id);
     state->save.snags_mask |= (uint8_t)(1u << id);
     state->save_dirty = true;
 

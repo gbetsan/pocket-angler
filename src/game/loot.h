@@ -93,11 +93,12 @@ extern const SnagSpot SNAG_SPOTS[SnagCount];
 #define CRATE_LURE_PCT 5
 #define CRATE_BAIT_PCT 20
 
-// Random per-save seafloor placement (pure functions of save.loot_seed and
-// save.snags_mask; never consume rng). Presence chance per type (percent):
-// CRATE 50 (not every game), BOOT 85, CAN 80, BOTTLE 65. If none of
-// BOOT/CAN/BOTTLE rolls present, BOOT is forced present so every save always
-// has at least one non-crate snag.
+// Random per-TRIP seafloor placement (world refresh): start_trip advances
+// save.loot_seed and clears snag_trip_mask, so every trip leaving the dock
+// gets a fresh layout. Presence chance per type (percent, from the trip
+// seed): CRATE 50 (not every trip), BOOT 85, CAN 80, BOTTLE 65. If none of
+// BOOT/CAN/BOTTLE rolls present, BOOT is forced present so every trip always
+// has at least one non-crate snag. Pure functions, never consume rng.
 #define SNAG_PRESENT_PCT_BOOT 85u
 #define SNAG_PRESENT_PCT_CAN 80u
 #define SNAG_PRESENT_PCT_BOTTLE 65u
@@ -164,14 +165,18 @@ bool loot_roll_catch(
     bool big,
     LootDrop* out);
 
-// Random per-save seafloor placement. Both are PURE functions of
-// (save.loot_seed, save.snags_mask): no rng draw, no mutation.
+// Random per-trip seafloor placement. Both are PURE functions of the trip
+// state (save.loot_seed, snag_trip_mask, and save.snags_mask for the bottle):
+// no rng draw, no mutation.
 //
-// loot_snag_present: false when the snags_mask bit is set (hauled = gone
-// forever, no refill) or the type's presence roll is absent. The presence
-// rolls come from hashing loot_seed with a per-type salt; CRATE ~50%, BOOT
-// ~85%, CAN ~80%, BOTTLE ~65%. If none of BOOT/CAN/BOTTLE is present, BOOT
-// is forced present (every save has at least one non-crate snag).
+// loot_snag_present: false once the snag was hauled THIS trip (snag_trip_mask
+// bit: it vanishes until the next trip re-rolls the world in start_trip),
+// false for the bottle once it was ever collected (save.snags_mask bit: the
+// bottle pays once per save and then never respawns), and false when the
+// type's presence roll is absent. The presence rolls come from hashing
+// loot_seed with a per-type salt; CRATE ~50%, BOOT ~85%, CAN ~80%, BOTTLE
+// ~65%. If none of BOOT/CAN/BOTTLE is present, BOOT is forced present (every
+// trip has at least one non-crate snag).
 bool loot_snag_present(const GameState* state, uint8_t id);
 
 // loot_snag_x: world x centre for a snag type, hashed from loot_seed inside
@@ -179,22 +184,25 @@ bool loot_snag_present(const GameState* state, uint8_t id);
 // types never overlap and the crate sits furthest out. Valid for every id.
 int16_t loot_snag_x(const GameState* state, uint8_t id);
 
-// Count of currently present (not yet hauled) snags for this save.
+// Count of currently present (not yet hauled this trip) snags.
 uint8_t loot_snag_count(const GameState* state);
 
 // True when the lure at (world_x, lure_y) (whole px, same coordinates as
 // game_lure_x/game_lure_y) is within SNAG_HIT_HALF_W of a PRESENT snag's
 // loot_snag_x and deep enough (SNAG_MIN_LURE_Y <= lure_y <= LURE_Y_MAX).
-// `out` receives the snag id. Pure/geometric: no rng; hauled snags (mask bit)
-// are skipped, so a hauled snag can never be hooked again.
+// `out` receives the snag id. Pure/geometric: no rng; snags hauled this trip
+// (snag_trip_mask bit) are skipped, so a hauled snag can never be hooked
+// again until the next trip's world refresh.
 bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out);
 
 // Resolve a snag the player has tugged free (L calls this once the lure is
 // hauled): pays coins in [coins_min, coins_max] (rng, inclusive) into
-// save.coins, sets the snags_mask bit and save_dirty, and always fills `out`
-// with the result-card drop {LootSnag, id, coins}. A snag whose mask bit is
-// already set (already hauled) produces {LootNone,0,0}, pays nothing and
-// returns false. A sunken crate also rolls its bonus item (CRATE_*_PCT: 60%
+// save.coins, sets the snag_trip_mask bit (gone for the rest of the trip) and
+// the permanent snags_mask bit (collection / bottle once-per-save latch),
+// marks save_dirty, and always fills `out` with the result-card drop
+// {LootSnag, id, coins}. Only a snag that loot_snag_present() says is on the
+// seabed this trip can be hauled: anything else produces {LootNone,0,0}, pays
+// nothing and returns false. A sunken crate also rolls its bonus item (CRATE_*_PCT: 60%
 // trinket, 5% lure, 20% bait, 15% nothing): when that succeeds the function
 // returns true, the bonus is granted to the save, and state->result_drop is
 // replaced with the bonus item (the snag itself is still in `out`). Whenever

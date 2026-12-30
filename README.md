@@ -107,14 +107,18 @@ it and resets the rod for the next cast.
    FEATHER and the cursed BLOOD HOOK are LEGENDARY), and a trinket drop opens
    a rarity card instead of the coin / `FOUND` line. Landed fish can still
    drop a new trinket (3%, 12% big), lure (1%) or bait (6%). The seabed is
-   **random per save**: a nonzero `loot_seed` (save bytes 70..71) places the
-   snags in per-type slots (BOOT 56..120, CAN 130..200, BOTTLE 210..270,
+   **random and refreshes every trip**: leaving the dock advances a nonzero
+   `loot_seed` (save bytes 70..71) and clears the per-trip caught mask, so
+   each trip rolls a fresh layout (which snags are out, where, whether a
+   crate is in) and re-rolls it in per-type slots (BOOT 56..120, CAN 130..200, BOTTLE 210..270,
    CRATE 280..340) with presence rolls BOOT 85%, CAN 80%, BOTTLE 65%, CRATE
    50% (at least one non-crate snag is always present - BOOT is forced if the
    others roll absent). A tug while the lure is bottomed over a present snag
    (Down tap or early-reel OK) hooks it; hold OK to haul it up (release
-   stops, Down is ignored). Hauling sets its `snags_mask` bit, so it is **gone
-   for the rest of the save** (no refill). The result card shows the snag's
+   stops, Down is ignored). Hauling sets its per-trip `snag_trip_mask` bit, so
+   it is **gone for the rest of the trip**; the next trip leaving the dock
+   advances `loot_seed` and rolls a fresh seabed (the bottle pays once per
+   save and never respawns after that). The result card shows the snag's
    coins, and a SUNKEN CRATE rolls a bonus item: 60% trinket, 5% lure, 20%
    bait, 15% nothing.
 4. **Fight** — hold **OK** to reel; release to let the tension drop; hold
@@ -222,14 +226,19 @@ line.
 **Seafloor snags.** The seabed layout is seeded per save (`save.loot_seed`,
 a nonzero seed written at file bytes 70..71; fresh saves derive it from the
 game seed, v2 / old-v3 saves derive a deterministic seed from coins / casts /
-catches / seen_mask and persist it). `loot_snag_present()` (pure hash of the
-seed + per-type roll) decides which of OLD BOOT (~85%), TIN CAN (~80%), RIVER
-BOTTLE (~65%) and SUNKEN CRATE (~50%) exist; at least one of BOOT/CAN/BOTTLE
-is always present (BOOT is forced if the others roll absent). `loot_snag_x()`
-hashes each present type's world x inside its slot (BOOT 56..120, CAN
-130..200, BOTTLE 210..270, CRATE 280..340), so they never overlap and the
-crate sits furthest out. Hauling a snag sets its `snags_mask` bit: it
-disappears and **never returns** on that save. Snags do not bite: bottom the
+catches / seen_mask and persist it). `start_trip()` is the world refresh: every trip leaving the dock
+advances `loot_seed` (`save_loot_seed_advance`, no rng draw) and clears the
+RAM-only `snag_trip_mask`, so each trip gets a fresh random layout.
+`loot_snag_present()` (pure hash of the trip seed + per-type roll) decides
+which of OLD BOOT (~85%), TIN CAN (~80%), RIVER BOTTLE (~65%) and SUNKEN
+CRATE (~50%) exist; at least one of BOOT/CAN/BOTTLE is always present (BOOT
+is forced if the others roll absent). `loot_snag_x()` hashes each present
+type's world x inside its slot (BOOT 56..120, CAN 130..200, BOTTLE 210..270,
+CRATE 280..340), so they never overlap and the crate sits furthest out.
+Hauling a snag sets its `snag_trip_mask` bit (gone for the rest of the trip,
+it respawns on a later trip if the new layout rolls it) and its permanent
+`snags_mask` bit (collection; the bottle pays once per save and never
+respawns after that). Snags do not bite: bottom the
 lure over a present snag (hit window ±6 px, rows 47..51) and tug it to hook
 it; while hauling, the object is drawn attached to the lure and lifted up
 with it. **ResultLoot** shows a calm **SNAGGED!** card with the snag name,
@@ -398,6 +407,7 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical (no longer applicable after map-boat: the world moved positions to world x / changed the cast accessors; the RNG counts still match the branch base `f75220d`) | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
 | `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
+| `tools/mode-select-check.c` | mode-select layout: renders every species PB (wide + short cm) and the empty "--" state on all three modes; asserts the PB plate is sized from icon + text (>= 3 px gap, icon inside the frame, text 4 px inside the right edge), pager dots clear of the plate / lock badge; dumps PBMs | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/mode-select-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/mode-select-check && /tmp/mode-select-check /tmp/ms-pbms` |
 | `tools/loot-ui-render.c` | loot-UI render check: draws the dock, GEAR tabs, catch card with drop, trinket rarity cards (RARE / LEGENDARY / NEW! / crate-trinket), snag card (bottle / crate), collection log pages with rarity badges, shop lures and random seabed snags (two seeds) / haul; prints the ink count, right-edge clip guard and row-57 guard per frame and dumps PBMs for visual review | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-ui-render.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-ui-render && /tmp/loot-ui-render /tmp/loot-ui-pbms` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
@@ -452,8 +462,8 @@ Stored as two alternating slots, `save_a.bin` and `save_b.bin`, in
 `PANG`, version, a `generation` counter, coins, rod/line/bait state, best
 trip, best size, totals, seen-species bitmask, 16 preallocated per-species
 best-size slots, the v3 loot state (trinket/lure/snag/trophy masks, equipped
-trinket, selected lure/bait and four bait charge stacks), a per-save seabed
-`loot_seed` at bytes 70..71 (bytes 72..77 stay reserved 0) and a CRC16-CCITT;
+trinket, selected lure/bait and four bait charge stacks), the seabed
+`loot_seed` at bytes 70..71 (advanced on every trip start) (bytes 72..77 stay reserved 0) and a CRC16-CCITT;
 68-byte v1/v2 files still load and migrate on read (a v2 save derives its
 `loot_seed` from the counters; an old v3 save with 0 at 70..71 derives it on
 the first update and writes it back). A write always overwrites the older slot

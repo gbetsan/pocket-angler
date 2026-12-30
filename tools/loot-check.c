@@ -804,10 +804,48 @@ static void test_snag_at(void) {
               "hauled snag %u not hittable at its x", (unsigned)id);
         CHECK(!loot_snag_at(&g, x + SNAG_HIT_HALF_W, LURE_Y_MAX, &out),
               "hauled snag %u not hittable at window edge", (unsigned)id);
-        // Never comes back: same seed, mask bit stays set.
+        // Gone for the rest of the trip (trip mask bit set, not the seed).
         for(int k = 0; k < 3; k++) {
-            CHECK(!loot_snag_present(&g, id), "hauled snag %u stays gone", (unsigned)id);
+            CHECK(!loot_snag_present(&g, id), "hauled snag %u stays gone this trip", (unsigned)id);
         }
+        // WORLD REFRESH: a new trip (trip mask cleared, seed advanced) re-rolls
+        // the seabed. Junk respawns whenever the new layout has it again; the
+        // bottle never does (it pays once per save through snags_mask).
+        uint8_t old_trip = g.snag_trip_mask;
+        g.snag_trip_mask = 0;
+        g.save.loot_seed = save_loot_seed_advance(g.save.loot_seed);
+        CHECK(loot_snag_present(&g, id) ==
+                  (id == SnagBottle ? false
+                                    : seed_has(g.save.loot_seed, id)),
+              "next trip re-rolls snag %u from the new seed (bottle stays gone)",
+              (unsigned)id);
+        if(id == SnagBottle) {
+            CHECK(!loot_snag_present(&g, id), "bottle never respawns after being collected");
+        }
+        g.snag_trip_mask = old_trip;
+    }
+
+    // Trip chain: advancing the seed never returns 0, differs per step and
+    // re-rolls the layout (over 200 steps a junk snag is present in ~85% of
+    // trips, the crate in ~50%).
+    {
+        uint16_t seed = 0x1234u;
+        int boot = 0, crate = 0, changed = 0;
+        uint16_t prev = seed;
+        for(int t = 0; t < 200; t++) {
+            seed = save_loot_seed_advance(seed);
+            CHECK(seed != 0, "advanced seed nonzero");
+            if(seed != prev) changed++;
+            GameState g;
+            memset(&g, 0, sizeof(g));
+            g.save.loot_seed = seed;
+            if(loot_snag_present(&g, SnagBoot)) boot++;
+            if(loot_snag_present(&g, SnagCrate)) crate++;
+            prev = seed;
+        }
+        CHECK(changed == 200, "every trip advances the seed (%d/200)", changed);
+        CHECK(boot >= 150 && boot <= 190, "boot in ~85%% of trips (%d/200)", boot);
+        CHECK(crate >= 75 && crate <= 125, "crate in ~50%% of trips (%d/200)", crate);
     }
 }
 
@@ -819,6 +857,7 @@ static void test_snags(void) {
         for(uint32_t seed = 1; seed <= 800; seed++) {
             GameState g;
             game_init(&g, seed);
+            if(!loot_snag_present(&g, id)) continue; // not on today's seabed
             g.save.coins = 100;
             LootDrop out;
             memset(&out, 0xEE, sizeof(out));
@@ -866,6 +905,10 @@ static void test_snags(void) {
         GameState b;
         game_init(&a, 12345);
         game_init(&b, 12345);
+        uint32_t crate_seed = find_seed_with(SnagCrate);
+        CHECK(crate_seed != 0, "crate seed for determinism check");
+        a.save.loot_seed = (uint16_t)crate_seed;
+        b.save.loot_seed = (uint16_t)crate_seed;
         LootDrop da;
         LootDrop db;
         loot_snag_apply(&a, SnagCrate, &da);
@@ -883,6 +926,9 @@ static void test_snags(void) {
     for(uint8_t id = 0; id < SnagCount; id++) {
         GameState g;
         game_init(&g, 77 + id);
+        uint32_t present_seed = find_seed_with(id);
+        CHECK(present_seed != 0, "present seed for snag %u", (unsigned)id);
+        g.save.loot_seed = (uint16_t)present_seed;
         LootDrop first;
         LootDrop second;
         loot_snag_apply(&g, (SnagId)id, &first);
@@ -907,9 +953,12 @@ static void test_snags(void) {
     int crate_lure = 0;
     int crate_bait = 0;
     int crate_none = 0;
-    for(uint32_t seed = 1; seed <= 2000; seed++) {
+    int crate_present = 0;
+    for(uint32_t seed = 1; seed <= 4000; seed++) {
         GameState g;
         game_init(&g, seed);
+        if(!loot_snag_present(&g, SnagCrate)) continue; // crate not in this trip
+        crate_present++;
         LootDrop out;
         if(loot_snag_apply(&g, SnagCrate, &out)) {
             crate_extra++;
@@ -920,17 +969,24 @@ static void test_snags(void) {
             crate_none++;
         }
     }
-    printf("crate bonus over 2000 seeds: trinket=%d lure=%d bait=%d none=%d extras=%d\n",
+    printf("crate present in %d/4000 trips; bonus among them: trinket=%d lure=%d bait=%d "
+           "none=%d extras=%d\n",
+           crate_present,
            crate_trinket,
            crate_lure,
            crate_bait,
            crate_none,
            crate_extra);
+    CHECK(crate_present >= 1850 && crate_present <= 2150,
+          "crate present in ~50%% of trips (%d/4000)", crate_present);
     CHECK(crate_trinket >= 1100 && crate_trinket <= 1320,
-          "crate trinket ~60%% (%d/2000)", crate_trinket);
-    CHECK(crate_lure >= 60 && crate_lure <= 170, "crate lure ~5%% (%d/2000)", crate_lure);
-    CHECK(crate_bait >= 330 && crate_bait <= 500, "crate bait ~20%% (%d/2000)", crate_bait);
-    CHECK(crate_none >= 240 && crate_none <= 400, "crate none ~15%% (%d/2000)", crate_none);
+          "crate trinket ~60%% of present crates (%d/%d)", crate_trinket, crate_present);
+    CHECK(crate_lure >= 60 && crate_lure <= 170, "crate lure ~5%% (%d/%d)", crate_lure,
+          crate_present);
+    CHECK(crate_bait >= 330 && crate_bait <= 500, "crate bait ~20%% (%d/%d)", crate_bait,
+          crate_present);
+    CHECK(crate_none >= 240 && crate_none <= 400, "crate none ~15%% (%d/%d)", crate_none,
+          crate_present);
     CHECK(crate_extra == crate_trinket + crate_lure + crate_bait, "crate extras add up");
 
     // Invalid id is a no-op.
