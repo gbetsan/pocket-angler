@@ -278,7 +278,9 @@ typedef struct {
     uint16_t result_cm;
     uint32_t result_coins;
     bool result_new_species;
+    bool result_new_best; // first catch of the species excluded (NEW! wins)
     bool result_perfect;
+    uint8_t result_zone; // habitat zone where the fish was hooked: 0 near, 1 mid, 2 far
     int32_t result_age_ms;
 
     // Summary
