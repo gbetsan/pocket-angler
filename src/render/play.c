@@ -17,6 +17,7 @@ void draw_cast(Canvas* canvas, const GameState* state) {
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_landmarks(canvas, state);
+    draw_snags(canvas, state);
     draw_fish_population(canvas, state, WATER_BOTTOM, false);
 
     // The rod itself is the power meter: holding OK pulls it back further and
@@ -85,6 +86,7 @@ void draw_wait(Canvas* canvas, const GameState* state) {
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_landmarks(canvas, state);
+    draw_snags(canvas, state);
 
     // The rod snaps forward on release and settles while the lure flies.
     bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
@@ -116,6 +118,19 @@ void draw_wait(Canvas* canvas, const GameState* state) {
         }
         draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
+        if(state->snag_hooked != 0) {
+            // Haul: the snag object comes up attached to the lure.
+            draw_snag_at(canvas, (uint8_t)(state->snag_hooked - 1u), lx, ly);
+        } else if(!state->biting) {
+            // Subtle sparkle when the lure is bottomed over a snag spot.
+            SnagId hint = SnagBoot;
+            if(loot_snag_at(state, game_lure_x(state), game_lure_y(state), &hint) &&
+               ((state->now_ms / 180u) & 1u) == 0u) {
+                canvas_set_color(canvas, ColorBlack);
+                canvas_draw_dot(canvas, lx - 4, ly - 3);
+                canvas_draw_dot(canvas, lx + 4, ly - 2);
+            }
+        }
         if(state->jig_anim_ms > 0) {
             // Down-tap jig: a short spurt of ticks above the hopping lure, then
             // a small ripple around it (the lure is drawn at its live depth).
@@ -164,6 +179,7 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
     draw_landmarks(canvas, state);
+    draw_snags(canvas, state);
     draw_fish_population(canvas, state, WATER_BOTTOM, false);
     draw_boat(canvas, boat_x, WATER_Y, 0);
 
@@ -176,6 +192,10 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
     canvas_set_color(canvas, ColorBlack);
     draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
     draw_lure(canvas, lx, ly);
+    if(state->snag_hooked != 0) {
+        // Haul: the snag object rides up with the lure.
+        draw_snag_at(canvas, (uint8_t)(state->snag_hooked - 1u), lx, ly);
+    }
 
     // While reeling, small wake ticks peel off the lure.
     if(state->holding && (state->lure_y_milli < LURE_Y_MAX * 1000) &&

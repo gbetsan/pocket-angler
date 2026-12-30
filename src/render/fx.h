@@ -31,7 +31,7 @@ extern const FxIcon ICON_BOBBER;
 
 void icon_draw(Canvas* canvas, int32_t x, int32_t y, const FxIcon* icon, uint8_t scale, Color color);
 
-// 3x5 pixel font: glyphs A-Z, 0-9, ! + - / . and space. `ytop` is the top of
+// 3x5 pixel font: glyphs A-Z, 0-9, ! + - / . ? and space. `ytop` is the top of
 // the 5-row glyph box; 4*scale px advance. `outline` adds a 1-px white halo.
 void pix_draw(
     Canvas* canvas,

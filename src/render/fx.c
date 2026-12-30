@@ -96,6 +96,10 @@ static const uint8_t* pix_glyph(char ch) {
         static const uint8_t g[5] = {0, 0, 0, 0, 2};
         return g;
     }
+    case '?': {
+        static const uint8_t g[5] = {7, 1, 2, 0, 2};
+        return g;
+    }
     default:
         return F35_SPACE;
     }

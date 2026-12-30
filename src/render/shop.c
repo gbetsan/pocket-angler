@@ -13,12 +13,28 @@ static const char* const SHOP_ROMAN[4] = {"", "I", "II", "III"};
 static const uint8_t SHOP_STAR_BITS[5] = {0x04, 0x0E, 0x1F, 0x0E, 0x0A};
 static const uint8_t SHOP_RING_BITS[5] = {0x0E, 0x11, 0x11, 0x11, 0x0E};
 
+static bool shop_item_lure(ShopItem item, uint8_t* lure) {
+    if(item == ShopItemLureSpoon) {
+        *lure = (uint8_t)LureSpoon;
+        return true;
+    }
+    if(item == ShopItemLureJig) {
+        *lure = (uint8_t)LureJig;
+        return true;
+    }
+    return false;
+}
+
 static bool shop_item_maxed(const SaveData* save, ShopItem item) {
     switch(item) {
     case ShopItemRod:
         return save->rod_level >= MAX_ROD_LEVEL;
     case ShopItemLine:
         return save->line_level >= MAX_LINE_LEVEL;
+    case ShopItemLureSpoon:
+        return (save->lures_mask & (1u << LureSpoon)) != 0;
+    case ShopItemLureJig:
+        return (save->lures_mask & (1u << LureJig)) != 0;
     case ShopItemBait:
     default:
         return save->bait_count[BaitWorm] >= BAIT_MAX;
@@ -33,6 +49,12 @@ static void shop_item_name(const SaveData* save, ShopItem item, char* buf, size_
     case ShopItemLine:
         snprintf(
             buf, size, "LINE %s", SHOP_ROMAN[save->line_level <= MAX_LINE_LEVEL ? save->line_level : 1]);
+        break;
+    case ShopItemLureSpoon:
+        snprintf(buf, size, "%s", LURES[LureSpoon].name);
+        break;
+    case ShopItemLureJig:
+        snprintf(buf, size, "%s", LURES[LureJig].name);
         break;
     case ShopItemBait:
     default:
@@ -66,6 +88,10 @@ static const char* shop_desc(const SaveData* save, ShopItem item) {
         return maxed ? "REEL 190  STRIKE 1.4s" : "FASTER REEL + STRIKE";
     case ShopItemLine:
         return maxed ? "SNAP 960  MAX LINE" : "HOLDS MORE TENSION";
+    case ShopItemLureSpoon:
+        return maxed ? "OWNED - PICK IN GEAR" : LURES[LureSpoon].desc;
+    case ShopItemLureJig:
+        return maxed ? "OWNED - PICK IN GEAR" : LURES[LureJig].desc;
     case ShopItemBait:
     default:
         return maxed ? "5 CHARGES READY" : "FASTER BITES, +1 LUCK";
@@ -78,6 +104,10 @@ static const char* shop_delta(ShopItem item) {
         return "REEL +25/s";
     case ShopItemLine:
         return "SNAP +30";
+    case ShopItemLureSpoon:
+        return LURES[LureSpoon].name;
+    case ShopItemLureJig:
+        return LURES[LureJig].name;
     case ShopItemBait:
     default:
         return "BAIT x5";
@@ -148,7 +178,9 @@ static void shop_coin_hollow(Canvas* canvas, int32_t x, int32_t y) {
 }
 
 static void shop_max_chip(Canvas* canvas, ShopItem item, int32_t right_x, int32_t y0) {
-    const char* label = item == ShopItemBait ? "FULL" : "MAX";
+    const char* label = (item == ShopItemLureSpoon || item == ShopItemLureJig) ? "OWNED"
+                        : item == ShopItemBait                             ? "FULL"
+                                                                           : "MAX";
     canvas_set_font(canvas, FontPrimary);
     int32_t w = (int32_t)canvas_string_width(canvas, label);
     int32_t chip_w = w + 16;
@@ -202,6 +234,9 @@ static void shop_price_group(
 }
 
 static void shop_tier_track(Canvas* canvas, const SaveData* save, ShopItem item, int32_t x0, int32_t y) {
+    // Lures are a one-time purchase: no tier track, the OWNED / price block
+    // already says everything.
+    if(item == ShopItemLureSpoon || item == ShopItemLureJig) return;
     int32_t cells = item == ShopItemBait ? 5 : 3;
     int32_t owned = item == ShopItemRod ? save->rod_level
                     : item == ShopItemLine ? save->line_level
@@ -280,6 +315,58 @@ static void shop_spr_negative(Canvas* canvas, uint8_t index, int32_t px, int32_t
     canvas_set_color(canvas, ColorBlack);
 }
 
+// Hand-drawn 16x16 lure art for the two one-time shop lures (drawn at 2x in
+// the hero box). '#' ink, '-' white detail, '.' clear.
+static const char* const SHOP_LURE_SPOON_ART[16] = {
+    "................",
+    "................",
+    ".......###......",
+    "......#####.....",
+    ".....#######....",
+    "....#########...",
+    "....#########...",
+    "....###---###...",
+    "....###---###...",
+    "....#########...",
+    "....#########...",
+    ".....#######....",
+    "......#####.....",
+    ".......###......",
+    ".......#........",
+    "................",
+};
+static const char* const SHOP_LURE_JIG_ART[16] = {
+    "................",
+    "................",
+    ".......###......",
+    "......#####.....",
+    "......#####.....",
+    ".....#######....",
+    ".....#######....",
+    "....#########...",
+    "....##-##-##....",
+    "....##-##-##....",
+    ".....#-#-#-#....",
+    ".....#-#-#-#....",
+    "......#.#.#.....",
+    "......#.#.#.....",
+    ".......#.#......",
+    "................",
+};
+
+static const char* const* shop_lure_art(uint8_t lure) {
+    return lure == LureJig ? SHOP_LURE_JIG_ART : SHOP_LURE_SPOON_ART;
+}
+
+static void shop_lure_2x(Canvas* canvas, uint8_t lure, int32_t px, int32_t py) {
+    draw_spr3(canvas, shop_lure_art(lure), 16, 16, px, py, 2, true, false, ColorBlack);
+}
+
+static void shop_lure_negative(Canvas* canvas, uint8_t lure, int32_t px, int32_t py) {
+    draw_spr3(canvas, shop_lure_art(lure), 16, 16, px, py, 2, false, true, ColorWhite);
+    canvas_set_color(canvas, ColorBlack);
+}
+
 static void shop_hero_extras(
     Canvas* canvas,
     const SaveData* save,
@@ -322,7 +409,9 @@ static void shop_description(Canvas* canvas, const SaveData* save, ShopItem item
 void draw_shop(Canvas* canvas, const GameState* state) {
     const SaveData* save = &state->save;
     ShopItem item = (ShopItem)state->shop_cursor;
-    uint8_t spr = shop_sprite_index(save, item);
+    uint8_t lure_id = 0;
+    bool is_lure = shop_item_lure(item, &lure_id);
+    uint8_t spr = is_lure ? 0 : shop_sprite_index(save, item);
 
     shop_status(canvas, state);
 
@@ -335,10 +424,18 @@ void draw_shop(Canvas* canvas, const GameState* state) {
     if(flash) {
         canvas_set_color(canvas, ColorBlack);
         canvas_draw_box(canvas, 16, 12, 36, 34);
-        shop_spr_negative(canvas, spr, 18, 13);
+        if(is_lure) {
+            shop_lure_negative(canvas, lure_id, 18, 13);
+        } else {
+            shop_spr_negative(canvas, spr, 18, 13);
+        }
     } else {
         shop_hatch(canvas, 12, 45, state->now_ms);
-        shop_spr2x(canvas, spr, 18, 13);
+        if(is_lure) {
+            shop_lure_2x(canvas, lure_id, 18, 13);
+        } else {
+            shop_spr2x(canvas, spr, 18, 13);
+        }
         shop_hero_extras(canvas, save, item, 18, 13, state->now_ms);
     }
 

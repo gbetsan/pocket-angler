@@ -4,6 +4,7 @@
 
 #include "../game/game.h"
 #include "bar_art.h"
+#include "fx.h"
 #include "render.h"
 #include "sprites.h"
 
@@ -408,6 +409,97 @@ void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y) {
 
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_line(canvas, 0, seabed_y, SCREEN_W - 1, seabed_y);
+}
+
+// ---------------------------------------------------------------------------
+// Seafloor snags (SNAG_SPOTS): small 1-bit objects on the seabed
+// ---------------------------------------------------------------------------
+
+static const char* const SNAG_ART_BOOT[8] = {
+    ".........",
+    "..####...",
+    "..####...",
+    "..####...",
+    "..####...",
+    "..######.",
+    "..#######",
+    "..#####..",
+};
+static const char* const SNAG_ART_CAN[8] = {
+    "........",
+    ".######.",
+    ".#----#.",
+    ".#----#.",
+    ".#----#.",
+    ".#----#.",
+    ".######.",
+    "........",
+};
+static const char* const SNAG_ART_BOTTLE[10] = {
+    "..##..",
+    "..##..",
+    "..##..",
+    ".####.",
+    ".####.",
+    ".#--#.",
+    ".#--#.",
+    ".####.",
+    ".####.",
+    "..##..",
+};
+static const char* const SNAG_ART_CRATE[9] = {
+    "..........",
+    ".########.",
+    ".#--#--#..",
+    ".########.",
+    ".#--#--#..",
+    ".########.",
+    ".#--#--#..",
+    ".########.",
+    "..........",
+};
+
+typedef struct {
+    const char* const* rows;
+    uint8_t w;
+    uint8_t h;
+} SnagArt;
+
+static const SnagArt SNAG_ART[SnagCount] = {
+    {SNAG_ART_BOOT, 9, 8},
+    {SNAG_ART_CAN, 8, 8},
+    {SNAG_ART_BOTTLE, 6, 10},
+    {SNAG_ART_CRATE, 10, 9},
+};
+
+// One snag object anchored by its bottom-centre pixel at (cx, bottom_y).
+static void draw_snag_object(
+    Canvas* canvas,
+    uint8_t snag_id,
+    int32_t cx,
+    int32_t bottom_y) {
+    if(snag_id >= SnagCount) return;
+    const SnagArt* art = &SNAG_ART[snag_id];
+    int32_t x = cx - (int32_t)art->w / 2;
+    int32_t y = bottom_y - (int32_t)art->h + 1;
+    draw_spr3(canvas, art->rows, art->w, art->h, x, y, 1, false, false, ColorBlack);
+}
+
+void draw_snags(Canvas* canvas, const GameState* state) {
+    int32_t cam = scene_cam_x(state);
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        // The spot being hauled is drawn at the lure by play.c instead.
+        if(state->snag_hooked == (uint8_t)(i + 1u)) continue;
+        const SnagSpot* spot = &SNAG_SPOTS[i];
+        int32_t cx = ((int32_t)spot->x0 + (int32_t)spot->x1) / 2 - cam;
+        int32_t w = (int32_t)SNAG_ART[i].w;
+        if(cx + w / 2 < 0 || cx - w / 2 >= SCREEN_W) continue;
+        draw_snag_object(canvas, i, cx, SEABED_Y - 1);
+    }
+}
+
+void draw_snag_at(Canvas* canvas, uint8_t snag_id, int32_t lx, int32_t ly) {
+    draw_snag_object(canvas, snag_id, lx, ly + 1);
 }
 
 // Static world landmarks at fixed world x (game_landmark table), culled off
