@@ -369,7 +369,7 @@ static void dock_action_counter(uint8_t action, const SaveData* save, char* buf,
         snprintf(buf, size, "%u", (unsigned)TRIP_CASTS);
         break;
     case DockActionShop:
-        snprintf(buf, size, "%u/%u", (unsigned)save->bait_charges, (unsigned)BAIT_MAX);
+        snprintf(buf, size, "%u/%u", (unsigned)save->bait_count[BaitWorm], (unsigned)BAIT_MAX);
         break;
     case DockActionLog:
     default:

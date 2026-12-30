@@ -213,8 +213,8 @@ static void wait_on_ok(GameState* state) {
     if(state->nibble_window_ms > 0) {
         // Struck too early: the fish is spooked and bolts, the spot goes
         // quiet, and the bait charge is deducted (persisted at the next save).
-        if(state->save.bait_charges > 0) {
-            state->save.bait_charges--;
+        if(state->save.bait_count[BaitWorm] > 0) {
+            state->save.bait_count[BaitWorm]--;
         }
         if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
         fish_cancel_focus(state);
@@ -242,8 +242,8 @@ static bool wait_nibbling(const GameState* state) {
 // bait charge is deducted (persisted at the next save). Shared by an early
 // strike and by a jig that yanks the lure while a fish is on it.
 static void wait_spook(GameState* state) {
-    if(state->save.bait_charges > 0) {
-        state->save.bait_charges--;
+    if(state->save.bait_count[BaitWorm] > 0) {
+        state->save.bait_count[BaitWorm]--;
     }
     if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
     fish_cancel_focus(state);
@@ -309,10 +309,10 @@ static ShopFeedback shop_buy(GameState* state) {
         return ShopFeedbackDenied;
     case ShopItemBait:
     default:
-        if(save->bait_charges >= BAIT_MAX) return ShopFeedbackNone;
+        if(save->bait_count[BaitWorm] >= BAIT_MAX) return ShopFeedbackNone;
         if(save->coins >= BAIT_PRICE) {
             save->coins -= BAIT_PRICE;
-            save->bait_charges = BAIT_MAX;
+            save->bait_count[BaitWorm] = BAIT_MAX;
             state->save_dirty = true;
             queue_sfx(state, GameSfxBuy);
             return ShopFeedbackBought;

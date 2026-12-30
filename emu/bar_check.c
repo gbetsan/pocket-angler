@@ -30,7 +30,7 @@ static void base_state(GameState* st, Screen screen) {
     memset(st, 0, sizeof(*st));
     st->screen = screen;
     st->save.coins = 520;
-    st->save.bait_charges = 3;
+    st->save.bait_count[BaitWorm] = 3;
     st->lure_age_ms = 1000;
     st->casts_left = 5; // cast 1 of 6 for Wait/Retrieve; overridden for Cast
     st->float_x = 94;
@@ -191,7 +191,7 @@ int main(void) {
     for(int b = 0; b <= 5; b++) {
         GameState st;
         base_state(&st, ScreenWait);
-        st.save.bait_charges = (uint8_t)b;
+        st.save.bait_count[BaitWorm] = (uint8_t)b;
         st.cast_perfect = true;
         char name[32];
         snprintf(name, sizeof(name), "bait %d", b);

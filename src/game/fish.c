@@ -351,7 +351,7 @@ void fish_update(GameState* state, int32_t dt) {
                fish_can_notice(state, f, lure_x, lure_y)) {
                 f->state = FishInterested;
                 int32_t ms = 500 + (int32_t)(rng_next(state) % 250u);
-                if(state->save.bait_charges > 0) ms -= 150;
+                if(state->save.bait_count[BaitWorm] > 0) ms -= 150;
                 if(state->cast_perfect) ms -= 100;
                 if(ms < 150) ms = 150;
                 f->timer_ms = ms;
@@ -390,7 +390,7 @@ void fish_update(GameState* state, int32_t dt) {
             if(move_toward(&f->x_milli, &f->y_milli, tx, ty, FISH_APPROACH_SPEED * dt)) {
                 f->state = FishHover;
                 int32_t settle = 600 + (int32_t)(rng_next(state) % 400u);
-                if(state->save.bait_charges > 0) settle -= 150;
+                if(state->save.bait_count[BaitWorm] > 0) settle -= 150;
                 if(settle < 200) settle = 200;
                 f->timer_ms = settle;
                 f->nibbles_left = -1;

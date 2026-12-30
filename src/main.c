@@ -200,8 +200,10 @@ static bool read_save_file(const char* path, SaveData* out, uint16_t* generation
     bool ok = false;
     if(storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
         size_t read = storage_file_read(file, buffer, SAVE_BYTES);
-        if(read == SAVE_BYTES) {
-            ok = save_parse(buffer, SAVE_BYTES, out, generation);
+        // v1/v2 files are 68 bytes (SAVE_MIN_BYTES); v3 is 80. save_parse picks
+        // the CRC offset from the version byte, so a short legacy read is fine.
+        if(read >= SAVE_MIN_BYTES) {
+            ok = save_parse(buffer, read, out, generation);
         }
         storage_file_close(file);
     }

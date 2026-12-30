@@ -15,7 +15,7 @@
 //   (c) big-fish fight: burst strength / bursts deltas, time to land, and a
 //       scripted human-like policy landing big fish at 16 ms and 33 ms.
 //   (d) result_big set iff the cm is in the large class; bonus/sfx correct.
-//   (e) save v2 is untouched: 68-byte serialization round-trips.
+//   (e) save v3 is serialized: 80-byte serialization round-trips.
 
 #include "game_internal.h"
 
@@ -493,7 +493,7 @@ static void report_save(void) {
            (unsigned)SAVE_BYTES,
            buf[0], buf[1], buf[2], buf[3],
            (unsigned)buf[4],
-           (n == SAVE_BYTES && SAVE_VERSION == 2u && fields) ? "OK" : "FAIL");
+           (n == SAVE_BYTES && SAVE_VERSION == 3u && fields) ? "OK" : "FAIL");
 }
 
 // ---------------------------------------------------------------------------

@@ -172,7 +172,7 @@ static void land_fish(GameState* state) {
     }
     bool new_record = cm > state->save.best_cm;
     if(new_record) state->save.best_cm = cm;
-    if(state->save.bait_charges > 0) state->save.bait_charges--;
+    if(state->save.bait_count[BaitWorm] > 0) state->save.bait_count[BaitWorm]--;
 
     state->save.coins += value;
     state->save.total_catches++;

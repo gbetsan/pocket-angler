@@ -21,7 +21,7 @@ static bool shop_item_maxed(const SaveData* save, ShopItem item) {
         return save->line_level >= MAX_LINE_LEVEL;
     case ShopItemBait:
     default:
-        return save->bait_charges >= BAIT_MAX;
+        return save->bait_count[BaitWorm] >= BAIT_MAX;
     }
 }
 
@@ -36,7 +36,7 @@ static void shop_item_name(const SaveData* save, ShopItem item, char* buf, size_
         break;
     case ShopItemBait:
     default:
-        snprintf(buf, size, "BAIT %u/%u", (unsigned)save->bait_charges, (unsigned)BAIT_MAX);
+        snprintf(buf, size, "BAIT %u/%u", (unsigned)save->bait_count[BaitWorm], (unsigned)BAIT_MAX);
         break;
     }
 }
@@ -53,8 +53,8 @@ static uint8_t shop_sprite_index(const SaveData* save, ShopItem item) {
         return SHOP_SPR_LINE3;
     case ShopItemBait:
     default:
-        if(save->bait_charges <= 0) return SHOP_SPR_BAIT_EMPTY;
-        if(save->bait_charges < BAIT_MAX) return SHOP_SPR_BAIT_OPEN;
+        if(save->bait_count[BaitWorm] <= 0) return SHOP_SPR_BAIT_EMPTY;
+        if(save->bait_count[BaitWorm] < BAIT_MAX) return SHOP_SPR_BAIT_OPEN;
         return SHOP_SPR_BAIT_FULL;
     }
 }
@@ -205,7 +205,7 @@ static void shop_tier_track(Canvas* canvas, const SaveData* save, ShopItem item,
     int32_t cells = item == ShopItemBait ? 5 : 3;
     int32_t owned = item == ShopItemRod ? save->rod_level
                     : item == ShopItemLine ? save->line_level
-                                           : save->bait_charges;
+                                           : save->bait_count[BaitWorm];
     bool maxed = shop_item_maxed(save, item);
     canvas_set_color(canvas, ColorBlack);
     for(int32_t i = 0; i < cells; i++) {
@@ -299,7 +299,7 @@ static void shop_hero_extras(
             int32_t x = px + 4 + i * 5;
             int32_t y = py + 21;
             canvas_set_color(canvas, ColorBlack);
-            if(i < (int32_t)save->bait_charges) {
+            if(i < (int32_t)save->bait_count[BaitWorm]) {
                 canvas_draw_box(canvas, x, y, 4, 4);
             } else {
                 canvas_draw_frame(canvas, x, y, 4, 4);
