@@ -182,6 +182,7 @@ static void land_fish(GameState* state) {
 
     bool special = new_species || fish->rarity >= RarityLegendary;
     queue_sfx(state, special ? GameSfxSpecial : GameSfxLanded);
+    bounty_on_land(state); // BOUNTY BOARD
     finish_cast(state);
 }
 

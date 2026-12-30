@@ -12,6 +12,7 @@
 
 #include "game.h"
 #include "game_internal.h"
+#include "bounty.h" // BOUNTY BOARD (per-trip goal)
 
 #include <string.h>
 
@@ -54,6 +55,7 @@ static void start_trip(GameState* state) {
     state->trip_score = 0;
     state->trip_best_cm = 0;
     state->trip_new_best = false;
+    bounty_roll(state); // BOUNTY BOARD: one deterministic goal per trip
     state->paused = false;
     state->pay_line = false;
     fish_calm_down(state);

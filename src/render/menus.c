@@ -2,6 +2,7 @@
 // fish log, shop, result card, trip summary and the pause overlay.
 
 #include "../game/game.h"
+#include "../game/bounty.h"
 #include "fx.h"
 #include "render.h"
 
@@ -391,29 +392,46 @@ static void draw_dock_tile(
 
     if(selected) {
         if(!phase1) {
-            draw_round_fill(canvas, x, 12, 38, 47, ColorBlack);
+            draw_round_fill(canvas, x, 12, 38, 42, ColorBlack);
         } else {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_box(canvas, x, 12, 38, 47);
+            canvas_draw_box(canvas, x, 12, 38, 42);
             canvas_set_color(canvas, ColorWhite);
-            canvas_draw_box(canvas, x + 1, 13, 36, 45);
-            draw_round_fill(canvas, x + 2, 14, 34, 43, ColorBlack);
+            canvas_draw_box(canvas, x + 1, 13, 36, 40);
+            draw_round_fill(canvas, x + 2, 14, 34, 38, ColorBlack);
         }
-        draw_bayer_halo(canvas, x + 19, 28, 13, 8, ColorWhite, x + 1, 13, x + 36, 41);
-        draw_spr3(canvas, art, 12, 12, x + 7, 16, 2, false, true, ColorWhite);
+        draw_bayer_halo(canvas, x + 19, 26, 12, 8, ColorWhite, x + 1, 13, x + 36, 38);
+        draw_spr3(canvas, art, 12, 12, x + 7, 15, 2, false, true, ColorWhite);
         canvas_set_font(canvas, FontPrimary);
         canvas_set_color(canvas, ColorWhite);
-        canvas_draw_str_aligned(canvas, x + 19, 50, AlignCenter, AlignBottom, label);
-        pix_draw_centered(canvas, x + 19, 52, counter, 1, ColorWhite, false);
+        canvas_draw_str_aligned(canvas, x + 19, 46, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 19, 48, counter, 1, ColorWhite, false);
     } else {
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_frame(canvas, x, 12, 38, 47);
-        draw_spr3(canvas, art, 12, 12, x + 7, 16, 2, true, false, ColorBlack);
+        canvas_draw_frame(canvas, x, 12, 38, 42);
+        draw_spr3(canvas, art, 12, 12, x + 7, 15, 2, true, false, ColorBlack);
         canvas_set_font(canvas, FontPrimary);
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_str_aligned(canvas, x + 19, 50, AlignCenter, AlignBottom, label);
-        pix_draw_centered(canvas, x + 19, 52, counter, 1, ColorBlack, false);
+        canvas_draw_str_aligned(canvas, x + 19, 46, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 19, 48, counter, 1, ColorBlack, false);
     }
+}
+
+// Bounty Board strip under the dock tiles: the active per-trip goal and its
+// progress, with a check mark once it is paid. 3x5 pixel font, one line.
+static void draw_dock_bounty(Canvas* canvas, const GameState* state) {
+    char label[28];
+    char buf[48];
+    const char* goal = bounty_goal_label(state, label, sizeof(label));
+    snprintf(
+        buf,
+        sizeof(buf),
+        "BOUNTY %s %u/%u",
+        goal,
+        (unsigned)bounty_progress(state),
+        (unsigned)bounty_target(state));
+    icon_draw(canvas, 4, 56, state->bounty_done ? &ICON_CHECK : &ICON_STAR, 1, ColorBlack);
+    pix_draw(canvas, 12, 56, buf, 1, ColorBlack, false);
 }
 
 void draw_dock(Canvas* canvas, const GameState* state) {
@@ -422,6 +440,7 @@ void draw_dock(Canvas* canvas, const GameState* state) {
     for(uint8_t i = 0; i < DockActionCount; i++) {
         draw_dock_tile(canvas, state, i, 4 + (int32_t)i * 41, i == state->dock_cursor);
     }
+    draw_dock_bounty(canvas, state);
 }
 
 // ---------------------------------------------------------------------------
@@ -1221,6 +1240,16 @@ void draw_summary(Canvas* canvas, const GameState* state) {
         (unsigned)TRIP_CASTS);
     canvas_set_font(canvas, FontSecondary);
     canvas_draw_str_aligned(canvas, 124, 9, AlignRight, AlignBottom, buf);
+
+    // Bounty Board result in the top strip: bonus paid or expired unpaid.
+    if(state->bounty_done) {
+        char bounty[32];
+        snprintf(bounty, sizeof(bounty), "BOUNTY DONE +%uC", (unsigned)BOUNTY_BONUS_COINS);
+        pix_draw_centered(canvas, 64, 2, bounty, 1, ColorBlack, false);
+    } else {
+        pix_draw_centered(canvas, 64, 2, "BOUNTY MISSED", 1, ColorBlack, false);
+    }
+    canvas_set_color(canvas, ColorBlack);
 
     // Quiet score plate: white panel, 1 px frame, four corner rivets.
     canvas_set_color(canvas, ColorWhite);
