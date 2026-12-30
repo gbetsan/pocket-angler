@@ -3,18 +3,22 @@
 // Byte-exact serialization so the device glue (and tests) can write/read
 // SaveData without depending on struct padding or endianness.
 //
-// The layout is versioned and fixed-size: species slots are preallocated
-// (SAVE_SPECIES_MAX) so adding species to the game table never changes the
-// file format or invalidates an existing save. The `generation` counter orders
-// the two on-disk slots (see main.c) so a torn write can never destroy the
-// previous save.
+// The layout is versioned and fixed-size (68 bytes). v2 stores the six
+// species' best sizes at 34..45 and catch counts at 46..57; v1 files (which
+// kept the best sizes at 34..45) migrate with their counts at 0. The
+// `generation` counter orders the two on-disk slots (see main.c) so a torn
+// write can never destroy the previous save.
 
 #include "game.h"
 
 #include <string.h>
 
 _Static_assert(SPECIES_COUNT <= SAVE_SPECIES_MAX, "save file has too few species slots");
-_Static_assert(SAVE_BYTES >= 34u + SAVE_SPECIES_MAX * 2u + 2u, "SAVE_BYTES too small");
+#define SAVE_BEST_OFFSET 34u
+#define SAVE_CAUGHT_OFFSET (SAVE_BEST_OFFSET + SAVE_SPECIES_MAX * 2u)
+_Static_assert(
+    SAVE_BYTES >= SAVE_CAUGHT_OFFSET + SAVE_SPECIES_MAX * 2u + 2u,
+    "SAVE_BYTES too small");
 
 #define SAVE_CRC_OFFSET (SAVE_BYTES - 2u)
 
@@ -77,7 +81,9 @@ static uint8_t clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
 // 22..25  total_casts
 // 26..29  total_catches
 // 30..33  seen_mask
-// 34..65  species_best_cm[SAVE_SPECIES_MAX]  (16 x u16, unused slots = 0)
+// 34..45  species_best_cm[SAVE_SPECIES_MAX]  (6 x u16)
+// 46..57  species_caught[SAVE_SPECIES_MAX]   (6 x u16, v2; 0 in v1)
+// 58..65  reserved (0)
 // 66..67  crc16 over bytes 0..65
 // ---------------------------------------------------------------------------
 
@@ -110,7 +116,9 @@ size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out) {
     put_u32(out + 30, save->seen_mask);
     for(uint8_t i = 0; i < SAVE_SPECIES_MAX; i++) {
         uint16_t best = i < SPECIES_COUNT ? save->species_best_cm[i] : 0;
-        put_u16(out + 34 + i * 2, best);
+        uint16_t caught = i < SPECIES_COUNT ? save->species_caught[i] : 0;
+        put_u16(out + SAVE_BEST_OFFSET + i * 2, best);
+        put_u16(out + SAVE_CAUGHT_OFFSET + i * 2, caught);
     }
     put_u16(out + SAVE_CRC_OFFSET, crc16_ccitt(out, SAVE_CRC_OFFSET));
     return SAVE_BYTES;
@@ -129,6 +137,12 @@ bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generati
     save_defaults(&save);
     switch(version) {
     case 1:
+        // v1 best sizes already sit at 34..45; catch counts start at 0.
+        break;
+    case 2:
+        for(uint8_t i = 0; i < SPECIES_COUNT && i < SAVE_SPECIES_MAX; i++) {
+            save.species_caught[i] = get_u16(in + SAVE_CAUGHT_OFFSET + i * 2);
+        }
         break;
     // Future format bumps add a migration step here (old -> new) instead of
     // rejecting the file.
@@ -147,7 +161,7 @@ bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generati
     save.total_catches = get_u32(in + 26);
     save.seen_mask = get_u32(in + 30);
     for(uint8_t i = 0; i < SPECIES_COUNT && i < SAVE_SPECIES_MAX; i++) {
-        save.species_best_cm[i] = get_u16(in + 34 + i * 2);
+        save.species_best_cm[i] = get_u16(in + SAVE_BEST_OFFSET + i * 2);
     }
     *out = save;
     if(generation != NULL) *generation = get_u16(in + 6);

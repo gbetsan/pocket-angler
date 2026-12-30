@@ -11,9 +11,9 @@
 // Tunables
 // ---------------------------------------------------------------------------
 
-#define SAVE_VERSION 1u
+#define SAVE_VERSION 2u
 #define SAVE_BYTES 68u
-#define SAVE_SPECIES_MAX 16u // fixed species slots in the file (table can grow freely)
+#define SAVE_SPECIES_MAX 6u // v2: 6 best sizes + 6 catch counts in 68 bytes
 
 #define TRIP_CASTS 6u
 #define MAX_ROD_LEVEL 3u
@@ -93,6 +93,7 @@ typedef struct {
     uint32_t total_catches;
     uint32_t seen_mask; // one bit per species
     uint16_t species_best_cm[SPECIES_COUNT];
+    uint16_t species_caught[SPECIES_COUNT]; // total landings per species
 } SaveData;
 
 // ---------------------------------------------------------------------------
@@ -103,6 +104,7 @@ typedef enum {
     ScreenTitle,
     ScreenModeSelect,
     ScreenDock,
+    ScreenLogDetail,
     ScreenCast,
     ScreenWait,
     ScreenFight,
@@ -279,6 +281,7 @@ typedef struct {
     uint32_t result_coins;
     bool result_new_species;
     bool result_new_best; // first catch of the species excluded (NEW! wins)
+    bool result_first_catch; // first catch of this save: FIRST CATCH! band, no chip
     bool result_perfect;
     uint8_t result_zone; // habitat zone where the fish was hooked: 0 near, 1 mid, 2 far
     int32_t result_age_ms;
