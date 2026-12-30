@@ -681,14 +681,28 @@ static bool haul_to_result(GameState* s) {
     return s->screen == ScreenResult;
 }
 
+// Start a real trip in ScreenWait on a seed whose layout has snag `id`
+// present. Returns the seed used (0 if none found).
+static uint32_t start_wait_with_snag(GameState* s, uint8_t id, int hold_ms, uint32_t seed_start) {
+    for(uint32_t seed = seed_start; seed < seed_start + 50000u; seed++) {
+        start_wait(s, seed, hold_ms);
+        if(s->screen == ScreenWait && loot_snag_present(s, id)) return seed;
+    }
+    return 0;
+}
+
 static void test_snag_boot(void) {
     GameState s;
-    start_wait(&s, 0x1234u, 100);
+    uint32_t seed = start_wait_with_snag(&s, SnagBoot, 100, 0x1000u);
+    CHECK(seed != 0, "found a seed with a boot present");
     CHECK(s.screen == ScreenWait, "cast reached wait");
     CHECK(s.casts_left == TRIP_CASTS - 1u, "cast spent at lock (%u)", (unsigned)s.casts_left);
+    int32_t boot_x = loot_snag_x(&s, SnagBoot);
+    CHECK(boot_x >= SNAG_SLOT_BOOT_X0 && boot_x <= SNAG_SLOT_BOOT_X1, "boot x in slot (%d)",
+          (int)boot_x);
     bool cast_perfect = s.cast_perfect;
 
-    place_lure(&s, 83, 50); // boot spot 70..96, bottom y=50
+    place_lure(&s, boot_x, 50); // bottomed over the boot's random x
     int32_t vy0 = s.lure_vy_milli;
     uint32_t coins0 = s.save.coins;
     (void)game_take_sfx(&s);
@@ -730,6 +744,7 @@ static void test_snag_boot(void) {
           (unsigned)s.result_coins);
     CHECK(s.save.coins == coins0 + s.result_coins, "boot coins paid");
     CHECK((s.save.snags_mask & (1u << SnagBoot)) != 0, "boot snags_mask bit");
+    CHECK(!loot_snag_present(&s, SnagBoot), "boot disappears once hauled");
     CHECK(s.snag_hooked == 0, "snag_hooked cleared");
     CHECK(s.casts_left == TRIP_CASTS - 1u, "snag cast consumed");
     CHECK(!s.bounty_done && s.bounty_progress == 0, "snag leaves bounty alone");
@@ -741,54 +756,68 @@ static void test_snag_boot(void) {
     CHECK(s.screen == ScreenCast, "ResultLoot continue -> next cast (%d)", (int)s.screen);
     CHECK(s.snag_used == 0 && s.snag_hooked == 0, "next cast flags clean");
     CHECK(s.result_drop.kind == LootNone, "next cast result_drop clear");
+    CHECK(s.result_trinket == 0 && !s.result_trinket_new, "next cast trinket fields clear");
 
-    // The same spot is reusable on the next cast.
+    // The hauled boot is gone forever: the same x does not hook again.
     game_on_input(&s, InputKeyOk, true);
     upd(&s, 100);
     game_on_input(&s, InputKeyOk, false);
     CHECK(s.screen == ScreenWait, "second cast enters wait");
-    place_lure(&s, 83, 50);
+    place_lure(&s, boot_x, 50);
+    uint32_t mask_before = s.save.snags_mask;
     game_on_input(&s, InputKeyDown, true);
-    CHECK(s.snag_hooked == (uint8_t)(SnagBoot + 1), "boot spot reusable next cast");
+    CHECK(s.snag_hooked == 0 && s.screen == ScreenWait,
+          "hauled boot cannot be hooked again (%u)", (unsigned)s.snag_hooked);
+    CHECK(s.jig_pulse_ms > 0, "tug over gone boot is a normal jig");
+    CHECK(s.save.snags_mask == mask_before, "snags_mask unchanged by the miss");
     game_on_input(&s, InputKeyDown, false);
-    printf("F snag boot: no hop, haul -> ResultLoot, coins in 0..1, mask set, cast spent 6->5, next cast clean+reusable\n");
+    printf("F snag boot: random x=%d, no hop, haul -> ResultLoot, mask set, cast spent 6->5, gone forever\n",
+           (int)boot_x);
 }
 
 static void test_snag_misses(void) {
-    // Shallow tug over the boot is a normal jig, not a snag.
+    uint32_t seed;
+    // Shallow tug over the present boot is a normal jig, not a snag.
     GameState a;
-    start_wait(&a, 0x2222u, 100);
-    place_lure(&a, 83, 30); // over boot x, but y=30 < SNAG_MIN_LURE_Y
+    seed = start_wait_with_snag(&a, SnagBoot, 100, 0x2000u);
+    CHECK(seed != 0, "found seed with boot for miss test");
+    int32_t boot_x = loot_snag_x(&a, SnagBoot);
+    place_lure(&a, boot_x, 30); // over boot x, but y=30 < SNAG_MIN_LURE_Y
     game_on_input(&a, InputKeyDown, true);
     CHECK(a.screen == ScreenWait, "shallow tug stays in wait");
     CHECK(a.snag_hooked == 0 && a.snag_used == 0, "shallow tug does not snag");
     CHECK(a.jig_pulse_ms > 0, "shallow tug still jigs (%d)", (int)a.jig_pulse_ms);
     game_on_input(&a, InputKeyDown, false);
 
-    // Deep tug off the spots is also a normal jig.
+    // Deep tug away from every slot is also a normal jig.
     GameState b;
-    start_wait(&b, 0x2222u, 100);
-    place_lure(&b, 130, 50); // deep, x=130 is in no spot
+    seed = start_wait_with_snag(&b, SnagCan, 100, 0x3000u);
+    CHECK(seed != 0, "found seed with can for miss test");
+    int32_t can_x = loot_snag_x(&b, SnagCan);
+    place_lure(&b, can_x + SNAG_HIT_HALF_W + 1, 50); // 1 px outside the hit window
     game_on_input(&b, InputKeyDown, true);
-    CHECK(b.screen == ScreenWait, "off-spot tug stays in wait");
-    CHECK(b.snag_hooked == 0 && b.snag_used == 0, "off-spot tug does not snag");
-    CHECK(b.jig_pulse_ms > 0, "off-spot tug still jigs");
+    CHECK(b.screen == ScreenWait, "off-window tug stays in wait");
+    CHECK(b.snag_hooked == 0 && b.snag_used == 0, "off-window tug does not snag");
+    CHECK(b.jig_pulse_ms > 0, "off-window tug still jigs");
     game_on_input(&b, InputKeyDown, false);
 
-    // OK early-reel off a spot simply reels.
+    // OK early-reel off any snag simply reels.
     GameState c;
-    start_wait(&c, 0x2222u, 100);
-    place_lure(&c, 130, 50);
+    seed = start_wait_with_snag(&c, SnagCan, 100, 0x4000u);
+    CHECK(seed != 0, "found seed with can for OK-reel miss");
+    place_lure(&c, 0, 50); // x=0 is left of every slot
     tap(&c, InputKeyOk);
     CHECK(c.screen == ScreenRetrieve && c.snag_hooked == 0 && c.snag_used == 0,
-          "off-spot OK reels without a snag");
-    printf("F snag misses: shallow y=30 and off-spot x=130 stay jig/reel, no hook\n");
+          "off-snag OK reels without a snag");
+    printf("F snag misses: shallow y=30 and off-window x stay jig/reel, no hook\n");
 }
 
 static void test_snag_ok_reel(void) {
     GameState s;
-    start_wait(&s, 0xABu, 100);
-    place_lure(&s, 180, 50); // tin can 172..186
+    uint32_t seed = start_wait_with_snag(&s, SnagCan, 100, 0x5000u);
+    CHECK(seed != 0, "found seed with a can present");
+    int32_t can_x = loot_snag_x(&s, SnagCan);
+    place_lure(&s, can_x, 50);
     uint32_t coins0 = s.save.coins;
 
     game_on_input(&s, InputKeyOk, true);
@@ -809,18 +838,20 @@ static void test_snag_ok_reel(void) {
     CHECK(s.result_drop.kind == LootSnag && s.result_drop.id == SnagCan, "can drop");
     CHECK(s.result_coins >= SNAGS[SnagCan].coins_min &&
               s.result_coins <= SNAGS[SnagCan].coins_max,
-          "can coins in range (%u)",
-          (unsigned)s.result_coins);
+          "can coins in range (%u)", (unsigned)s.result_coins);
     CHECK(s.save.coins == coins0 + s.result_coins, "can coins paid");
     CHECK((s.save.snags_mask & (1u << SnagCan)) != 0, "can mask bit");
-    printf("F snag OK-reel: can hooked, release stops, coins=%u, mask set\n",
-           (unsigned)s.result_coins);
+    CHECK(!loot_snag_present(&s, SnagCan), "can disappears after haul");
+    printf("F snag OK-reel: can at x=%d hooked, release stops, coins=%u, mask set\n",
+           (int)can_x, (unsigned)s.result_coins);
 }
 
 static void test_snag_second_tug(void) {
     GameState s;
-    start_wait(&s, 0xCCu, 100);
-    place_lure(&s, 83, 50);
+    uint32_t seed = start_wait_with_snag(&s, SnagBoot, 100, 0x6000u);
+    CHECK(seed != 0, "found seed with boot for second-tug test");
+    int32_t boot_x = loot_snag_x(&s, SnagBoot);
+    place_lure(&s, boot_x, 50);
     s.snag_used = 1; // already hooked a snag this cast
     uint32_t coins0 = s.save.coins;
 
@@ -837,50 +868,74 @@ static void test_snag_second_tug(void) {
 }
 
 static void test_snag_crate_bonus(void) {
-    bool got_bonus = false;
+    // Crate present for the save AND its bonus roll yields a trinket: the card
+    // is ResultTrinket directly, crate coins still credited, drop = {Trinket,id,1}.
+    bool got_trinket = false;
     int tries = 0;
-    for(uint32_t seed = 1; seed <= 20 && !got_bonus; seed++) {
+    for(uint32_t seed = 0x7000u; seed < 0x7000u + 4000u && !got_trinket; seed++) {
         tries++;
         GameState s;
         start_wait(&s, seed, 100);
-        place_lure(&s, 330, 50); // crate 322..338
+        if(s.screen != ScreenWait || !loot_snag_present(&s, SnagCrate)) continue;
+        int32_t crate_x = loot_snag_x(&s, SnagCrate);
+        place_lure(&s, crate_x, 50);
         uint32_t coins0 = s.save.coins;
         game_on_input(&s, InputKeyDown, true);
         CHECK(s.snag_hooked == (uint8_t)(SnagCrate + 1), "crate hook");
         game_on_input(&s, InputKeyDown, false);
         CHECK(haul_to_result(&s), "crate haul reaches Result");
-        CHECK(s.result_kind == ResultLoot, "crate ResultLoot");
-        CHECK(s.result_coins >= SNAGS[SnagCrate].coins_min &&
-                  s.result_coins <= SNAGS[SnagCrate].coins_max,
-              "crate coins in range (%u)",
-              (unsigned)s.result_coins);
-        CHECK(s.save.coins == coins0 + s.result_coins, "crate coins paid");
         CHECK((s.save.snags_mask & (1u << SnagCrate)) != 0, "crate mask bit");
-        if(s.result_drop.kind != LootSnag) {
-            CHECK(drop_valid(&s, &s.result_drop), "crate bonus result_drop valid");
-            got_bonus = true;
-            CHECK(s.result_drop.kind == LootTrinket || s.result_drop.kind == LootLure ||
-                      s.result_drop.kind == LootBait,
-                  "crate bonus is an item (kind %u)",
-                  (unsigned)s.result_drop.kind);
-            printf("F crate bonus (seed %u): primary coins=%u, bonus kind=%u id=%u amount=%u\n",
-                   seed,
+        CHECK(!loot_snag_present(&s, SnagCrate), "crate disappears after haul");
+        if(s.result_kind == ResultTrinket) {
+            got_trinket = true;
+            CHECK(s.result_drop.kind == LootTrinket, "crate trinket result_drop kind");
+            CHECK(s.result_trinket == s.result_drop.id, "result_trinket = drop id (%u)",
+                  (unsigned)s.result_trinket);
+            CHECK(s.result_trinket < TrinketCount, "result_trinket valid id");
+            CHECK(s.result_trinket_new, "crate trinket is NEW");
+            CHECK((s.save.trinkets_mask & (uint16_t)(1u << s.result_trinket)) != 0,
+                  "trinket owned");
+            CHECK(s.result_drop.amount == 1u, "crate trinket drop amount 1 (%u)",
+                  (unsigned)s.result_drop.amount);
+            CHECK(s.result_fish == SnagCrate, "crate id kept in result_fish");
+            CHECK(s.result_coins >= SNAGS[SnagCrate].coins_min &&
+                      s.result_coins <= SNAGS[SnagCrate].coins_max,
+                  "crate coins bookkeeping (%u)", (unsigned)s.result_coins);
+            CHECK(s.save.coins == coins0 + s.result_coins, "crate coins credited");
+            CHECK(s.trip_coins == s.result_coins && s.trip_score == s.result_coins,
+                  "crate coins in trip totals (%lu/%lu)",
+                  (unsigned long)s.trip_coins,
+                  (unsigned long)s.trip_score);
+            CHECK(s.casts_left == TRIP_CASTS - 1u, "crate cast consumed");
+            // OK on ResultTrinket advances like ResultLoot.
+            upd(&s, 400);
+            tap(&s, InputKeyOk);
+            CHECK(s.screen == ScreenCast, "ResultTrinket continue -> next cast (%d)",
+                  (int)s.screen);
+            CHECK(s.casts_left == TRIP_CASTS - 1u, "cast not double-spent");
+            CHECK(s.result_drop.kind == LootNone && s.result_trinket == 0 &&
+                      !s.result_trinket_new,
+                  "next cast trinket fields clean");
+            printf("F crate trinket (seed %u, tries %d): x=%d coins=%u trinket=%u NEW, OK -> next cast\n",
+                   (unsigned)seed,
+                   tries,
+                   (int)crate_x,
                    (unsigned)s.result_coins,
-                   (unsigned)s.result_drop.kind,
-                   (unsigned)s.result_drop.id,
-                   (unsigned)s.result_drop.amount);
+                   (unsigned)s.result_drop.id);
         } else {
-            CHECK(s.result_drop.id == SnagCrate && s.result_drop.amount == s.result_coins,
-                  "crate no-bonus keeps the snag drop");
+            CHECK(s.result_kind == ResultLoot, "crate non-trinket ResultLoot");
+            CHECK(!s.result_trinket_new, "crate non-trinket not NEW");
         }
     }
-    CHECK(got_bonus, "crate bonus item reached in %d tries", tries);
+    CHECK(got_trinket, "crate trinket card reached in %d tries", tries);
 }
 
 static void test_snag_bottle_once(void) {
     GameState s;
-    start_wait(&s, 0x77u, 100);
-    place_lure(&s, 251, 50); // bottle 244..258
+    uint32_t seed = start_wait_with_snag(&s, SnagBottle, 100, 0x8000u);
+    CHECK(seed != 0, "found seed with a bottle present");
+    int32_t bottle_x = loot_snag_x(&s, SnagBottle);
+    place_lure(&s, bottle_x, 50);
     uint32_t coins0 = s.save.coins;
     game_on_input(&s, InputKeyDown, true);
     CHECK(s.snag_hooked == (uint8_t)(SnagBottle + 1), "bottle hook");
@@ -890,14 +945,14 @@ static void test_snag_bottle_once(void) {
           "bottle first drop");
     CHECK(s.result_coins >= SNAGS[SnagBottle].coins_min &&
               s.result_coins <= SNAGS[SnagBottle].coins_max,
-          "bottle coins in range (%u)",
-          (unsigned)s.result_coins);
+          "bottle coins in range (%u)", (unsigned)s.result_coins);
     uint32_t paid = s.result_coins;
     CHECK(paid >= 8 && paid <= 12, "bottle pays 8..12");
     CHECK(s.save.coins == coins0 + paid, "bottle first payout");
     CHECK((s.save.snags_mask & (1u << SnagBottle)) != 0, "bottle mask bit");
+    CHECK(!loot_snag_present(&s, SnagBottle), "bottle disappears once hauled");
 
-    // Next cast, same bottle spot: a result is still shown but pays nothing.
+    // Next cast, same bottle x: the bottle is gone for good (no second haul).
     upd(&s, 400);
     tap(&s, InputKeyOk);
     CHECK(s.screen == ScreenCast, "next cast after bottle result");
@@ -905,21 +960,75 @@ static void test_snag_bottle_once(void) {
     upd(&s, 100);
     game_on_input(&s, InputKeyOk, false);
     CHECK(s.screen == ScreenWait, "second bottle cast in wait");
-    place_lure(&s, 251, 50);
+    place_lure(&s, bottle_x, 50);
     uint32_t before = s.save.coins;
     game_on_input(&s, InputKeyDown, true);
-    CHECK(s.snag_hooked == (uint8_t)(SnagBottle + 1), "bottle can be hooked again");
+    CHECK(s.snag_hooked == 0, "gone bottle cannot be hooked again (%u)",
+          (unsigned)s.snag_hooked);
+    CHECK(s.jig_pulse_ms > 0, "tug over gone bottle is a normal jig");
     game_on_input(&s, InputKeyDown, false);
-    CHECK(haul_to_result(&s), "second bottle haul reaches Result");
-    CHECK(s.result_kind == ResultLoot, "repeat bottle still ResultLoot");
-    CHECK(s.result_drop.kind == LootNone && s.result_drop.id == 0 &&
-              s.result_drop.amount == 0,
-          "repeat bottle result_drop cleared");
-    CHECK(s.result_coins == 0, "repeat bottle coins 0");
-    CHECK(s.save.coins == before, "repeat bottle pays nothing");
+    CHECK(s.save.coins == before, "gone bottle pays nothing");
     CHECK((s.save.snags_mask & (1u << SnagBottle)) != 0, "bottle mask stays set");
-    printf("F snag bottle: first pays %u, second shows ResultLoot with LootNone/0 and no pay\n",
-           (unsigned)paid);
+    printf("F snag bottle: x=%d first pays %u, disappears forever (no refill)\n",
+           (int)bottle_x, (unsigned)paid);
+}
+
+// Fish catch whose landing roll yields a trinket: ResultCaught card first,
+// OK -> ResultTrinket rarity card (NEW flag, cast not advanced), OK -> next cast.
+static void test_trinket_catch_flow(void) {
+    bool found = false;
+    for(uint32_t seed = 1; seed <= 20000 && !found; seed++) {
+        GameState s;
+        game_init(&s, seed);
+        s.save.total_catches = 1;
+        s.save.seen_mask = 1u << 0;
+        s.save.species_best_cm[0] = 9;
+        s.save.best_cm = 9;
+        s.save.species_caught[0] = 1;
+        s.save.bait_count[BaitWorm] = 0;
+        s.bounty_done = true;
+        if(!land_one(&s, 0, 9)) continue;
+        if(s.result_drop.kind != LootTrinket) continue;
+        found = true;
+        uint8_t trinket = s.result_drop.id;
+        uint8_t casts_before = s.casts_left;
+        CHECK(s.result_kind == ResultCaught, "catch card first (%d)", (int)s.result_kind);
+        CHECK(s.result_trinket == 0, "catch card has no trinket id yet");
+        CHECK(s.result_trinket_new, "trinket grant flags NEW at roll time");
+        CHECK((s.save.trinkets_mask & (uint16_t)(1u << trinket)) != 0, "trinket owned");
+        CHECK(s.result_coins > 0, "catch coins kept for the catch card");
+
+        // First OK: switch to the rarity card; cast NOT advanced.
+        upd(&s, 400);
+        tap(&s, InputKeyOk);
+        CHECK(s.screen == ScreenResult, "first OK stays on result (%d)", (int)s.screen);
+        CHECK(s.result_kind == ResultTrinket, "first OK -> ResultTrinket (%d)",
+              (int)s.result_kind);
+        CHECK(s.result_trinket == trinket, "result_trinket = drop id (%u)",
+              (unsigned)s.result_trinket);
+        CHECK(s.result_trinket_new, "ResultTrinket card is NEW");
+        CHECK(s.result_drop.kind == LootTrinket && s.result_drop.id == trinket,
+              "result_drop stays the trinket");
+        CHECK(s.result_age_ms == 0, "rarity card age resets");
+        CHECK(s.casts_left == casts_before, "cast not advanced on first OK");
+
+        // A Back press on the result screen does nothing (same as other cards).
+        tap(&s, InputKeyBack);
+        CHECK(s.screen == ScreenResult && s.result_kind == ResultTrinket,
+              "Back on ResultTrinket is inert");
+
+        // Second OK: the rarity card advances the cast; no repeat.
+        upd(&s, 400);
+        tap(&s, InputKeyOk);
+        CHECK(s.screen == ScreenCast, "second OK -> next cast (%d)", (int)s.screen);
+        CHECK(s.casts_left == casts_before, "cast spent once");
+        CHECK(s.result_drop.kind == LootNone && s.result_trinket == 0 &&
+                  !s.result_trinket_new,
+              "next cast clears trinket card fields");
+        printf("F trinket catch (seed %u): ResultCaught -> OK -> ResultTrinket id=%u NEW, cast kept; OK -> next cast\n",
+               seed, (unsigned)trinket);
+    }
+    CHECK(found, "found a fish catch with a trinket drop");
 }
 
 // ---------------------------------------------------------------------------
@@ -1056,6 +1165,7 @@ int main(void) {
     test_snag_second_tug();
     test_snag_crate_bonus();
     test_snag_bottle_once();
+    test_trinket_catch_flow();
 
     if(g_fails != 0) {
         printf("loot_logic_check: %d FAILURE(S)\n", g_fails);

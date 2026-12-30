@@ -103,12 +103,20 @@ it and resets the rod for the next cast.
    The equipped trinket is active while equipped: COMPASS +20% perfect-cast
    window, SPOON +1 luck, ANCHOR +40 snap, FEATHER -6 big-fish cut, FLOAT
    +150 ms strike window, PENNY +10% coins, BLOOD HOOK faster/snap -60, TOOTH
-   +25% bounty. Landed fish can drop a new trinket, lure or bait. Over a
-   seabed spot (old boot, tin can, river bottle, sunken crate) a tug while
-   the lure is bottomed (Down tap or early-reel OK) hooks the snag instead of
-   a fish: hold OK to haul it up (release stops, Down is ignored), the result
-   card shows the snag's coins and any crate bonus, and each spot is reusable
-   on later casts (the river bottle only pays once per save).
+   +25% bounty. Trinkets have a rarity (the six utility trinkets are RARE,
+   FEATHER and the cursed BLOOD HOOK are LEGENDARY), and a trinket drop opens
+   a rarity card instead of the coin / `FOUND` line. Landed fish can still
+   drop a new trinket (3%, 12% big), lure (1%) or bait (6%). The seabed is
+   **random per save**: a nonzero `loot_seed` (save bytes 70..71) places the
+   snags in per-type slots (BOOT 56..120, CAN 130..200, BOTTLE 210..270,
+   CRATE 280..340) with presence rolls BOOT 85%, CAN 80%, BOTTLE 65%, CRATE
+   50% (at least one non-crate snag is always present - BOOT is forced if the
+   others roll absent). A tug while the lure is bottomed over a present snag
+   (Down tap or early-reel OK) hooks it; hold OK to haul it up (release
+   stops, Down is ignored). Hauling sets its `snags_mask` bit, so it is **gone
+   for the rest of the save** (no refill). The result card shows the snag's
+   coins, and a SUNKEN CRATE rolls a bonus item: 60% trinket, 5% lure, 20%
+   bait, 15% nothing.
 4. **Fight** — hold **OK** to reel; release to let the tension drop; hold
    **Down** (release the line) to give the fish line: tension drops fast while
    distance grows (it overrides OK). The fish runs in telegraphed bursts
@@ -199,22 +207,36 @@ the bottom line describes the highlighted row.
 Every GEAR change sets the save-dirty flag and is persisted through the normal
 save path.
 
-**Loot drops.** A landed fish can drop one item, drawn under the size/coins
-row as a compact `FOUND: …` line on the catch card (trinket / lure name, bait
-`x n`, or a snag payout). Landing roll chances: trinket 3% (12% for a big
+**Loot drops.** A landed fish can drop one item. Lure and bait drops are
+drawn under the size/coins row as a compact `FOUND: …` line on the catch card
+(lure name, bait `x n`). Landing roll chances: trinket 3% (12% for a big
 fish), unowned lure 1%, bait 1–3 charges 6%. Duplicate trinkets and owned
-lures are never rolled. A sunken crate also rolls its own bonus item and the
-snag card shows it below the payout.
+lures are never rolled. A **trinket drop** is shown on a rarity card: the
+catch card comes first, then pressing **OK** switches to a **ResultTrinket**
+card (trinket name, RARE / LEGENDARY from `TRINKETS[id].rarity`, `NEW!` when
+it was not owned before, no coins line); the next **OK** advances the cast.
+A SUNKEN CRATE that yields a trinket goes straight to **ResultTrinket** (its
+coins are still credited to the save and trip totals) and also needs no coin
+line.
 
-**Seafloor snags.** Four fixed snag objects sit on the seabed and scroll with
-the camera: OLD BOOT (x 70..96), TIN CAN (172..186), RIVER BOTTLE (244..258)
-and SUNKEN CRATE (322..338). Snags do not bite: bottom the lure over a spot
-(a tiny sparkle marks the lure when it is deep enough, rows 47..51) and tug it
-to hook the object; while hauling, the object is drawn attached to the lure and
-lifted up with it. **ResultLoot** shows a calm **SNAGGED!** card with the snag
-name, its coin payout, the flavour line and (for the crate) the bonus item
-line. The river bottle is a once-per-save find; the other spots are
-refillable.
+**Seafloor snags.** The seabed layout is seeded per save (`save.loot_seed`,
+a nonzero seed written at file bytes 70..71; fresh saves derive it from the
+game seed, v2 / old-v3 saves derive a deterministic seed from coins / casts /
+catches / seen_mask and persist it). `loot_snag_present()` (pure hash of the
+seed + per-type roll) decides which of OLD BOOT (~85%), TIN CAN (~80%), RIVER
+BOTTLE (~65%) and SUNKEN CRATE (~50%) exist; at least one of BOOT/CAN/BOTTLE
+is always present (BOOT is forced if the others roll absent). `loot_snag_x()`
+hashes each present type's world x inside its slot (BOOT 56..120, CAN
+130..200, BOTTLE 210..270, CRATE 280..340), so they never overlap and the
+crate sits furthest out. Hauling a snag sets its `snags_mask` bit: it
+disappears and **never returns** on that save. Snags do not bite: bottom the
+lure over a present snag (hit window ±6 px, rows 47..51) and tug it to hook
+it; while hauling, the object is drawn attached to the lure and lifted up
+with it. **ResultLoot** shows a calm **SNAGGED!** card with the snag name,
+its coin payout, the flavour line and (for a non-trinket crate bonus) the
+bonus item line. A crate's bonus roll is 60% trinket / 5% lure / 20% bait /
+15% nothing; a trinket bonus opens **ResultTrinket** directly (crate coins
+still credited to save/trip coins and score).
 
 **Fish log collection pages.** **Left/Right** on the LOG screen pages through
 the three species pages and then three collection cards: **TRINKETS n/8**
@@ -355,8 +377,8 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/gen_shop_sprites.py` | `src/render/shop_sprites.h` is exactly reproducible from its art | `python3 tools/gen_shop_sprites.py && git diff --exit-code src/render/shop_sprites.h` |
 | `tools/hunt-core-checks.c` | deterministic core-fix checks: symmetric fish bob, zero-catch trip-end save point, thrash telegraph window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks` |
 | `tools/verify-autoplay.c` | pure-game autoplay sweep: full cast -> wait -> strike -> fight trips across seeds/frame rates, checking every seed stays catchable | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay && /tmp/verify-autoplay` |
-| `tools/loot-check.c` | loot foundation: save v3 round-trip, v2 68-byte migration, bad/newer/truncated rejection, modifier neutral values + every trinket/lure/bait row, deterministic drop rolls, snag ranges/apply | `clang -std=c11 -O1 -g -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-check && /tmp/loot-check` |
-| `tools/loot-logic-check.c` | loot logic: every trinket/lure/bait modifier changes the formula it owns, bait gating + spending, JIG pulse, landing drops, snag haul flow (Down/OK tug, crate bonus, bottle once-per-save) | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/loot-logic-check.c src/game/*.c -o /tmp/loot-logic-check && /tmp/loot-logic-check` |
+| `tools/loot-check.c` | loot foundation: save v3 round-trip (incl. `loot_seed` at 70..71), v2 migration seed derivation, bad/newer/truncated rejection, modifier neutral values + every trinket/lure/bait row, trinket rarity table, deterministic drop rolls, random snag layout (presence rates over 1000 seeds, slots, disappearance, crate 60/5/20/15 over 2000 seeds) | `clang -std=c11 -O1 -g -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-check && /tmp/loot-check` |
+| `tools/loot-logic-check.c` | loot logic: every trinket/lure/bait modifier changes the formula it owns, bait gating + spending, JIG pulse, landing drops, random snag haul flow (seed-derived placement, snags disappear on haul, crate trinket -> ResultTrinket, fish catch -> catch card -> ResultTrinket -> next cast) | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/loot-logic-check.c src/game/*.c -o /tmp/loot-logic-check && /tmp/loot-logic-check` |
 | `tools/loot-e2e-check.c` | full player loop through real input: dock/GEAR/SHOP, cast + seabed snag haul with pause/rowing, LOG paging + page indicator, save v3/v2 round-trip, landing drop, summary; renders key frames + PBM ink/layout checks | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-e2e-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-e2e-check && /tmp/loot-e2e-check /tmp/loot-e2e-pbms` |
 | `tools/fight-feel-check.c` | fight feel: per-fish pull, distance-scaled starts, continuous-hold small fish, big fish pulse, top-tail vs bottom-quartile rates, easy-first catch | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/fight-feel-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/fight-feel-check && /tmp/fight-feel-check` |
 | `tools/bounty-check.c` | Bounty Board: deterministic roll from save counters, progress, single bonus, expiry, 36-trip sweep, save round-trip | `clang -std=c11 -O1 -g -w -I src/game -I emu/include tools/bounty-check.c src/game/*.c -o /tmp/bounty-check && /tmp/bounty-check` |
@@ -421,8 +443,11 @@ Stored as two alternating slots, `save_a.bin` and `save_b.bin`, in
 `PANG`, version, a `generation` counter, coins, rod/line/bait state, best
 trip, best size, totals, seen-species bitmask, 16 preallocated per-species
 best-size slots, the v3 loot state (trinket/lure/snag/trophy masks, equipped
-trinket, selected lure/bait and four bait charge stacks) and a CRC16-CCITT;
-68-byte v1/v2 files still load and migrate on read. A write always overwrites the older slot
+trinket, selected lure/bait and four bait charge stacks), a per-save seabed
+`loot_seed` at bytes 70..71 (bytes 72..77 stay reserved 0) and a CRC16-CCITT;
+68-byte v1/v2 files still load and migrate on read (a v2 save derives its
+`loot_seed` from the counters; an old v3 save with 0 at 70..71 derives it on
+the first update and writes it back). A write always overwrites the older slot
 with `generation + 1`, so losing power mid-write leaves the previous save
 intact; on load the newest valid slot wins. The fixed species-slot table means
 adding species to the game never invalidates existing saves, and older file

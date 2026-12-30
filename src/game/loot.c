@@ -11,16 +11,21 @@
 // ---------------------------------------------------------------------------
 
 const TrinketInfo TRINKETS[TrinketCount] = {
-    // name, one-line effect
-    {"COMPASS", "PERFECT +20%"},
-    {"SPOON", "LUCK +1"},
-    {"ANCHOR", "SNAP +40"},
-    {"FEATHER", "BIG CUT -6"},
-    {"FLOAT", "STRIKE +150MS"},
-    {"PENNY", "COINS +10%"},
-    {"BLOOD HOOK", "CURSED: FASTER, SNAP -60"},
-    {"TOOTH", "BOUNTY +25%"},
+    // name, one-line effect, rarity
+    {"COMPASS", "PERFECT +20%", RarityRare},
+    {"SPOON", "LUCK +1", RarityRare},
+    {"ANCHOR", "SNAP +40", RarityRare},
+    {"FEATHER", "BIG CUT -6", RarityLegendary},
+    {"FLOAT", "STRIKE +150MS", RarityRare},
+    {"PENNY", "COINS +10%", RarityRare},
+    {"BLOOD HOOK", "CURSED: FASTER, SNAP -60", RarityLegendary},
+    {"TOOTH", "BOUNTY +25%", RarityRare},
 };
+
+const TrinketInfo* game_trinket_info(uint8_t id) {
+    if(id >= TrinketCount) return NULL;
+    return &TRINKETS[id];
+}
 
 // species order: MINNOW, PERCH, BREAM, PIKE, CATFISH, GOLDEN CARP
 const LureInfo LURES[LureCount] = {
@@ -43,15 +48,15 @@ const SnagInfo SNAGS[SnagCount] = {
     {"SUNKEN CRATE", "TREASURE ON THE SEABED", 18, 35},
 };
 
-// Fixed seafloor spots (world x, px, inclusive). Snags do not bite: the
-// player rows over the spot, bottoms the lure (Down) and tugs it free.
-// Placed clear of the four landmark ranges (140..168, 204..232, 292..316,
-// 340..376): 70..96, 172..186, 244..258 and 322..338.
+// LEGACY slot bounds (world x, px, inclusive) kept only so old render code
+// compiles. The real per-save placement is random: loot_snag_present() +
+// loot_snag_x() hash save.loot_seed into these slots. Snags do not bite: the
+// player rows over one, bottoms the lure (Down) and tugs it free.
 const SnagSpot SNAG_SPOTS[SnagCount] = {
-    {70, 96, SnagBoot},
-    {172, 186, SnagCan},
-    {244, 258, SnagBottle},
-    {322, 338, SnagCrate},
+    {SNAG_SLOT_BOOT_X0, SNAG_SLOT_BOOT_X1, SnagBoot},
+    {SNAG_SLOT_CAN_X0, SNAG_SLOT_CAN_X1, SnagCan},
+    {SNAG_SLOT_BOTTLE_X0, SNAG_SLOT_BOTTLE_X1, SnagBottle},
+    {SNAG_SLOT_CRATE_X0, SNAG_SLOT_CRATE_X1, SnagCrate},
 };
 
 // ---------------------------------------------------------------------------
@@ -212,6 +217,9 @@ static bool drop_trinket(GameState* state, LootDrop* out) {
     }
     state->save.trinkets_mask |= (uint16_t)(1u << id);
     state->save_dirty = true;
+    // drop_trinket only ever picks an unowned trinket, so this grant is new;
+    // loot_roll_catch / loot_snag_apply turn this flag into the card state.
+    state->result_trinket_new = true;
     if(out != NULL) {
         out->kind = LootTrinket;
         out->id = id;
@@ -297,16 +305,99 @@ bool loot_roll_catch(
     LootDrop* out) {
     (void)species;
     (void)cm;
+    state->result_trinket_new = false;
     uint16_t trinket_pct = big ? TRINKET_DROP_BIG_PCT : TRINKET_DROP_PCT;
     return loot_roll_table(state, trinket_pct, LURE_DROP_PCT, BAIT_DROP_PCT, out);
 }
 
+// ---------------------------------------------------------------------------
+// Random per-save seabed placement (pure; see loot.h)
+// ---------------------------------------------------------------------------
+
+// Small integer hash (no rng stream use): mixes the save's loot_seed with a
+// per-purpose salt so presence and position draws are independent streams.
+static uint32_t snag_hash(uint16_t seed, uint8_t salt) {
+    uint32_t h = 0x9E3779B9u ^ ((uint32_t)seed * 0x85EBCA6Bu);
+    h ^= (uint32_t)salt * 0xC2B2AE35u;
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return h;
+}
+
+// Raw presence mask (ignores snags_mask): per-type hash roll plus the rule
+// that at least one of BOOT/CAN/BOTTLE is present (BOOT is forced).
+static uint8_t snag_presence_raw(uint16_t seed) {
+    static const uint8_t pct[SnagCount] = {
+        SNAG_PRESENT_PCT_BOOT,
+        SNAG_PRESENT_PCT_CAN,
+        SNAG_PRESENT_PCT_BOTTLE,
+        SNAG_PRESENT_PCT_CRATE,
+    };
+    uint8_t mask = 0;
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        uint32_t roll = snag_hash(seed, (uint8_t)(0x10u + i)) % 100u;
+        if(roll < pct[i]) mask |= (uint8_t)(1u << i);
+    }
+    uint8_t non_crate = (uint8_t)(mask & (uint8_t)((1u << SnagBoot) | (1u << SnagCan) |
+                                                     (1u << SnagBottle)));
+    if(non_crate == 0) mask |= (uint8_t)(1u << SnagBoot);
+    return mask;
+}
+
+bool loot_snag_present(const GameState* state, uint8_t id) {
+    if(state == NULL || id >= SnagCount) return false;
+    if((state->save.snags_mask & (uint8_t)(1u << id)) != 0) return false;
+    return (snag_presence_raw(state->save.loot_seed) & (uint8_t)(1u << id)) != 0;
+}
+
+int16_t loot_snag_x(const GameState* state, uint8_t id) {
+    if(state == NULL || id >= SnagCount) return 0;
+    int16_t x0;
+    int16_t x1;
+    switch((SnagId)id) {
+    case SnagBoot:
+        x0 = SNAG_SLOT_BOOT_X0;
+        x1 = SNAG_SLOT_BOOT_X1;
+        break;
+    case SnagCan:
+        x0 = SNAG_SLOT_CAN_X0;
+        x1 = SNAG_SLOT_CAN_X1;
+        break;
+    case SnagBottle:
+        x0 = SNAG_SLOT_BOTTLE_X0;
+        x1 = SNAG_SLOT_BOTTLE_X1;
+        break;
+    case SnagCrate:
+    default:
+        x0 = SNAG_SLOT_CRATE_X0;
+        x1 = SNAG_SLOT_CRATE_X1;
+        break;
+    }
+    uint32_t span = (uint32_t)(x1 - x0 + 1);
+    return (int16_t)(x0 + (int16_t)(snag_hash(state->save.loot_seed, (uint8_t)(0x20u + id)) % span));
+}
+
+uint8_t loot_snag_count(const GameState* state) {
+    uint8_t n = 0;
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        if(loot_snag_present(state, i)) n++;
+    }
+    return n;
+}
+
 bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out) {
-    (void)state; // geometric query: the collection never hides a seafloor spot
+    if(state == NULL) return false;
     if(lure_y < SNAG_MIN_LURE_Y || lure_y > LURE_Y_MAX) return false;
     for(uint8_t i = 0; i < SnagCount; i++) {
-        if(world_x >= SNAG_SPOTS[i].x0 && world_x <= SNAG_SPOTS[i].x1) {
-            if(out != NULL) *out = (SnagId)SNAG_SPOTS[i].id;
+        if(!loot_snag_present(state, i)) continue;
+        int32_t x = loot_snag_x(state, i);
+        int32_t dx = world_x - x;
+        if(dx < 0) dx = -dx;
+        if(dx <= SNAG_HIT_HALF_W) {
+            if(out != NULL) *out = (SnagId)i;
             return true;
         }
     }
@@ -315,13 +406,12 @@ bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagI
 
 bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out) {
     drop_clear(out);
-    if(id >= SnagCount) return false;
+    if(state == NULL || id >= SnagCount) return false;
 
-    // The river bottle's message is a once-per-save find: hauling it again
-    // yields nothing (the other spots are refillable loot).
-    if(id == SnagBottle && (state->save.snags_mask & (uint8_t)(1u << SnagBottle)) != 0) {
-        return false;
-    }
+    // Hauled snags are gone forever: the mask bit is the disappearance.
+    if((state->save.snags_mask & (uint8_t)(1u << id)) != 0) return false;
+
+    state->result_trinket_new = false;
 
     const SnagInfo* info = &SNAGS[id];
     uint32_t span = (uint32_t)info->coins_max - (uint32_t)info->coins_min + 1u;

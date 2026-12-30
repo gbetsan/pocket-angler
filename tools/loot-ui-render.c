@@ -151,6 +151,21 @@ int main(int argc, char** argv) {
     st.result_drop.amount = 2;
     render_state("result_snag_crate", &st);
 
+    // --- result: trinket rarity card (ResultTrinket, NEW) ------------------
+    base(&st);
+    st.screen = ScreenResult;
+    st.result_kind = ResultTrinket;
+    st.result_trinket = TrinketCompass;
+    st.result_trinket_new = true;
+    st.result_fish = SnagCrate;
+    st.result_coins = 27;
+    st.result_drop.kind = LootTrinket;
+    st.result_drop.id = TrinketCompass;
+    st.result_drop.amount = 1;
+    st.result_age_ms = 700;
+    st.now_ms = 2000;
+    render_state("result_trinket", &st);
+
     // --- log collection pages --------------------------------------------
     base(&st);
     st.screen = ScreenLog;
@@ -177,14 +192,29 @@ int main(int argc, char** argv) {
     render_state("shop_spoon_owned", &st);
 
     // --- play: snag spot on the seabed, lure bottomed over it -------------
+    // Pick a seed whose random layout has a BOOT present, then bottom the lure
+    // on its per-save x (loot_snag_present / loot_snag_x).
     base(&st);
+    uint32_t boot_seed = 0;
+    for(uint32_t seed = 1; seed <= 500; seed++) {
+        base(&st);
+        if(loot_snag_present(&st, SnagBoot)) {
+            boot_seed = seed;
+            break;
+        }
+    }
+    int32_t boot_x = loot_snag_x(&st, SnagBoot);
+    printf("wait_snag_spot uses seed=%u boot_x=%d (present=%d)\n",
+           (unsigned)boot_seed,
+           (int)boot_x,
+           (int)loot_snag_present(&st, SnagBoot));
     st.screen = ScreenWait;
     st.boat_x_milli = 8 * 1000;
     st.casts_left = 5;
     st.lure_age_ms = 2000;
     st.lure_wet = true;
-    st.float_x = 83;
-    st.lure_x_milli = 83000;
+    st.float_x = boot_x;
+    st.lure_x_milli = boot_x * 1000;
     st.lure_y_milli = 47000;
     st.save.bait_count[BaitWorm] = 3;
     st.now_ms = 1000;

@@ -285,6 +285,14 @@ static bool play_trip_checked(GameState* s, int frame_ms, int* landings_out) {
             }
             for(int i = 0; i < 2000 && s->result_age_ms < 400; i++) game_update(s, (uint32_t)frame_ms);
             tap(s, InputKeyOk);
+            // A fish catch that dropped a trinket shows ResultTrinket after the
+            // catch card; its OK advances the cast (two OKs total).
+            if(s->screen == ScreenResult && s->result_kind == ResultTrinket) {
+                for(int i = 0; i < 2000 && s->result_age_ms < 400; i++) {
+                    game_update(s, (uint32_t)frame_ms);
+                }
+                tap(s, InputKeyOk);
+            }
             if(s->screen == ScreenRetrieve) {
                 game_on_input(s, InputKeyOk, true);
                 for(int i = 0; i < 8000 && s->screen != ScreenCast && s->screen != ScreenSummary;
