@@ -1,14 +1,17 @@
-// Pocket Angler - pure game logic: state machine, screen flow transitions,
-// input handling, the shop and the fixed-step simulation loop.
+// Pocket Angler - init, screen transitions and the fixed-step simulation loop.
 //
 // No furi/storage dependencies: only Canvas typedefs + InputKey from the
-// SDK headers. The rules live in dedicated modules:
-//   game_data.c   species / mode / habitat tables + lookup accessors
-//   game_cast.c   cast charging, lure physics, retrieve, cast/lure accessors
-//   game_fish.c   the swimming fish population and species rolls
-//   game_fight.c  hooking, tension fight, landing / losing a fish
-//   game_util.c   rng / sound cue latch / integer helpers
-// Rendering lives in render*.c, persistence in save.c.
+// SDK headers. The rest of the logic lives in dedicated modules:
+//   data.c    species / mode / habitat tables + lookup accessors
+//   cast.c    cast charging, lure physics, retrieve, cast/lure accessors
+//   fish.c    the swimming fish population and species rolls
+//   fight.c   hooking, tension fight, landing / losing a fish
+//   line.c    the fishing line rope simulation
+//   save.c    save file defaults / serialize / parse
+//   util.c    rng / sound cue latch / integer helpers
+//   input.c   per-screen input handling (dock, pause, play keys)
+//   shop.c    shop pricing and purchases
+// Rendering lives in render/, persistence in save.c.
 
 #include "game.h"
 #include "game_internal.h"
@@ -22,17 +25,11 @@
 #define MAX_STEP_MS 100
 #define SIM_STEP_MS 5 // fixed simulation step; all rates are milli-units per step
 
-#define STRIKE_LOCKOUT_MS 120
-#define RESULT_MIN_AGE_MS 350
-#define SUMMARY_MIN_AGE_MS 400
-#define SPOOK_QUIET_MS 2500
-
 // ---------------------------------------------------------------------------
 // Init and screen transitions
 // ---------------------------------------------------------------------------
 
 static void enter_cast(GameState* state);
-static void enter_retrieve(GameState* state);
 
 void game_init(GameState* state, uint32_t seed) {
     memset(state, 0, sizeof(*state));
@@ -46,7 +43,7 @@ void game_init(GameState* state, uint32_t seed) {
     fish_populate(state);
 }
 
-static void start_trip(GameState* state) {
+void start_trip(GameState* state) {
     state->casts_left = TRIP_CASTS;
     state->trip_catches = 0;
     state->trip_new_species = 0;
@@ -88,7 +85,7 @@ void enter_wait(GameState* state) {
     line_reset(state); // rope laid straight from the rod tip to the lure
 }
 
-static void enter_retrieve(GameState* state) {
+void enter_retrieve(GameState* state) {
     state->screen = ScreenRetrieve;
     state->paused = false;
     state->holding = false;
@@ -119,99 +116,13 @@ void advance_after_cast(GameState* state) {
     }
 }
 
-static void result_continue(GameState* state) {
+void result_continue(GameState* state) {
     if(state->result_kind == ResultCaught) {
         // The fish is landed at the boat, so the lure came in with it: the cast
         // is over and the rod resets for the next cast (or the trip summary).
         advance_after_cast(state);
     } else {
         enter_retrieve(state); // the lure is still out: reel it back before casting
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Wait input
-// ---------------------------------------------------------------------------
-
-static void wait_on_ok(GameState* state) {
-    if(state->biting) {
-        if(state->bite_age_ms >= STRIKE_LOCKOUT_MS) {
-            hook_fish(state);
-        }
-        return;
-    }
-    if(state->nibble_window_ms > 0) {
-        // Struck too early: the fish is spooked and bolts, the spot goes
-        // quiet, and the bait charge is deducted (persisted at the next save).
-        if(state->save.bait_charges > 0) {
-            state->save.bait_charges--;
-        }
-        if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
-        fish_cancel_focus(state);
-        return;
-    }
-    // Early reel-in: the lure heads back to the rod. The cast was already
-    // spent when it left the rod, and the lure has to come all the way in
-    // before the next cast can start.
-    queue_sfx(state, GameSfxUi);
-    enter_retrieve(state);
-}
-
-// ---------------------------------------------------------------------------
-// Shop
-// ---------------------------------------------------------------------------
-
-uint32_t game_shop_price(const GameState* state, ShopItem item) {
-    switch(item) {
-    case ShopItemRod:
-        return state->save.rod_level == 1 ? ROD_COST_2 : ROD_COST_3;
-    case ShopItemLine:
-        return state->save.line_level == 1 ? LINE_COST_2 : LINE_COST_3;
-    case ShopItemBait:
-    default:
-        return BAIT_PRICE;
-    }
-}
-
-static void shop_buy(GameState* state) {
-    SaveData* save = &state->save;
-    ShopItem item = (ShopItem)state->shop_cursor;
-
-    switch(item) {
-    case ShopItemRod:
-        if(save->rod_level >= MAX_ROD_LEVEL) return;
-        if(save->coins >= game_shop_price(state, item)) {
-            save->coins -= game_shop_price(state, item);
-            save->rod_level++;
-            state->save_dirty = true;
-            queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
-        }
-        break;
-    case ShopItemLine:
-        if(save->line_level >= MAX_LINE_LEVEL) return;
-        if(save->coins >= game_shop_price(state, item)) {
-            save->coins -= game_shop_price(state, item);
-            save->line_level++;
-            state->save_dirty = true;
-            queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
-        }
-        break;
-    case ShopItemBait:
-    default:
-        if(save->bait_charges >= BAIT_MAX) return;
-        if(save->coins >= BAIT_PRICE) {
-            save->coins -= BAIT_PRICE;
-            save->bait_charges = BAIT_MAX;
-            state->save_dirty = true;
-            queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
-        }
-        break;
     }
 }
 
@@ -287,199 +198,4 @@ uint32_t game_take_sfx(GameState* state) {
     uint32_t sfx = state->pending_sfx;
     state->pending_sfx = 0;
     return sfx;
-}
-
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-
-static void dock_on_key(GameState* state, InputKey key) {
-    switch(key) {
-    case InputKeyLeft:
-        state->dock_tab = (uint8_t)((state->dock_tab + DockTabCount - 1) % DockTabCount);
-        break;
-    case InputKeyRight:
-        state->dock_tab = (uint8_t)((state->dock_tab + 1) % DockTabCount);
-        break;
-    case InputKeyUp:
-        if(state->dock_tab == DockTabShop && state->shop_cursor > 0) {
-            state->shop_cursor--;
-        } else if(state->dock_tab == DockTabLog && state->log_cursor > 0) {
-            state->log_cursor--;
-        }
-        break;
-    case InputKeyDown:
-        if(state->dock_tab == DockTabShop && state->shop_cursor + 1 < ShopItemCount) {
-            state->shop_cursor++;
-        } else if(state->dock_tab == DockTabLog && (int32_t)state->log_cursor + 1 < (int32_t)SPECIES_COUNT) {
-            state->log_cursor++;
-        }
-        break;
-    case InputKeyOk:
-        if(state->dock_tab == DockTabCast) {
-            start_trip(state);
-        } else if(state->dock_tab == DockTabShop) {
-            shop_buy(state);
-        }
-        break;
-    case InputKeyBack:
-        state->screen = ScreenModeSelect;
-        break;
-    default:
-        break;
-    }
-}
-
-static void pause_on_key(GameState* state, InputKey key) {
-    switch(key) {
-    case InputKeyUp:
-        state->pause_cursor = (uint8_t)((state->pause_cursor + PauseCount - 1) % PauseCount);
-        break;
-    case InputKeyDown:
-        state->pause_cursor = (uint8_t)((state->pause_cursor + 1) % PauseCount);
-        break;
-    case InputKeyOk:
-        if(state->pause_cursor == PauseResume) {
-            state->paused = false;
-        } else if(state->pause_cursor == PauseSound) {
-            state->save.sound_on = state->save.sound_on ? 0 : 1;
-            state->save_dirty = true;
-            if(state->save.sound_on) queue_sfx(state, GameSfxUi);
-        } else if(state->pause_cursor == PauseQuit) {
-            state->paused = false;
-            state->holding = false;
-            state->pay_line = false;
-            state->cast_charging = false;
-            state->power_milli = 0;
-            fish_calm_down(state);
-            state->dock_tab = DockTabCast;
-            state->screen = ScreenDock;
-        }
-        break;
-    case InputKeyBack:
-        state->paused = false;
-        break;
-    default:
-        break;
-    }
-}
-
-static void play_on_key(GameState* state, InputKey key, bool pressed) {
-    switch(state->screen) {
-    case ScreenCast:
-        if(key == InputKeyOk) {
-            if(pressed) {
-                // Start (or restart) the pull-back; a repeated press mid-pull
-                // does not reset the charge.
-                if(!state->cast_charging) {
-                    state->cast_charging = true;
-                    state->power_milli = 0;
-                }
-            } else if(state->cast_charging) {
-                // Release casts with whatever power has been loaded.
-                state->cast_charging = false;
-                cast_lock(state);
-            }
-        }
-        break;
-    case ScreenWait:
-        if(key == InputKeyOk && pressed) {
-            wait_on_ok(state);
-        } else if(key == InputKeyDown) {
-            state->pay_line = pressed; // release the line: lure sinks deeper
-        }
-        break;
-    case ScreenFight:
-        if(key == InputKeyOk) {
-            state->holding = pressed;
-        } else if(key == InputKeyDown) {
-            state->pay_line = pressed; // release the line: give the fish line
-        }
-        break;
-    case ScreenRetrieve:
-        if(key == InputKeyOk) {
-            state->holding = pressed; // reel the lure back to the rod
-        } else if(key == InputKeyDown) {
-            state->pay_line = pressed; // release the line back into the water
-        }
-        break;
-    default:
-        break;
-    }
-}
-
-bool game_on_input(GameState* state, InputKey key, bool pressed) {
-    switch(state->screen) {
-    case ScreenTitle:
-        if(!pressed) return false;
-        if(key == InputKeyBack) return true;
-        if(key == InputKeyOk) {
-            state->screen = ScreenModeSelect;
-            queue_sfx(state, GameSfxUi);
-        }
-        return false;
-
-    case ScreenModeSelect:
-        if(pressed) {
-            if(key == InputKeyBack) {
-                state->screen = ScreenTitle;
-            } else if(key == InputKeyLeft) {
-                uint8_t modes = game_mode_count();
-                state->mode_index = (uint8_t)((state->mode_index + modes - 1) % modes);
-            } else if(key == InputKeyRight) {
-                state->mode_index = (uint8_t)((state->mode_index + 1) % game_mode_count());
-            } else if(key == InputKeyOk) {
-                if(MODES[state->mode_index].available) {
-                    state->screen = ScreenDock;
-                    state->dock_tab = DockTabCast;
-                    queue_sfx(state, GameSfxUi);
-                } else {
-                    queue_sfx(state, GameSfxDenied);
-                }
-            }
-        }
-        return false;
-
-    case ScreenDock:
-        if(pressed) dock_on_key(state, key);
-        return false;
-
-    case ScreenCast:
-    case ScreenWait:
-    case ScreenFight:
-    case ScreenRetrieve:
-        if(state->paused) {
-            if(pressed) pause_on_key(state, key);
-            return false;
-        }
-        if(pressed && key == InputKeyBack) {
-            state->paused = true;
-            state->pause_cursor = PauseResume;
-            state->holding = false;
-            state->pay_line = false;
-            // Pausing cancels any cast pull: resuming returns to the cast
-            // screen with the rod forward and the charge reset.
-            state->cast_charging = false;
-            state->power_milli = 0;
-            return false;
-        }
-        play_on_key(state, key, pressed);
-        return false;
-
-    case ScreenResult:
-        if(pressed && key == InputKeyOk && state->result_age_ms >= RESULT_MIN_AGE_MS) {
-            result_continue(state);
-        }
-        return false;
-
-    case ScreenSummary:
-        if(pressed && key == InputKeyOk && state->summary_age_ms >= SUMMARY_MIN_AGE_MS) {
-            start_trip(state);
-        } else if(pressed && key == InputKeyBack) {
-            state->dock_tab = DockTabCast;
-            state->screen = ScreenDock;
-        }
-        return false;
-    }
-    return false;
 }

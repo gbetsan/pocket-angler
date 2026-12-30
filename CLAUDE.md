@@ -19,11 +19,14 @@
 
 ## Source layout (2 levels max)
 - `src/main.c` - Flipper glue (the only furi file; the only file in `src/`).
-- `src/game/` - pure simulation + persistence: `game.c`, `game.h` (public API),
-  `game_internal.h`, `cast.c`, `fish.c`, `fight.c`, `line.c`, `data.c`,
+- `src/game/` - pure simulation + persistence: `game.c` (init / transitions /
+  fixed-step loop), `input.c` (per-screen input), `shop.c`, `game.h` (public
+  API), `game_internal.h`, `cast.c`, `fish.c`, `fight.c`, `line.c`, `data.c`,
   `util.c`, `save.c`.
-- `src/render/` - pure drawing: `render.c`, `render.h`, `menus.c`, `play.c`,
-  `scene.c`, `sprites.h`.
+- `src/render/` - pure drawing: `render.c`, `render.h`, `scene.c` (background),
+  `entities.c` (boat/rod, lure, line, fish), `hud.c` (status, gauge),
+  `menus.c` (title / mode select / result / summary / pause), `dock.c`, `play.c`,
+  `sprites.h`.
 - `application.fam` lists both glob levels (`src/*.c*`, `src/*/*.c*`) because
   ufbt's source glob is not recursive. `emu/Makefile` globs `*.c` and `*/*.c`
   under `GAME_DIR` and adds `-I$(GAME_INC)/game -I$(GAME_INC)/render`.

@@ -104,7 +104,9 @@ src/
   game/             pure simulation + persistence (no Flipper glue)
     game.h          public state, tunables, species/mode tables, API
     game_internal.h internal declarations shared between the game modules
-    game.c          flow transitions, input handling, shop, fixed-step sim loop
+    game.c          init, screen transitions, fixed-step sim loop
+    input.c         per-screen input handling (dock, pause, title/mode/play keys)
+    shop.c          shop pricing and purchases
     data.c          species / mode / habitat tables + lookup accessors
     cast.c          cast charging, lure physics (arc / sink / drop), retrieve,
                     cast/lure accessors
@@ -116,10 +118,13 @@ src/
   render/           pure drawing (Canvas + GameState only)
     render.h        layout constants + shared draw-helper declarations
     render.c        game_draw entry point (clears canvas, dispatches screens)
-    scene.c         shared drawing primitives: boat/rod poses, water, seabed,
-                    lure, ripple, badge, fish sprites + population, line, gauge
+    scene.c         background: cloud, water column, seabed
+    entities.c      boat/rod poses, lure, ripple, badge, line rope, fish
+                    sprites + population
+    hud.c           status line and tension gauge
     play.c          cast, wait, retrieve and fight screens
-    menus.c         title, mode select, dock (cast/shop/log), result, summary, pause
+    menus.c         title, mode select, result, summary, pause
+    dock.c          dock screen (cast/shop/log tabs)
     sprites.h       12x5 fish bitmaps (left- and right-facing) - generated
 tools/gen_sprites.py  regenerate src/render/sprites.h from ASCII art
 emu/                host simulator + browser hot-reload dev loop (dev only)

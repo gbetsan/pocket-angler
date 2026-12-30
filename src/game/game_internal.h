@@ -14,7 +14,7 @@
 #define MILLI 1000
 
 // ---------------------------------------------------------------------------
-// Tables (game_data.c)
+// Tables (data.c)
 // ---------------------------------------------------------------------------
 
 extern const SpeciesInfo SPECIES[SPECIES_COUNT];
@@ -37,7 +37,7 @@ extern const int16_t ZONE_CY_MIN[3];
 extern const int16_t ZONE_CY_MAX[3];
 
 // ---------------------------------------------------------------------------
-// Small helpers (game_util.c)
+// Small helpers (util.c)
 // ---------------------------------------------------------------------------
 
 uint32_t rng_next(GameState* state);
@@ -46,7 +46,7 @@ int32_t abs_i(int32_t v);
 bool move_toward(int32_t* x, int32_t* y, int32_t tx, int32_t ty, int32_t step);
 
 // ---------------------------------------------------------------------------
-// Fish population (game_fish.c)
+// Fish population (fish.c)
 // ---------------------------------------------------------------------------
 
 void fish_populate(GameState* state);
@@ -59,7 +59,7 @@ void fish_on_caught(GameState* state);
 void fish_on_escaped(GameState* state);
 
 // ---------------------------------------------------------------------------
-// Cast / lure / retrieve (game_cast.c)
+// Cast / lure / retrieve (cast.c)
 // ---------------------------------------------------------------------------
 
 void cast_update(GameState* state, int32_t dt);
@@ -68,14 +68,14 @@ void lure_update(GameState* state, int32_t dt);
 void retrieve_update(GameState* state, int32_t dt);
 
 // ---------------------------------------------------------------------------
-// Fishing line rope (game_line.c)
+// Fishing line rope (line.c)
 // ---------------------------------------------------------------------------
 
 void line_update(GameState* state, int32_t dt);
 void line_reset(GameState* state);
 
 // ---------------------------------------------------------------------------
-// Fight (game_fight.c)
+// Fight (fight.c)
 // ---------------------------------------------------------------------------
 
 void hook_fish(GameState* state);
@@ -85,5 +85,14 @@ void fight_update(GameState* state, int32_t dt);
 // Flow transitions (game.c)
 // ---------------------------------------------------------------------------
 
+void start_trip(GameState* state);
 void enter_wait(GameState* state);
+void enter_retrieve(GameState* state);
 void advance_after_cast(GameState* state);
+void result_continue(GameState* state);
+
+// ---------------------------------------------------------------------------
+// Shop (shop.c)
+// ---------------------------------------------------------------------------
+
+void shop_buy(GameState* state);

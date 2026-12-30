@@ -3,11 +3,13 @@
 //
 // Pure drawing code: reads GameState and public game accessors, never
 // mutates state and never touches furi/storage.
-//   render_scene.c  shared primitives (status, sky, water, seabed, boat/rod,
-//                   lure, ripple, badge, fish sprites + population, line, gauge)
-//   render_play.c   cast, wait, retrieve, fight screens
-//   render_menus.c  title, mode select, dock (cast/shop/log), result, summary,
-//                   pause overlay
+//   scene.c     background: cloud, water column, seabed
+//   entities.c  boat/rod poses, lure, ripple, badge, line rope, fish sprites
+//               and the swimming fish population
+//   hud.c       status line and tension gauge
+//   play.c      cast, wait, retrieve, fight screens
+//   menus.c     title, mode select, result, summary, pause overlay
+//   dock.c      dock (cast/shop/log tabs)
 
 #include "../game/game.h"
 #include "render.h"
