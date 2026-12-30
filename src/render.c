@@ -29,6 +29,9 @@ void game_draw(Canvas* canvas, const GameState* state) {
     case ScreenDock:
         draw_dock(canvas, state);
         break;
+    case ScreenLogDetail:
+        draw_log_detail(canvas, state);
+        break;
     case ScreenCast:
         draw_cast(canvas, state);
         break;

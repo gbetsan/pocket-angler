@@ -334,6 +334,11 @@ static void dock_on_key(GameState* state, InputKey key) {
             start_trip(state);
         } else if(state->dock_tab == DockTabShop) {
             shop_buy(state);
+        } else if(state->dock_tab == DockTabLog) {
+            uint8_t idx = state->log_cursor < SPECIES_COUNT ? state->log_cursor : 0;
+            if(state->save.seen_mask & (1u << idx)) {
+                state->screen = ScreenLogDetail;
+            }
         }
         break;
     case InputKeyBack:
@@ -459,6 +464,13 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
 
     case ScreenDock:
         if(pressed) dock_on_key(state, key);
+        return false;
+
+    case ScreenLogDetail:
+        if(pressed && (key == InputKeyOk || key == InputKeyBack)) {
+            state->screen = ScreenDock;
+            state->dock_tab = DockTabLog;
+        }
         return false;
 
     case ScreenCast:
