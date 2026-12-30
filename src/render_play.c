@@ -89,7 +89,13 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 
     // The rod snaps forward on release and settles while the lure flies.
     bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
-    int32_t follow = flying ? (4 * (CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS : 0;
+    int32_t follow = 0;
+    if(flying) {
+        int64_t f = (4LL * ((int64_t)CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS;
+        if(f < 0) f = 0;
+        if(f > 4) f = 4;
+        follow = (int32_t)f;
+    }
     draw_boat(canvas, BOAT_X, WATER_Y, follow);
 
     int32_t tip_x = 0;
@@ -196,18 +202,22 @@ void draw_fight(Canvas* canvas, const GameState* state) {
     // Fish position follows the line out (distance) between the hook spot
     // and the boat; runs and turns add darts, dives and jitter on top.
     int32_t d = game_distance(state);
-    int32_t cx = tip_x + ((state->float_x - tip_x) * d) / 1000;
-    int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
+    int32_t cx = (int32_t)((int64_t)tip_x +
+                           (((int64_t)state->float_x - tip_x) * d) / 1000);
+    int32_t cy = (int32_t)((int64_t)WATER_Y +
+                           (((int64_t)state->lure_depth_y - WATER_Y) * d) / 1000);
     int32_t jx = 0;
     int32_t dive = 0;
     if(running) {
         jx = ((state->now_ms / 60u) % 2u) ? 3 : 0;
-        int32_t half = state->burst_len_ms / 2;
+        int64_t len = state->burst_len_ms < 0 ? 0 : state->burst_len_ms;
+        int64_t phase = state->burst_phase_ms < 0 ? 0 : state->burst_phase_ms;
+        int64_t half = len / 2;
         if(half < 1) half = 1;
-        if(state->burst_phase_ms < half) {
-            dive = (3 * state->burst_phase_ms) / half;
+        if(phase < half) {
+            dive = (int32_t)((3 * phase) / half);
         } else {
-            dive = (3 * (state->burst_len_ms - state->burst_phase_ms)) / half;
+            dive = (int32_t)((3 * (len - phase)) / half);
         }
         if(dive < 0) dive = 0;
     } else if(warn_period) {

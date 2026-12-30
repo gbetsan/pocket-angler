@@ -233,8 +233,8 @@ void draw_line_rope(
     int32_t px = tip_x;
     int32_t py = tip_y;
     for(int32_t i = 1; i + 1 < (int32_t)LINE_NODES; i++) {
-        int32_t nx = (state->line_x_milli[i] + 500) / 1000;
-        int32_t ny = (state->line_y_milli[i] + 500) / 1000;
+        int32_t nx = (int32_t)(((int64_t)state->line_x_milli[i] + 500) / 1000);
+        int32_t ny = (int32_t)(((int64_t)state->line_y_milli[i] + 500) / 1000);
         canvas_draw_line(canvas, px, py, nx, ny);
         px = nx;
         py = ny;
@@ -300,8 +300,8 @@ void draw_fish_population(
     for(uint8_t i = 0; i < MAX_FISH; i++) {
         const Fish* f = &state->fish[i];
         if(!f->active || f->state == FishHooked) continue;
-        int32_t tx = (f->x_milli + 500) / 1000 - 6;
-        int32_t ty = (f->y_milli + 500) / 1000 - 2;
+        int32_t tx = (int32_t)(((int64_t)f->x_milli + 500) / 1000) - 6;
+        int32_t ty = (int32_t)(((int64_t)f->y_milli + 500) / 1000) - 2;
         if(title_water) {
             ty = 32 + ((ty - (WATER_Y + 2)) * 20) / 31;
             if(ty < 32) ty = 32;
