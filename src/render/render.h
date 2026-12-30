@@ -52,11 +52,41 @@ void draw_snags(Canvas* canvas, const GameState* state);
 // One snag object attached at the lure's screen position (haul animation).
 void draw_snag_at(Canvas* canvas, uint8_t snag_id, int32_t lx, int32_t ly);
 void draw_landmarks(Canvas* canvas, const GameState* state);
+// World-end banks (stone quays at world x 0..5 and 378..383, visual only).
+void draw_world_ends(Canvas* canvas, const GameState* state);
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
+// Facing-aware variants: dir +1 = boat faces right (base geometry), -1 = the
+// boat, angler, rod and wake are mirrored left.
+void boat_tip_dir(
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t dir,
+    int32_t* tx,
+    int32_t* ty);
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty);
+void boat_tip_pull_dir(
+    int32_t base_x,
+    int32_t water_y,
+    int32_t pull,
+    int32_t dir,
+    int32_t* tx,
+    int32_t* ty);
 int32_t arc_offset(int32_t t);
 void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend);
+void draw_boat_dir(
+    Canvas* canvas,
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t dir);
 void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pull);
+void draw_boat_pull_dir(
+    Canvas* canvas,
+    int32_t base_x,
+    int32_t water_y,
+    int32_t pull,
+    int32_t dir);
 void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big);
 void draw_lure(Canvas* canvas, int32_t x, int32_t y);
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y);

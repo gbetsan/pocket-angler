@@ -12,10 +12,12 @@ void draw_cast(Canvas* canvas, const GameState* state) {
 
     int32_t cam = game_cam_x(state);
     int32_t boat_x = game_boat_x(state) - cam; // screen x of the hull
+    int32_t dir = state->boat_dir < 0 ? -1 : 1;
 
     draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
+    draw_world_ends(canvas, state);
     draw_landmarks(canvas, state);
     draw_snags(canvas, state);
     draw_fish_population(canvas, state, WATER_BOTTOM, false);
@@ -23,10 +25,18 @@ void draw_cast(Canvas* canvas, const GameState* state) {
     // The rod itself is the power meter: holding OK pulls it back further and
     // further; releasing casts with the loaded power.
     int32_t pull = state->cast_charging ? game_power(state) : 0;
-    draw_boat_pull(canvas, boat_x, WATER_Y, pull);
+    draw_boat_pull_dir(canvas, boat_x, WATER_Y, pull, dir);
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip_pull(boat_x, WATER_Y, pull, &tip_x, &tip_y);
+    boat_tip_pull_dir(boat_x, WATER_Y, pull, dir, &tip_x, &tip_y);
+    if(state->turn_anim_ms > 0) {
+        // Turning around: a small splash kicks up on the bow of the new side.
+        int32_t bow_x = boat_x + (dir > 0 ? 18 : -3);
+        draw_ripple(canvas, bow_x, WATER_Y, false);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_dot(canvas, bow_x, WATER_Y - 1);
+        canvas_draw_dot(canvas, bow_x - 2, WATER_Y - 2 + (dir > 0 ? 0 : 2));
+    }
 
     // Weak sweet-spot posts on the waterline: one per zone (near/mid/far),
     // placed relative to the boat's rod tip.
@@ -81,21 +91,23 @@ void draw_wait(Canvas* canvas, const GameState* state) {
 
     int32_t cam = game_cam_x(state);
     int32_t boat_x = game_boat_x(state) - cam; // screen x of the hull
+    int32_t dir = state->boat_dir < 0 ? -1 : 1;
 
     draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
+    draw_world_ends(canvas, state);
     draw_landmarks(canvas, state);
     draw_snags(canvas, state);
 
     // The rod snaps forward on release and settles while the lure flies.
     bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
     int32_t follow = flying ? (4 * (CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS : 0;
-    draw_boat(canvas, boat_x, WATER_Y, follow);
+    draw_boat_dir(canvas, boat_x, WATER_Y, follow, dir);
 
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip(boat_x, WATER_Y, follow, &tip_x, &tip_y);
+    boat_tip_dir(boat_x, WATER_Y, follow, dir, &tip_x, &tip_y);
 
     // The lure is simulated in the game state (world x -> screen): it flies
     // from the rod tip on a ballistic arc, drops into the water and sinks.
@@ -174,18 +186,20 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
 
     int32_t cam = game_cam_x(state);
     int32_t boat_x = game_boat_x(state) - cam; // screen x of the hull
+    int32_t dir = state->boat_dir < 0 ? -1 : 1;
 
     draw_sky_clouds(canvas, state);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
+    draw_world_ends(canvas, state);
     draw_landmarks(canvas, state);
     draw_snags(canvas, state);
     draw_fish_population(canvas, state, WATER_BOTTOM, false);
-    draw_boat(canvas, boat_x, WATER_Y, 0);
+    draw_boat_dir(canvas, boat_x, WATER_Y, 0, dir);
 
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip(boat_x, WATER_Y, 0, &tip_x, &tip_y);
+    boat_tip_dir(boat_x, WATER_Y, 0, dir, &tip_x, &tip_y);
     int32_t lx = game_lure_x(state) - cam;
     int32_t ly = game_lure_y(state);
 
@@ -214,8 +228,10 @@ void draw_fight(Canvas* canvas, const GameState* state) {
 
     int32_t cam = game_cam_x(state);
     int32_t boat_x = game_boat_x(state) - cam; // screen x of the hull
+    int32_t dir = state->boat_dir < 0 ? -1 : 1;
 
     draw_water(canvas, state, WATER_Y, HUD_Y - 1);
+    draw_world_ends(canvas, state);
     draw_landmarks(canvas, state);
     draw_fish_population(canvas, state, HUD_Y - 1, false);
 
@@ -228,10 +244,10 @@ void draw_fight(Canvas* canvas, const GameState* state) {
     int32_t bend = (tension * 6) / 1000;
     if(running) bend += 1;
     if(bend > 7) bend = 7;
-    draw_boat(canvas, boat_x, WATER_Y, bend);
+    draw_boat_dir(canvas, boat_x, WATER_Y, bend, dir);
     int32_t tip_x = 0;
     int32_t tip_y = 0;
-    boat_tip(boat_x, WATER_Y, bend, &tip_x, &tip_y);
+    boat_tip_dir(boat_x, WATER_Y, bend, dir, &tip_x, &tip_y);
 
     // Fish position (screen) follows the line out (distance) between the hook
     // spot (world x) and the boat's rod tip; runs and turns add darts, dives
