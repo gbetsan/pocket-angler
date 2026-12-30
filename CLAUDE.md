@@ -13,8 +13,8 @@
 - `make -s -C emu sim` and `make -s -C emu smoke` must pass (host emulator,
   strict `-Wall -Wextra`).
 - `make build` (ufbt) must still produce `dist/pocket_angler.fap`.
-- Pure game modules (`src/game.c`, `render.c`, `save.c`) depend only on the
-  SDK's `<gui/canvas.h>` / `<input/input.h>` - never on furi/storage.
+- Pure game/render modules (`src/game*.c`, `src/render*.c`, `src/save.c`) depend
+  only on the SDK's `<gui/canvas.h>` / `<input/input.h>` - never on furi/storage.
 - `src/main.c` is the only file that includes furi headers.
 - Stay inside the files needed for the task; don't rework unrelated screens.
 - Keep the 128x64 1-bit layout: no bottom hint bar; status line rows 0..6,

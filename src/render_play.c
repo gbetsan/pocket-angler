@@ -1,0 +1,258 @@
+// Pocket Angler - the play screens: cast, wait, retrieve and fight.
+
+#include "game.h"
+#include "render_internal.h"
+
+#include <stdio.h>
+
+// ---------------------------------------------------------------------------
+// Screen: cast (hold OK to pull the rod back, release to cast)
+// ---------------------------------------------------------------------------
+
+void draw_cast(Canvas* canvas, const GameState* state) {
+    char left[24];
+    char right[24];
+    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
+    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
+    draw_status(canvas, left, right);
+
+    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+    draw_fish_population(canvas, state, 53, false);
+
+    // The rod itself is the power meter: holding OK pulls it back further and
+    // further; releasing casts with the loaded power.
+    int32_t pull = state->cast_charging ? game_power(state) : 0;
+    draw_boat_pull(canvas, BOAT_X, WATER_Y, pull);
+    int32_t tip_x = 0;
+    int32_t tip_y = 0;
+    boat_tip_pull(BOAT_X, WATER_Y, pull, &tip_x, &tip_y);
+
+    // Weak sweet-spot posts on the waterline: one per zone (near/mid/far).
+    canvas_set_color(canvas, ColorBlack);
+    for(uint8_t z = 0; z < 3; z++) {
+        int32_t sx = game_cast_sweet_x(z);
+        canvas_draw_line(canvas, sx, WATER_Y - 2, sx, WATER_Y - 1);
+    }
+
+    if(state->cast_charging) {
+        int32_t px = game_cast_x(state);
+        bool sweet = game_cast_sweet(state);
+
+        // Dotted arc from the loaded rod tip to the landing marker.
+        for(int32_t k = 1; k <= 4; k++) {
+            int32_t t = k * 250;
+            int32_t ax = tip_x + ((px - tip_x) * t) / 1000;
+            int32_t ay = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
+            if(ay < WATER_Y - 10) ay = WATER_Y - 10; // keep the arc below the status line
+            canvas_draw_dot(canvas, ax, ay);
+        }
+
+        if(sweet) {
+            // Inside the sweet-spot window: the marker turns into a solid
+            // target with a glint, blinking sparks and a wider ripple.
+            canvas_draw_box(canvas, px - 1, WATER_Y - 4, 3, 3);
+            canvas_set_color(canvas, ColorWhite);
+            canvas_draw_dot(canvas, px, WATER_Y - 3);
+            canvas_set_color(canvas, ColorBlack);
+            if(((state->now_ms / 140u) % 2u) == 0) {
+                canvas_draw_dot(canvas, px - 4, WATER_Y - 3);
+                canvas_draw_dot(canvas, px + 4, WATER_Y - 3);
+            }
+            draw_ripple(canvas, px, WATER_Y, true);
+        } else {
+            // Normal landing marker: a chevron pointing at the waterline and
+            // a small ripple.
+            canvas_draw_line(canvas, px - 2, WATER_Y - 4, px, WATER_Y - 2);
+            canvas_draw_line(canvas, px + 2, WATER_Y - 4, px, WATER_Y - 2);
+            canvas_draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
+            canvas_draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: wait (lure sinks, fish swim in, nibble, bite)
+// ---------------------------------------------------------------------------
+
+void draw_wait(Canvas* canvas, const GameState* state) {
+    char left[24];
+    char right[24];
+    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
+    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
+    draw_status(canvas, left, right);
+
+    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+
+    // The rod snaps forward on release and settles while the lure flies.
+    bool flying = state->lure_age_ms < CAST_FLIGHT_MS;
+    int32_t follow = flying ? (4 * (CAST_FLIGHT_MS - state->lure_age_ms)) / CAST_FLIGHT_MS : 0;
+    draw_boat(canvas, BOAT_X, WATER_Y, follow);
+
+    int32_t tip_x = 0;
+    int32_t tip_y = 0;
+    boat_tip(BOAT_X, WATER_Y, follow, &tip_x, &tip_y);
+
+    int32_t lx = state->float_x;
+    int32_t ly = game_lure_y(state);
+
+    canvas_set_color(canvas, ColorBlack);
+    if(flying) {
+        int32_t t = state->lure_age_ms * 1000 / CAST_FLIGHT_MS;
+        lx = tip_x + ((state->float_x - tip_x) * t) / 1000;
+        ly = tip_y + ((WATER_Y - tip_y) * t) / 1000 - arc_offset(t);
+        canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+        draw_lure(canvas, lx, ly);
+    } else {
+        int32_t since = state->lure_age_ms - CAST_FLIGHT_MS;
+        if(since >= 0 && since < 380) {
+            draw_ripple(canvas, state->float_x, WATER_Y, since < 200);
+        }
+        canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+        if(!state->biting) draw_lure(canvas, lx, ly);
+        if(state->nibble_anim_ms > 0) draw_ripple(canvas, state->float_x, WATER_Y, false);
+        if(state->biting) draw_ripple(canvas, state->float_x, WATER_Y, true);
+    }
+
+    // The whole tank: cruisers, the fish swimming in to the lure, the nibbler
+    // and the biter are all the same simulated population.
+    draw_fish_population(canvas, state, 53, false);
+
+    if(state->biting) {
+        bool show = state->bite_age_ms < 700 || ((state->now_ms / 150u) % 2u) == 0;
+        if(show) {
+            int32_t bx = lx + 4;
+            if(bx > SCREEN_W - 11) bx = lx - 13;
+            int32_t by = ly - 15;
+            if(by < 8) by = 8;
+            if(by > 50) by = 50;
+            draw_bang_badge(canvas, bx, by);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: retrieve (hold OK to reel the lure back to the rod)
+// ---------------------------------------------------------------------------
+
+void draw_retrieve(Canvas* canvas, const GameState* state) {
+    char right[24];
+    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state->save.coins);
+    draw_status(canvas, "REEL IN", right);
+
+    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
+    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+    draw_fish_population(canvas, state, 53, false);
+    draw_boat(canvas, BOAT_X, WATER_Y, 0);
+
+    int32_t tip_x = 0;
+    int32_t tip_y = 0;
+    boat_tip(BOAT_X, WATER_Y, 0, &tip_x, &tip_y);
+    int32_t lx = game_lure_x(state);
+    int32_t ly = game_lure_y(state);
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, tip_x, tip_y, lx, ly);
+    draw_lure(canvas, lx, ly);
+
+    // While reeling, small wake ticks peel off the lure.
+    if(state->holding && (state->lure_y_milli < LURE_Y_MAX * 1000) &&
+       ((state->now_ms / 120u) % 2u) == 0) {
+        canvas_draw_dot(canvas, lx - 2, ly + 2);
+        canvas_draw_dot(canvas, lx + 2, ly + 2);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: fight (hold to reel, release on THRASH; the fish runs and dives)
+// ---------------------------------------------------------------------------
+
+void draw_fight(Canvas* canvas, const GameState* state) {
+    char right[24];
+    snprintf(right, sizeof(right), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
+    draw_status(canvas, "FIGHT", right);
+
+    draw_water(canvas, state, WATER_Y, HUD_Y - 1);
+    draw_fish_population(canvas, state, 47, false);
+
+    bool warn_period = state->bursts_left > 0 && !state->bursting &&
+                       state->burst_period_ms - state->burst_phase_ms <= THRASH_WARN_MS;
+    bool running = state->bursting;
+    bool flip = running || warn_period;
+
+    int32_t tension = game_tension(state);
+    int32_t bend = (tension * 6) / 1000;
+    if(running) bend += 1;
+    if(bend > 7) bend = 7;
+    draw_boat(canvas, BOAT_X, WATER_Y, bend);
+    int32_t tip_x = 0;
+    int32_t tip_y = 0;
+    boat_tip(BOAT_X, WATER_Y, bend, &tip_x, &tip_y);
+
+    // Fish position follows the line out (distance) between the hook spot
+    // and the boat; runs and turns add darts, dives and jitter on top.
+    int32_t d = game_distance(state);
+    int32_t cx = tip_x + ((state->float_x - tip_x) * d) / 1000;
+    int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
+    int32_t jx = 0;
+    int32_t dive = 0;
+    if(running) {
+        jx = ((state->now_ms / 60u) % 2u) ? 3 : 0;
+        int32_t half = state->burst_len_ms / 2;
+        if(half < 1) half = 1;
+        if(state->burst_phase_ms < half) {
+            dive = (3 * state->burst_phase_ms) / half;
+        } else {
+            dive = (3 * (state->burst_len_ms - state->burst_phase_ms)) / half;
+        }
+        if(dive < 0) dive = 0;
+    } else if(warn_period) {
+        jx = ((state->now_ms / 70u) % 2u) ? 2 : 0;
+    }
+    int32_t fx = cx - 6 + jx;
+    int32_t fy = cy - 2 + dive;
+    if(!running) fy += (int32_t)((state->now_ms / 300u) % 2u); // hover bob
+    if(fy > 47) fy = 47; // stay above the HUD panel (top row 52)
+    if(fy < WATER_Y - 1) fy = WATER_Y - 1;
+    if(fx < 0) fx = 0;
+    if(fx > SCREEN_W - 12) fx = SCREEN_W - 12;
+
+    int32_t mouth_x = flip ? fx + 10 : fx + 1;
+    int32_t mouth_y = fy + 2;
+    int32_t sag = ((1000 - tension) * 4) / 1000;
+    if(sag < 0) sag = 0;
+    draw_line_sag(canvas, tip_x, tip_y, mouth_x, mouth_y, sag);
+
+    if(flip) {
+        // Bubbles streaming off the fish while it turns and runs.
+        for(int32_t i = 0; i < 3; i++) {
+            int32_t bx = fx + 2 + i * 4 + (int32_t)(((state->now_ms / 150u) + (uint32_t)i) % 2u);
+            int32_t by = fy - 2 - i * 3 - (int32_t)((state->now_ms / 90u) % 3u);
+            if(by < 20) by = 20;
+            canvas_draw_circle(canvas, bx, by, 1);
+        }
+    }
+    draw_fish(canvas, fx, fy, state->fish_index, 1, flip);
+
+    // Alert bar in the sky, right of the boat.
+    if(running || warn_period) {
+        bool show = running || (((state->now_ms / 150u) % 2u) == 0);
+        if(show) {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_box(canvas, 40, 8, 86, 10);
+            canvas_set_color(canvas, ColorWhite);
+            canvas_set_font(canvas, FontSecondary);
+            canvas_draw_str_aligned(canvas, 83, 9, AlignCenter, AlignTop, "THRASH! LET GO");
+            canvas_set_color(canvas, ColorBlack);
+        }
+    }
+
+    // The gauge sits in a clean panel along the bottom of the screen.
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 0, HUD_Y, SCREEN_W, HUD_H);
+    draw_tension_gauge(canvas, state);
+}

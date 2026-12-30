@@ -89,8 +89,19 @@ src/
   main.c            Flipper glue: ViewPort, 30 Hz-ish frame loop, input queue,
                     Storage save/load, Notification sound sequences, backlight
   game.h            public state, tunables, species/mode tables, API
-  game.c            pure game logic: fish population, lure physics, cast/wait/fight/retrieve rules
-  render.c          all Canvas drawing (boat, water column, fish, HUD, menus)
+  game_internal.h   internal declarations shared between the game modules
+  game.c            flow transitions, input handling, shop, fixed-step sim loop
+  game_data.c       species / mode / habitat tables + lookup accessors
+  game_cast.c       cast charging, lure physics, retrieve, cast/lure accessors
+  game_fish.c       the swimming fish population and species rolls
+  game_fight.c      hooking, tension fight, landing / losing a fish
+  game_util.c       rng, sound cue latch, integer helpers
+  render_internal.h layout constants + shared draw-helper declarations
+  render.c          game_draw entry point (clears canvas, dispatches screens)
+  render_scene.c    shared drawing primitives: boat/rod poses, water, seabed,
+                    lure, ripple, badge, fish sprites + population, line, gauge
+  render_play.c     cast, wait, retrieve and fight screens
+  render_menus.c    title, mode select, dock (cast/shop/log), result, summary, pause
   save.c            save format (68 bytes: 'PANG', version, generation, CRC16)
   sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
 tools/gen_sprites.py  regenerate src/sprites.h from ASCII art
@@ -98,7 +109,7 @@ emu/                host simulator + browser hot-reload dev loop (dev only)
 docs/               research notes (see below)
 ```
 
-The pure game modules (`game.c`, `render.c`, `save.c`) have no Flipper
+The pure game/render modules (`game*.c`, `render*.c`, `save.c`) have no Flipper
 dependencies - only `Canvas`/`InputKey` from the SDK headers - so the same code
 runs on device and in the host emulator.
 
