@@ -155,7 +155,7 @@ void lure_update(GameState* state, int32_t dt) {
 void cast_update(GameState* state, int32_t dt) {
     // Only charges while OK is held down: power rises at a constant rate and
     // clamps at full pull. Releasing OK commits the cast (see play_on_key in
-    // game.c).
+    // input.c).
     if(!state->cast_charging) return;
     // power_milli is milli-units: rate (units/s) * dt (ms) is exact.
     state->power_milli += POWER_SPEED_PER_S * dt;
