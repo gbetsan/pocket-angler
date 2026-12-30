@@ -1,0 +1,1783 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Pocket Angler top bar</title>
+<meta charset="utf-8">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A 1-bit HUD redesign for the Pocket Angler play screen. Six cast pips, a contextual centre widget and a coin glyph replace the text status strip on rows 0 to 6. Rendered 128x64 Flipper frames, a live state explorer, before and after comparisons, three concepts, an icon sheet and C implementation notes.">
+<style>
+/* Design plan
+   Color: cool paper neutral + ink, single amber accent (Flipper backlight). LCD previews keep fixed device tokens in both themes.
+   Type: monospace for headings, labels and data; system sans for running text.
+   Layout: single column, max 1120px, sticky control bar, full-width screen pairs, strip matrices. */
+* { box-sizing: border-box; }
+:root {
+  color-scheme: light;
+  --bg: #eef0ed;
+  --surface: #f8f9f6;
+  --surface-2: #e2e7e3;
+  --ink: #111513;
+  --muted: #58615d;
+  --line: #c8d0ca;
+  --accent: #b4520c;
+  --accent-ink: #ffffff;
+  --accent-soft: #f4e3d0;
+  --bad: #982d22;
+  --lcd-paper: #eef0ec;
+  --lcd-ink: #0f1211;
+  --lcd-amber-paper: #140d05;
+  --lcd-amber-ink: #fe8a2c;
+  --radius: 8px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --zoom: 4;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c0f0e;
+    --surface: #121716;
+    --surface-2: #1b2220;
+    --ink: #e6ebe8;
+    --muted: #92a09a;
+    --line: #28332e;
+    --accent: #ff9a3c;
+    --accent-ink: #1c0f02;
+    --accent-soft: #2a1c10;
+    --bad: #ff8f83;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0f0e;
+  --surface: #121716;
+  --surface-2: #1b2220;
+  --ink: #e6ebe8;
+  --muted: #92a09a;
+  --line: #28332e;
+  --accent: #ff9a3c;
+  --accent-ink: #1c0f02;
+  --accent-soft: #2a1c10;
+  --bad: #ff8f83;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: var(--surface);
+}
+.wrap {
+  width: 100%;
+  max-width: 1160px;
+  margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+h1, h2, h3, h4 {
+  font-family: var(--font-mono);
+  text-wrap: balance;
+  margin: 0;
+}
+p { margin: 0; }
+code, pre, .mono { font-family: var(--font-mono); }
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+.section { padding-block: clamp(30px, 5vw, 54px); border-top: 1px solid var(--line); }
+.section-head { max-width: 76ch; margin-bottom: 22px; }
+.section-head h2 {
+  font-size: clamp(1.35rem, 2.8vw, 1.9rem);
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  margin-bottom: 10px;
+}
+.section-head p { color: var(--muted); }
+.section-head p + p { margin-top: 8px; }
+.lede { color: var(--muted); font-size: clamp(1rem, 1.5vw, 1.1rem); max-width: 62ch; }
+
+/* Hero */
+.hero { padding-block: clamp(26px, 4.5vw, 50px) clamp(22px, 3.5vw, 38px); border-bottom: 1px solid var(--line); }
+.hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, auto);
+  gap: clamp(20px, 4vw, 48px);
+  align-items: center;
+}
+.hero h1 {
+  font-size: clamp(1.85rem, 5vw, 3.1rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  margin-bottom: 14px;
+}
+.hero .lede { margin-bottom: 20px; }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.facts li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.facts li:last-child { border-bottom: 1px solid var(--line); }
+.facts strong { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.02em; }
+.facts span { color: var(--muted); }
+.hero-figure { margin: 0; min-width: 0; }
+.lcd-frame {
+  display: inline-block;
+  max-width: 100%;
+  padding: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  line-height: 0;
+}
+.lcd {
+  display: block;
+  image-rendering: pixelated;
+  max-width: 100%;
+  height: auto;
+  background: var(--lcd-paper);
+  border-radius: 3px;
+}
+.lcd-hero { width: 512px; }
+.lcd-full { width: calc(var(--zoom) * 128px); }
+.lcd-strip { width: calc(var(--mz, 2) * 128px); }
+.lcd-icon { width: 60px; height: 60px; image-rendering: pixelated; flex: none; }
+.hero-figure figcaption, .pair figcaption, .concept-media figcaption {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 8px;
+  line-height: 1.45;
+}
+.hero-figure figcaption { max-width: 512px; }
+@media (max-width: 880px) {
+  .hero-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Sticky control bar */
+.toolbar-band {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+}
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-block: 8px; }
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+.seg-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 8px 0 10px;
+}
+.seg-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.seg-btn:hover { background: var(--surface-2); }
+.seg-btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg-btn[aria-pressed="true"]:hover { background: var(--ink); }
+.seg-btn:focus-visible, input:focus-visible, .coin-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.toolbar-note { margin-left: auto; font-size: 13px; color: var(--muted); }
+@media (max-width: 700px) { .toolbar-note { display: none; } }
+.tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+.tag-before { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+
+
+/* Explorer */
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(300px, 1fr);
+  gap: clamp(16px, 3vw, 32px);
+  align-items: start;
+}
+.stage { min-width: 0; }
+.stage-frame { display: inline-block; }
+.readout {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 10px;
+  max-width: 512px;
+  min-height: 3.2em;
+}
+.controls {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.field { display: grid; gap: 6px; min-width: 0; }
+.field-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.field-head label { font-family: var(--font-mono); font-size: 13px; }
+.field-head output { font-family: var(--font-mono); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.field input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+.field.is-off { opacity: 0.45; }
+.field.is-off input { cursor: not-allowed; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.field-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.coin-chip {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.coin-chip:hover { background: var(--surface-2); }
+.coin-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.check { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 13px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 940px) {
+  .explorer { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Before / after */
+.screens { display: grid; gap: 26px; }
+.screen-row { display: grid; gap: 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+.screen-row:first-child { border-top: 0; padding-top: 0; }
+.screen-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.screen-head h3 { font-size: 1.05rem; }
+.screen-head p { color: var(--muted); font-size: 14px; max-width: 80ch; }
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: start;
+}
+.pair figure { margin: 0; min-width: 0; }
+@media (max-width: 760px) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Concepts */
+.concepts { display: grid; gap: 18px; }
+.concept {
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.concept.is-pick { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.concept-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.concept-head h3 { font-size: 1.05rem; }
+.badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 2px 7px;
+  border-radius: 3px;
+}
+.badge-muted { background: var(--surface-2); color: var(--muted); }
+.concept > p { color: var(--muted); font-size: 14px; max-width: 80ch; }
+.concept-media { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.concept-media figure { margin: 0; min-width: 0; max-width: 100%; }
+.pc { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+.pc > div { min-width: 0; }
+.pc dt {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.pc dd { margin: 0; font-size: 14px; }
+.pc ul { margin: 0; padding-left: 18px; }
+.pc li { margin: 2px 0; color: var(--muted); }
+.pc li strong { color: var(--ink); font-weight: 600; }
+@media (max-width: 760px) {
+  .pc { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  -webkit-overflow-scrolling: touch;
+}
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+tr:last-child td { border-bottom: 0; }
+td code, p code, li code, .mono {
+  font-size: 0.88em;
+  background: var(--surface-2);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+td { min-width: 0; }
+
+/* State matrix */
+.matrix-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 4px; }
+.subsection { margin-top: 26px; }
+.subsection h3 { font-size: 0.98rem; margin-bottom: 4px; }
+.subsection > p { color: var(--muted); font-size: 14px; max-width: 80ch; margin-bottom: 12px; }
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--mz, 2) * 128px + 12px)), 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+.cell { margin: 0; min-width: 0; }
+.cell .lcd-frame { display: inline-block; padding: 4px; max-width: 100%; }
+.cell figcaption {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 6px;
+  line-height: 1.4;
+}
+.callout {
+  margin-top: 24px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--surface);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 85ch;
+}
+.callout strong {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* Icon sheet */
+.icon-groups { display: grid; gap: 26px; }
+.icon-group h3 { font-size: 0.98rem; margin-bottom: 4px; }
+.icon-note { color: var(--muted); font-size: 14px; max-width: 80ch; margin-bottom: 12px; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.icon-card {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  align-items: start;
+}
+.icon-card canvas { border: 1px solid var(--line); border-radius: 4px; background: var(--lcd-paper); }
+.icon-card h4 { font-size: 13px; margin-bottom: 2px; }
+.icon-card h4 span { color: var(--muted); font-weight: 400; margin-left: 6px; font-size: 12px; }
+.icon-card p { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.icon-card pre { margin: 0 0 6px; font-size: 12px; line-height: 1.2; color: var(--ink); }
+.icon-card code { font-size: 11px; color: var(--muted); word-break: break-word; }
+.defs { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr); }
+
+/* Spec + notes */
+.diagram { width: 100%; max-width: 680px; height: auto; display: block; margin: 8px 0 16px; }
+.diagram .d-strip { fill: var(--surface-2); stroke: var(--line); }
+.diagram .d-left, .diagram .d-right { fill: var(--ink); opacity: 0.18; stroke: var(--ink); }
+.diagram .d-icon, .diagram .d-star { fill: var(--accent); }
+.diagram .d-track { fill: var(--accent); opacity: 0.45; stroke: var(--accent); }
+.diagram .d-label {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 3.1px;
+  text-anchor: middle;
+}
+.diagram .d-rule { stroke: var(--line); }
+pre.code {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+  tab-size: 4;
+  -webkit-overflow-scrolling: touch;
+}
+.notes { display: grid; gap: 18px; }
+.notes h3 { font-size: 0.98rem; }
+.note-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 14.5px; }
+.note-list strong { color: var(--ink); }
+.note-list code { color: var(--ink); }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--muted); font-size: 14.5px; }
+.steps li::marker { font-family: var(--font-mono); color: var(--accent); }
+.steps strong { color: var(--ink); }
+.footer { padding-block: 26px 44px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.footer p + p { margin-top: 6px; }
+.footer code { background: var(--surface-2); padding: 1px 5px; border-radius: 3px; }
+</style>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow">Direction 05 &middot; Play-screen top bar</p>
+      <h1>Six cast pips, one centre slot, a coin glyph</h1>
+      <p class="lede">A 7-pixel HUD for the boat phase. The text status line in rows 0..6 becomes a pictorial strip: trip tally on the left, one contextual widget in the middle, coins on the right. The waterline stays at row 18, the seabed at 58, the fight gauge at 52..63.</p>
+      <ul class="facts">
+        <li><strong>Rows 0..6</strong><span>128 &times; 7 px strip; rows 7 and 8 stay clear before the clouds at row 9</span></li>
+        <li><strong>25 bytes</strong><span>five 5&times;5 XBM icons; the only font use is the coin number in FontSecondary</span></li>
+        <li><strong>0 words</strong><span>every cue except coin digits is a shape: pips, frames, an icon or a star</span></li>
+      </ul>
+    </div>
+    <figure class="hero-figure">
+      <div class="lcd-frame">
+        <canvas class="lcd lcd-hero" width="128" height="64" data-full="hero_wait" aria-label="Wait screen with the recommended top bar: cast 3 of 6, four bait charges, perfect cast star, 1250 coins"></canvas>
+      </div>
+      <figcaption><span class="tag">Recommended</span>Wait &middot; cast 3/6 &middot; bait 4/5 &middot; perfect cast &#9733; &middot; 1250 coins. Rendered from the real game source (commit <span class="mono">ed6c3c0</span>) through the host shim.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<div class="toolbar-band">
+  <div class="wrap toolbar">
+    <div class="seg zoombar" data-zoom-scope="global" role="group" aria-label="Screen zoom">
+      <span class="seg-label">Zoom</span>
+      <button type="button" class="seg-btn" data-zoom="1" aria-pressed="false">1x</button>
+      <button type="button" class="seg-btn" data-zoom="2" aria-pressed="false">2x</button>
+      <button type="button" class="seg-btn" data-zoom="4" aria-pressed="true">4x</button>
+    </div>
+    <div class="seg" role="group" aria-label="LCD preview">
+      <span class="seg-label">Backlight</span>
+      <button type="button" class="seg-btn" data-lcd="paper" aria-pressed="true">Paper</button>
+      <button type="button" class="seg-btn" data-lcd="amber" aria-pressed="false">Amber</button>
+    </div>
+    <p class="toolbar-note">Zoom applies to every full 128&times;64 frame. The state matrix has its own zoom.</p>
+  </div>
+</div>
+
+<section class="section" id="explorer">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Interactive</p>
+      <h2>Rebuild the bar state by state</h2>
+      <p>Pick a phase and move the values. The scene is a real rendered frame; the top bar is composited in the browser from the same 5&times;5 icons, pip recipes and FontSecondary digit bitmaps as the C mock. It matches the C reference frames pixel for pixel across 38 test states.</p>
+    </div>
+
+    <div class="explorer">
+      <div class="stage">
+        <div class="lcd-frame stage-frame">
+          <canvas id="explorerCanvas" class="lcd lcd-full" width="128" height="64" aria-label="Interactive Pocket Angler play screen with the recommended top bar"></canvas>
+        </div>
+        <p id="explorerCaption" class="readout" aria-live="polite"></p>
+      </div>
+
+      <form id="barControls" class="controls" autocomplete="off" aria-label="Top bar state controls">
+        <div class="field">
+          <div class="field-head"><span class="mono" id="phaseLabel">Phase</span><output id="phaseOut">Wait</output></div>
+          <div class="seg" role="group" aria-labelledby="phaseLabel">
+            <button type="button" class="seg-btn" data-phase="cast" aria-pressed="false">Cast</button>
+            <button type="button" class="seg-btn" data-phase="wait" aria-pressed="true">Wait</button>
+            <button type="button" class="seg-btn" data-phase="fight" aria-pressed="false">Fight</button>
+            <button type="button" class="seg-btn" data-phase="retrieve" aria-pressed="false">Retrieve</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="castsInput">Cast number</label>
+            <output id="castsOut" for="castsInput">3 / 6</output>
+          </div>
+          <input id="castsInput" type="range" min="1" max="6" step="1" value="3">
+          <p class="hint">game_cast_number(): the next cast on Cast, the cast in progress on Wait, Fight and Retrieve.</p>
+        </div>
+
+        <div class="field" data-needs="cast">
+          <div class="field-head">
+            <label for="powerInput">Pull power</label>
+            <output id="powerOut" for="powerInput">500 &middot; mid &#9733;</output>
+          </div>
+          <input id="powerInput" type="range" min="0" max="1000" step="10" value="500">
+          <p class="hint">Cast only. Solid zone pip: near below 334, mid below 667, far from 667. The star blinks while inside the zone sweet window (200 / 500 / 880 &plusmn; 70). The scene stays the real charging frame at power 504; the bar recomputes from this slider.</p>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="coinsInput">Coins</label>
+            <output id="coinsOut" for="coinsInput">1250</output>
+          </div>
+          <input id="coinsInput" type="range" min="0" max="1250" step="1" value="1250">
+          <div class="field-row">
+            <button type="button" class="coin-chip" data-coin="0" aria-pressed="false">0</button>
+            <button type="button" class="coin-chip" data-coin="42" aria-pressed="false">42</button>
+            <button type="button" class="coin-chip" data-coin="520" aria-pressed="false">520</button>
+            <button type="button" class="coin-chip" data-coin="1250" aria-pressed="true">1250</button>
+          </div>
+        </div>
+
+        <div class="field" data-needs="wait fight">
+          <div class="field-head">
+            <label for="baitInput">Bait charges</label>
+            <output id="baitOut" for="baitInput">4 / 5</output>
+          </div>
+          <input id="baitInput" type="range" min="0" max="5" step="1" value="4">
+          <p class="hint">Wait and Fight only. Five 3&times;5 pips fill left to right from save.bait_charges; the Cast centre shows the zone instead.</p>
+        </div>
+
+        <div class="field" data-needs="wait fight">
+          <div class="field-head"><span class="mono">Perfect cast</span></div>
+          <label class="check" for="perfectInput">
+            <input id="perfectInput" type="checkbox" checked>
+            <span>Show the luck star &#9733;</span>
+          </label>
+          <p class="hint">Stored as cast_perfect at cast release. Ignored on Cast: the flag is stale there until the next release, so the bar never reads it on ScreenCast.</p>
+        </div>
+
+        <div class="field" data-needs="retrieve">
+          <div class="field-head">
+            <label for="reelInput">Reel progress</label>
+            <output id="reelOut" for="reelInput">3 / 5</output>
+          </div>
+          <input id="reelInput" type="range" min="0" max="5" step="1" value="3">
+          <p class="hint">Retrieve only. Five steps from the line length: 0 at the cast line length, 5 at the rod-tip threshold. The star is hidden here.</p>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="screens">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Before / after</p>
+      <h2>The four boat-phase screens</h2>
+      <p>Left is the current build: the plain text strip drawn by <span class="mono">draw_status()</span> (CAST 1/6, COINS 520, REEL IN, FIGHT). Right is Concept A on the same frame and state. Both columns are rendered from the real scene code; the right column swaps only the status call for the proposed <span class="mono">draw_play_bar()</span>.</p>
+    </div>
+
+    <div class="screens">
+      <article class="screen-row">
+        <div class="screen-head">
+          <h3>Cast</h3>
+          <p>Charging at power 504: mid zone, inside the mid sweet window. The waterline still owns the landing marker and its three sweet-spot posts; the top bar mirrors the pull as a zone pip and blinks the star in step.</p>
+        </div>
+        <div class="pair">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="before_cast" aria-label="Before: Cast screen with the text status line CAST 1/6 and COINS 520"></canvas></div>
+            <figcaption><span class="tag tag-before">Before</span>CAST 1/6 and COINS 520, two FontSecondary runs.</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_cast" aria-label="After: Cast screen with six cast pips, mid zone pip, blinking perfect star and a coin glyph with 520"></canvas></div>
+            <figcaption><span class="tag">After</span>Pip 1 solid, MID zone pip solid, sweet star blinking on the 140 ms phase, coin glyph + 520.</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="screen-row">
+        <div class="screen-head">
+          <h3>Wait</h3>
+          <p>After a perfect release. Bait charges were not visible during play before; they are now five pips next to a worm glyph. The perfect-cast flag stays as a solid star for the rest of the cast.</p>
+        </div>
+        <div class="pair">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="before_wait" aria-label="Before: Wait screen with CAST 1/6 and COINS 520"></canvas></div>
+            <figcaption><span class="tag tag-before">Before</span>CAST 1/6 and COINS 520. Bait and the perfect flag are not shown.</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_wait" aria-label="After: Wait screen with cast 1 of 6, three bait pips of five, a solid perfect star and 520 coins"></canvas></div>
+            <figcaption><span class="tag">After</span>Cast 1/6, bait 3/5, perfect star &#9733;, 520 coins. Unchanged through the Bite sub-state so the ! badge owns the alert.</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="screen-row">
+        <div class="screen-head">
+          <h3>Fight</h3>
+          <p>Captured during the 400 ms THRASH telegraph, so the alert bar is on in both frames. The strip adds the coin value (old Fight only showed CAST 1/6) and keeps the same calm layout. Nothing in the strip blinks; the tension gauge and alert bar stay the only urgent elements.</p>
+        </div>
+        <div class="pair">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="before_fight" aria-label="Before: Fight screen with FIGHT and CAST 1/6 text"></canvas></div>
+            <figcaption><span class="tag tag-before">Before</span>FIGHT on the left, CAST 1/6 on the right; coins are absent.</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_fight" aria-label="After: Fight screen with cast 1 of 6, three bait pips, perfect star and 520 coins"></canvas></div>
+            <figcaption><span class="tag">After</span>Cast 1/6, bait 3/5, perfect star &#9733;, 520 coins. Same 7 rows, no new motion.</figcaption>
+          </figure>
+        </div>
+      </article>
+
+      <article class="screen-row">
+        <div class="screen-head">
+          <h3>Retrieve</h3>
+          <p>The old REEL IN label is replaced by a left arrow and five progress pips driven by the line length (<span class="mono">lure_line_len_milli</span>). The perfect star hides here; the cast is over and the action is getting the lure back.</p>
+        </div>
+        <div class="pair">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="before_retrieve" aria-label="Before: Retrieve screen with REEL IN and COINS 520 text"></canvas></div>
+            <figcaption><span class="tag tag-before">Before</span>REEL IN and COINS 520.</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_retrieve" aria-label="After: Retrieve screen with cast 1 of 6, an arrow icon and three of five reel progress pips, 520 coins"></canvas></div>
+            <figcaption><span class="tag">After</span>Cast 1/6, arrow + 3/5 reel pips, 520 coins. The lure on screen shows the same progress.</figcaption>
+          </figure>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="concepts">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Concepts</p>
+      <h2>Three takes, one recommendation</h2>
+      <p>All concepts keep the same anchors: six cast pips on the left at x=4..43 and coin glyph + digits right-aligned to x=124. They differ in what the centre slot carries and where the perfect-cast star lives.</p>
+    </div>
+
+    <div class="concepts">
+      <article class="concept is-pick">
+        <div class="concept-head">
+          <h3>Concept A &middot; Tally</h3>
+          <span class="badge">Recommended</span>
+        </div>
+        <p>One centre slot does three jobs by phase with identical geometry: an icon at x=53, a 19 px track at x=60..78 and a star slot at x=82..86. Cast shows the pull zone; Wait and Fight show bait charges; Retrieve shows reel progress. The star stays in the same slot, blinking while a pull is in the sweet window and turning solid after a perfect release.</p>
+        <div class="concept-media">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_cast" aria-label="Concept A on the Cast screen: zone widget and blinking star"></canvas></div>
+            <figcaption>Cast &middot; zone + sweet star</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="after_retrieve" aria-label="Concept A on the Retrieve screen: arrow and reel pips"></canvas></div>
+            <figcaption>Retrieve &middot; arrow + reel pips</figcaption>
+          </figure>
+        </div>
+        <dl class="pc">
+          <div><dt>Strengths</dt><dd><ul>
+            <li>Same coordinates every frame: tally at x=4, centre at 53..86, coins at 94..124.</li>
+            <li>The centre answers the question of the phase: where the cast lands, bait left, reel progress.</li>
+            <li>Adds bait and the perfect flag without a single new word.</li>
+            <li>Worst-case coin string still leaves a 7 px gap to the star slot.</li>
+          </ul></dd></div>
+          <div><dt>Costs</dt><dd><ul>
+            <li>Centre meaning changes between Cast and Wait; one cast to learn.</li>
+            <li>Bait is hidden while casting.</li>
+            <li>Zone pips repeat the landing marker's sweet posts, with the star as a second cue.</li>
+          </ul></dd></div>
+        </dl>
+      </article>
+
+      <article class="concept">
+        <div class="concept-head">
+          <h3>Concept B &middot; Constant</h3>
+          <span class="badge badge-muted">Fallback</span>
+        </div>
+        <p>The centre always shows bait (worm + five pips), including during Cast, and switches to reel pips only on Retrieve. The perfect star attaches to the cast tally at x=47..51, so the left group reads as one sentence: trip progress, then this cast's luck.</p>
+        <div class="concept-media">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="concept_b_cast" aria-label="Concept B on the Cast screen: bait in the centre, star attached to the cast pips"></canvas></div>
+            <figcaption>Cast &middot; centre stays on bait</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="concept_b_wait" aria-label="Concept B on the Wait screen: star beside the cast pips, bait in the centre"></canvas></div>
+            <figcaption>Wait &middot; star attached to cast pip</figcaption>
+          </figure>
+        </div>
+        <dl class="pc">
+          <div><dt>Strengths</dt><dd><ul>
+            <li>Smallest mental model: the centre is bait almost everywhere.</li>
+            <li>The star sits on the cast it describes.</li>
+            <li>No zone widget competing with the waterline marker.</li>
+          </ul></dd></div>
+          <div><dt>Costs</dt><dd><ul>
+            <li>On Cast the centre shows bait while the decision is power and zone; near/mid/far lose their only pictorial cue.</li>
+            <li>Left group grows to x=51; centre shifts right to x=58..83, tightening the gap to coins.</li>
+          </ul></dd></div>
+        </dl>
+      </article>
+
+      <article class="concept">
+        <div class="concept-head">
+          <h3>Concept C &middot; Capsule</h3>
+          <span class="badge badge-muted">Alternative</span>
+        </div>
+        <p>The star attaches to the cast pip and the centre is fully phase-specific: zone on Cast, bait on Wait, bursts-left stamina (heart + five pips) on Fight, reel progress on Retrieve.</p>
+        <div class="concept-media">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="concept_c_cast" aria-label="Concept C on the Cast screen: star attached to the pips, zone widget in the centre"></canvas></div>
+            <figcaption>Cast &middot; star attached, zone centre</figcaption>
+          </figure>
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="concept_c_fight" aria-label="Concept C on the Fight screen: heart icon and two solid burst pips in the centre, star attached to the cast pips"></canvas></div>
+            <figcaption>Fight &middot; heart + bursts left</figcaption>
+          </figure>
+        </div>
+        <dl class="pc">
+          <div><dt>Strengths</dt><dd><ul>
+            <li>Visualises fish stamina (<span class="mono">bursts_left</span>), which the current build never shows.</li>
+            <li>Each phase gets a dedicated widget in the same 26 px slot.</li>
+          </ul></dd></div>
+          <div><dt>Costs</dt><dd><ul>
+            <li>Four meanings in one slot across the loop; the star also moves.</li>
+            <li>Heart can read as health rather than remaining runs, and the fight gains a second meter beside the tension gauge.</li>
+            <li>Contradicts the calm-fight rule: gauge, alert bar and fish already carry the screen.</li>
+          </ul></dd></div>
+        </dl>
+      </article>
+
+      <article class="concept">
+        <div class="concept-head">
+          <h3>Rig marks &middot; rejected</h3>
+          <span class="badge badge-muted">Rejected</span>
+        </div>
+        <p>Rod and line tier marks in the centre: rod glyph + three pips (rod_level 1..3), line glyph + three pips (line_level 1..3). The frame below shows Rod II and Line III with 520 coins.</p>
+        <div class="concept-media">
+          <figure>
+            <div class="lcd-frame"><canvas class="lcd lcd-full" width="128" height="64" data-full="concept_rig_wait" aria-label="Rejected Rig concept on the Wait screen: rod and line tier marks in the centre slot"></canvas></div>
+            <figcaption>Wait &middot; rod II + line III in the centre (x=48..85)</figcaption>
+          </figure>
+        </div>
+        <dl class="pc">
+          <div><dt>Strengths</dt><dd><ul>
+            <li>Loadout levels stay visible during a trip.</li>
+          </ul></dd></div>
+          <div><dt>Why not</dt><dd><ul>
+            <li>Both values are constant for the whole trip and already appear in the Dock and Shop.</li>
+            <li>Two glyphs and six pips take 38 px of centre and push out bait, the perfect star and the zone.</li>
+            <li>No play-screen decision reads a tier.</li>
+          </ul></dd></div>
+        </dl>
+      </article>
+    </div>
+
+    <div class="subsection">
+      <h3>Comparison</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Slot</th><th>A &middot; Tally (pick)</th><th>B &middot; Constant</th><th>C &middot; Capsule</th><th>Rig (rejected)</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Left x=4..43</td><td>6 cast pips</td><td>6 cast pips</td><td>6 cast pips</td><td>6 cast pips</td></tr>
+            <tr><td>Centre on Cast</td><td>zone: pin + 3 pips, star blinks in sweet</td><td>bait: worm + 5 pips</td><td>zone: pin + 3 pips</td><td>rod + line tiers</td></tr>
+            <tr><td>Centre on Wait</td><td>bait + solid star</td><td>bait + star beside pips</td><td>bait + star beside pips</td><td>rod + line tiers</td></tr>
+            <tr><td>Centre on Fight</td><td>bait + solid star</td><td>bait + star beside pips</td><td>heart + bursts-left pips</td><td>rod + line tiers</td></tr>
+            <tr><td>Centre on Retrieve</td><td>arrow + reel pips</td><td>arrow + reel pips</td><td>arrow + reel pips</td><td>rod + line tiers</td></tr>
+            <tr><td>Perfect star</td><td>centre slot x=82..86</td><td>attached x=47..51</td><td>attached x=47..51</td><td>none</td></tr>
+            <tr><td>Adds info</td><td>bait, perfect, zone, reel</td><td>bait, perfect, reel</td><td>+ bursts left</td><td>static tiers</td></tr>
+            <tr><td>Verdict</td><td><strong>Recommended</strong></td><td>Fallback if zone is cut</td><td>No: busy fight</td><td>No: static clutter</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="state-matrix">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">State matrix</p>
+      <h2>Every state of the bar</h2>
+      <p>Each cell is the top 8 rows of a real 128&times;64 frame rendered by the C mock. Rows 0..6 carry ink; rows 7 and 8 are always clear, keeping the gap above the clouds at row 9. Use the strip zoom to inspect pips.</p>
+    </div>
+
+    <div class="matrix-toolbar">
+      <div class="seg zoombar" data-zoom-scope="matrix" role="group" aria-label="Matrix zoom">
+        <span class="seg-label">Strip zoom</span>
+        <button type="button" class="seg-btn" data-zoom="1" aria-pressed="false">1x</button>
+        <button type="button" class="seg-btn" data-zoom="2" aria-pressed="true">2x</button>
+        <button type="button" class="seg-btn" data-zoom="4" aria-pressed="false">4x</button>
+      </div>
+      <p class="hint">Recommended bar unless a caption says otherwise.</p>
+    </div>
+
+    <div id="matrix">
+      <div class="subsection">
+        <h3>Trip tally, cast 1 to 6</h3>
+        <p>Done casts shrink to a 3&times;3 dot, the current cast is a solid 5&times;5 block, upcoming casts are 5&times;5 frames. On a wait screen, the first 120 ms draw a 7&times;7 pop around the current pip.</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast1" aria-label="Bar for cast 1 of 6"></canvas></div><figcaption>Cast 1 &middot; solid + 5 frames</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast2" aria-label="Bar for cast 2 of 6"></canvas></div><figcaption>Cast 2 &middot; dot, solid, 4 frames</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast3" aria-label="Bar for cast 3 of 6"></canvas></div><figcaption>Cast 3 &middot; 2 dots, solid, 3 frames</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast4" aria-label="Bar for cast 4 of 6"></canvas></div><figcaption>Cast 4 &middot; 3 dots, solid, 2 frames</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast5" aria-label="Bar for cast 5 of 6"></canvas></div><figcaption>Cast 5 &middot; 4 dots, solid, 1 frame</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast6" aria-label="Bar for cast 6 of 6"></canvas></div><figcaption>Cast 6 &middot; 5 dots + solid</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_pip_pop" aria-label="Wait screen during the first 120 ms: the current cast pip pops to 7 by 7 pixels"></canvas></div><figcaption>Wait, lure_age_ms &lt; 120 &middot; pip pop to 7&times;7</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="subsection">
+        <h3>Coins</h3>
+        <p>The number stays FontSecondary, right-aligned to x=124; the coin glyph sits 2 px to its left. Under 10,000 the full number is shown; from 10,000 it switches to thousands (<span class="mono">12k</span>) and from 1,000,000 to <span class="mono">1M+</span> so the right group never exceeds 30 px (coin x=94 to digit edge x=123).</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_0" aria-label="Bar with 0 coins"></canvas></div><figcaption>0 &middot; coin at x=112</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_5" aria-label="Bar with 5 coins"></canvas></div><figcaption>5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_42" aria-label="Bar with 42 coins"></canvas></div><figcaption>42</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_520" aria-label="Bar with 520 coins"></canvas></div><figcaption>520 &middot; coin at x=100</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_999" aria-label="Bar with 999 coins"></canvas></div><figcaption>999</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_1250" aria-label="Bar with 1250 coins"></canvas></div><figcaption>1250 &middot; coin at x=97</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_9999" aria-label="Bar with 9999 coins"></canvas></div><figcaption>9999 &middot; widest 4-digit, coin at x=94</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_12500" aria-label="Bar with 12500 coins shown as 12k"></canvas></div><figcaption>12500 &middot; shown as 12k, coin at x=104</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_coins_999999" aria-label="Bar with 999999 coins shown as 999k"></canvas></div><figcaption>999999 &middot; shown as 999k, coin at x=95</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="subsection">
+        <h3>Bait charges, 0 to 5</h3>
+        <p>Five 3&times;5 pips fill left to right from <span class="mono">save.bait_charges</span>. Solid = charge available, hollow = spent. Shown on Wait and Fight; the Cast centre is the zone widget.</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait0" aria-label="Bar with 0 bait charges"></canvas></div><figcaption>0/5 &middot; all hollow</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait1" aria-label="Bar with 1 bait charge"></canvas></div><figcaption>1/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait2" aria-label="Bar with 2 bait charges"></canvas></div><figcaption>2/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait3" aria-label="Bar with 3 bait charges"></canvas></div><figcaption>3/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait4" aria-label="Bar with 4 bait charges"></canvas></div><figcaption>4/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_bait5" aria-label="Bar with 5 bait charges"></canvas></div><figcaption>5/5 &middot; full</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="subsection">
+        <h3>Luck star, zones and the sweet window</h3>
+        <p>On Wait and Fight the star is solid when <span class="mono">cast_perfect</span> is set. On Cast the bar never reads <span class="mono">cast_perfect</span> (it still holds the previous cast's value); it blinks the star while <span class="mono">game_cast_sweet()</span> is true during a pull. Blink phase: <span class="mono">(now_ms / 140) % 2 == 0</span>, the same phase as the landing marker's sparks.</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_luck_off" aria-label="Wait bar without a perfect cast star"></canvas></div><figcaption>Wait &middot; no perfect cast, no star</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_luck_on" aria-label="Wait bar with a solid perfect cast star"></canvas></div><figcaption>Wait &middot; perfect cast, solid star</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_cast_stale" aria-label="Cast bar with a stale perfect cast flag: no star is drawn"></canvas></div><figcaption>Cast idle, stale cast_perfect=1 &middot; no star</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone0" aria-label="Cast pull 320, near zone, not sweet"></canvas></div><figcaption>Pull 320 &middot; NEAR, not sweet</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone0_sweet" aria-label="Cast pull 200, near zone, sweet window, star on"></canvas></div><figcaption>Pull 200 &middot; NEAR sweet, star on</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone1" aria-label="Cast pull 380, mid zone, not sweet"></canvas></div><figcaption>Pull 380 &middot; MID, not sweet</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone1_sweet" aria-label="Cast pull 500, mid zone, sweet window, star on"></canvas></div><figcaption>Pull 500 &middot; MID sweet, star on</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone2" aria-label="Cast pull 760, far zone, not sweet"></canvas></div><figcaption>Pull 760 &middot; FAR, not sweet</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_zone2_sweet" aria-label="Cast pull 880, far zone, sweet window, star on"></canvas></div><figcaption>Pull 880 &middot; FAR sweet, star on</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_sweet_blinkoff" aria-label="Cast pull 500, sweet window, blink off phase: no star"></canvas></div><figcaption>Pull 500, blink-off phase &middot; star hidden</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="subsection">
+        <h3>Retrieve progress, 0 to 5</h3>
+        <p>Five 3&times;5 pips fill with the reel progress. 0 sits at the cast line length, 5 at the completion threshold under the rod tip. The bar hides the star and swaps the worm for the arrow.</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel0" aria-label="Retrieve bar with 0 of 5 reel pips"></canvas></div><figcaption>0/5 &middot; line at cast length</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel1" aria-label="Retrieve bar with 1 of 5 reel pips"></canvas></div><figcaption>1/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel2" aria-label="Retrieve bar with 2 of 5 reel pips"></canvas></div><figcaption>2/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel3" aria-label="Retrieve bar with 3 of 5 reel pips"></canvas></div><figcaption>3/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel4" aria-label="Retrieve bar with 4 of 5 reel pips"></canvas></div><figcaption>4/5</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_reel5" aria-label="Retrieve bar with 5 of 5 reel pips"></canvas></div><figcaption>5/5 &middot; rod-tip threshold</figcaption></figure>
+        </div>
+      </div>
+
+      <div class="subsection">
+        <h3>Alternative widgets (not in the recommended bar)</h3>
+        <p>Concept C's fight stamina and the rejected Rig marks, for comparison.</p>
+        <div class="matrix">
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_stamina0" aria-label="Concept C fight bar with 0 of 3 bursts left"></canvas></div><figcaption>Concept C fight &middot; 0/3 bursts left</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_stamina1" aria-label="Concept C fight bar with 1 of 3 bursts left"></canvas></div><figcaption>Concept C fight &middot; 1/3</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_stamina2" aria-label="Concept C fight bar with 2 of 3 bursts left"></canvas></div><figcaption>Concept C fight &middot; 2/3</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_stamina3" aria-label="Concept C fight bar with 3 of 3 bursts left"></canvas></div><figcaption>Concept C fight &middot; 3/3</figcaption></figure>
+          <figure class="cell"><div class="lcd-frame"><canvas class="lcd lcd-strip" width="128" height="8" data-strip="m_rig" aria-label="Rig concept bar with rod II and line III tier marks"></canvas></div><figcaption>Rig concept &middot; rod II, line III</figcaption></figure>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout">
+      <strong>New-species flag</strong>
+      Not part of the play strip. A new species is only known when a fish is landed (<span class="mono">result_new_species</span>), so it belongs to the catch card and trip summary, not to the boat phase. The only luck flag in play is the perfect-cast star. In the state explorer, ticking Perfect cast while on Cast changes nothing on screen by design: <span class="mono">cast_perfect</span> is stale there until the next release.
+    </div>
+  </div>
+</section>
+
+<section class="section" id="icons">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Icon sheet</p>
+      <h2>Five glyphs, 25 bytes, one number font</h2>
+      <p>Every icon is a 5&times;5 XBM bitmap, LSB first per row, one byte per row (5 bytes each). Pips are primitives drawn with box and frame, so they add no ROM. The only font call in the strip is the coin value in FontSecondary at (124, 0), AlignRight + AlignTop.</p>
+    </div>
+    <div id="iconGroups" class="icon-groups"></div>
+
+    <div class="subsection">
+      <h3>Pips and primitives</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Element</th><th>Size</th><th>Position</th><th>Recipe</th></tr></thead>
+          <tbody>
+            <tr><td>Cast pip, done</td><td>3&times;3</td><td>x+1..x+3, y 2..4</td><td><code>canvas_draw_box(c, x + 1, 2, 3, 3)</code></td></tr>
+            <tr><td>Cast pip, current</td><td>5&times;5</td><td>x..x+4, y 1..5</td><td><code>canvas_draw_box(c, x, 1, 5, 5)</code></td></tr>
+            <tr><td>Cast pip, upcoming</td><td>5&times;5</td><td>x..x+4, y 1..5</td><td><code>canvas_draw_frame(c, x, 1, 5, 5)</code></td></tr>
+            <tr><td>Cast pip pop</td><td>7&times;7</td><td>x-1..x+5, y 0..6</td><td><code>canvas_draw_frame(c, x - 1, 0, 7, 7)</code> for the first 120 ms of Wait; the 1 px frame touches the 5&times;5 solid, so it reads as a 7&times;7 block.</td></tr>
+            <tr><td>Zone pip, idle</td><td>5&times;5</td><td>x = 60, 67, 74, y 1..5</td><td><code>canvas_draw_frame(c, x, 1, 5, 5)</code></td></tr>
+            <tr><td>Zone pip, active</td><td>5&times;5</td><td>x = 60, 67, 74, y 1..5</td><td><code>canvas_draw_box(c, x, 1, 5, 5)</code></td></tr>
+            <tr><td>Charge / reel pip, solid</td><td>3&times;5</td><td>x = 60 + 4i, i 0..4, y 1..5</td><td><code>canvas_draw_box(c, x, 1, 3, 5)</code></td></tr>
+            <tr><td>Charge / reel pip, hollow</td><td>3&times;5</td><td>x = 60 + 4i, i 0..4, y 1..5</td><td><code>canvas_draw_frame(c, x, 1, 3, 5)</code></td></tr>
+            <tr><td>Coin digits</td><td>7 px cap height</td><td>right edge x = 123, rows 0..6</td><td><code>canvas_draw_str_aligned(c, 124, 0, AlignRight, AlignTop, buf)</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="subsection">
+      <h3>FontSecondary metrics for the coin number</h3>
+      <p>u8g2_GetUTF8Width(string) equals the sum of the glyph advances minus the last glyph's right gap. Measure with <code>canvas_string_width()</code> at runtime; these values came from the host shim and belong in a smoke test.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Glyph</th><th>Bitmap width</th><th>Advance dx</th><th>Examples</th></tr></thead>
+          <tbody>
+            <tr><td>0, 2, 3, 4, 5, 6, 7, 8, 9</td><td>5 px</td><td>6 px</td><td><code>"520"</code> = 17 px, <code>"9999"</code> = 23 px</td></tr>
+            <tr><td>1</td><td>2 px</td><td>3 px</td><td><code>"1250"</code> = 20 px, <code>"12k"</code> = 13 px</td></tr>
+            <tr><td>k</td><td>4 px</td><td>5 px</td><td><code>"999k"</code> = 22 px</td></tr>
+            <tr><td>M</td><td>7 px</td><td>8 px</td><td><code>"1M+"</code> = 16 px</td></tr>
+            <tr><td>+</td><td>5 px</td><td>6 px</td><td>&nbsp;</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="spec">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Specification</p>
+      <h2>Coordinates and rules</h2>
+      <p>Concept A, rows 0..6, 128 px wide. Coordinates are pixels, 0-based, x to the right, y down. The strip is cleared by the normal full-frame clear; nothing below row 6 is touched.</p>
+    </div>
+
+    <svg class="diagram" viewBox="0 0 128 32" role="img" aria-label="Layout to scale: cast tally from x=4 to 43, centre icon 53 to 57, track 60 to 78, star 82 to 86, coins from 94 to 124.">
+      <text class="d-label" x="24" y="6">trip tally 4..43</text>
+      <text class="d-label" x="69.5" y="6">centre slot 53..86</text>
+      <text class="d-label" x="109" y="6">coins 94..124</text>
+      <rect class="d-strip" x="0" y="10" width="128" height="7" rx="0.5"/>
+      <rect class="d-left" x="4" y="11" width="40" height="5"/>
+      <rect class="d-icon" x="53" y="11" width="5" height="5"/>
+      <rect class="d-track" x="60" y="11" width="19" height="5"/>
+      <rect class="d-star" x="82" y="11" width="5" height="5"/>
+      <rect class="d-right" x="94" y="11" width="30" height="5"/>
+      <line class="d-rule" x1="0" y1="21" x2="128" y2="21"/>
+      <line class="d-rule" x1="4" y1="20" x2="4" y2="22"/>
+      <line class="d-rule" x1="43" y1="20" x2="43" y2="22"/>
+      <line class="d-rule" x1="53" y1="20" x2="53" y2="22"/>
+      <line class="d-rule" x1="86" y1="20" x2="86" y2="22"/>
+      <line class="d-rule" x1="94" y1="20" x2="94" y2="22"/>
+      <line class="d-rule" x1="124" y1="20" x2="124" y2="22"/>
+      <text class="d-label" x="4" y="27">4</text>
+      <text class="d-label" x="43" y="27">43</text>
+      <text class="d-label" x="53" y="27">53</text>
+      <text class="d-label" x="86" y="27">86</text>
+      <text class="d-label" x="94" y="27">94</text>
+      <text class="d-label" x="124" y="27">124</text>
+    </svg>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Element</th><th>x</th><th>y</th><th>Value / recipe</th></tr></thead>
+        <tbody>
+          <tr><td>Strip</td><td>0..127</td><td>0..6</td><td>7 rows, white ground, no frame. Ink black only.</td></tr>
+          <tr><td>Cast tally</td><td>4 + 7(n-1), n = 1..6 &rarr; 4..43</td><td>1..5</td><td>6 cells, pitch 7. <code>cur = game_cast_number(state)</code>. Done <code>box(x+1,2,3,3)</code>, current <code>box(x,1,5,5)</code>, upcoming <code>frame(x,1,5,5)</code>.</td></tr>
+          <tr><td>Centre icon</td><td>53..57</td><td>1..5</td><td>5&times;5 XBM: zone on Cast, bait on Wait/Fight, reel on Retrieve.</td></tr>
+          <tr><td>Centre track</td><td>60..78</td><td>1..5</td><td>19 px. Zone: 3 &times; 5&times;5 at 60, 67, 74. Bait / reel: 5 &times; 3&times;5 at 60 + 4i.</td></tr>
+          <tr><td>Perfect star</td><td>82..86</td><td>1..5</td><td>5&times;5 XBM in a fixed slot; blank when hidden so the group never shifts.</td></tr>
+          <tr><td>Coin glyph</td><td>124 - w - 7</td><td>1..5</td><td><code>w = canvas_string_width(buf)</code>. 2 px gap to the digits. Range 94..112 for the tested values.</td></tr>
+          <tr><td>Coin digits</td><td>right edge 123</td><td>0..6</td><td><code>FontSecondary</code>, <code>canvas_draw_str_aligned(c, 124, 0, AlignRight, AlignTop, buf)</code>.</td></tr>
+          <tr><td>Clearance</td><td>any</td><td>7..8</td><td>No ink. Clouds start at y=9; the rod mid joint is clamped at y=8.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="subsection">
+      <h3>Phase rules</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Screen</th><th>Icon</th><th>Track</th><th>Star</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td>ScreenCast</td><td>zone</td><td>3 zone pips; active = 0 below 334, 1 below 667, 2 from 667 (<code>game_power</code>)</td><td>Blink when <code>cast_charging &amp;&amp; game_cast_sweet(state)</code> and <code>(now_ms / 140) % 2 == 0</code></td><td>Never reads <code>cast_perfect</code>; that flag still holds the previous cast's value on this screen.</td></tr>
+            <tr><td>ScreenWait</td><td>bait</td><td>5 charge pips, lit = <code>save.bait_charges</code></td><td>Solid when <code>cast_perfect</code></td><td>First 120 ms (<code>lure_age_ms &lt; 120</code>): current pip pops to 7&times;7. Bite sub-state leaves the strip unchanged.</td></tr>
+            <tr><td>ScreenFight</td><td>bait</td><td>5 charge pips, lit = <code>save.bait_charges</code></td><td>Solid when <code>cast_perfect</code></td><td>Calm: no blink. Tension gauge (rows 52..63) and THRASH bar unchanged.</td></tr>
+            <tr><td>ScreenRetrieve</td><td>reel</td><td>5 reel pips, lit = <code>(progress * 5 + 500) / 1000</code></td><td>Hidden</td><td>Progress 0 at the cast line length, 1000 at <code>REEL_DONE_LINE_MILLI</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="subsection">
+      <h3>Coin formatting</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Coins</th><th>Format</th><th>Example</th><th>Width w</th><th>Coin glyph x</th></tr></thead>
+          <tbody>
+            <tr><td>0..9999</td><td><code>"%lu"</code></td><td>1250</td><td>20 px</td><td>97</td></tr>
+            <tr><td>10000..999999</td><td><code>"%luk"</code> (coins / 1000, floor)</td><td>12500 &rarr; 12k</td><td>13 px</td><td>104</td></tr>
+            <tr><td>999999</td><td><code>"%luk"</code></td><td>999999 &rarr; 999k</td><td>22 px</td><td>95</td></tr>
+            <tr><td>1000000 and up</td><td><code>"1M+"</code></td><td>1000000 &rarr; 1M+</td><td>16 px</td><td>101</td></tr>
+            <tr><td>Worst case</td><td>4 digits</td><td>9999</td><td>23 px</td><td>94 (7 px clear of the star slot)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="subsection">
+      <h3>Animation</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Cue</th><th>Motion</th><th>Timing</th><th>Source</th></tr></thead>
+          <tbody>
+            <tr><td>Pip pop</td><td>Current pip redrawn with a 7&times;7 frame around it (reads as 7&times;7 block)</td><td>First 120 ms of Wait</td><td><code>screen == ScreenWait &amp;&amp; lure_age_ms &lt; 120</code>; matches <code>STRIKE_LOCKOUT_MS</code></td></tr>
+            <tr><td>Sweet blink</td><td>Star on / off</td><td>140 ms on, 140 ms off</td><td><code>cast_charging &amp;&amp; game_cast_sweet &amp;&amp; (now_ms / 140) % 2 == 0</code>; same phase as the landing marker sparks</td></tr>
+            <tr><td>Perfect star</td><td>Appears solid at release, holds for Wait and Fight</td><td>Cast duration</td><td><code>cast_perfect</code>, set in <code>cast_lock()</code></td></tr>
+            <tr><td>Zone pip</td><td>Solid pip moves 0 &rarr; 1 &rarr; 2 with the pull</td><td>Live</td><td><code>game_power()</code> vs <code>ZONE_NEAR_END</code> / <code>ZONE_MID_END</code></td></tr>
+            <tr><td>Reel pips</td><td>Fill 0 &rarr; 5 in equal steps</td><td>Live while reeling</td><td>Line length vs cast line length</td></tr>
+            <tr><td>Coins</td><td>Hard swap when <code>save.coins</code> changes (after a catch, on Result and the next Cast)</td><td>No tick in play</td><td>Optional count-up belongs to the Result card, not the strip</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="subsection">
+      <h3>Layout constraints kept</h3>
+      <ul class="note-list">
+        <li><strong>Rows:</strong> status 0..6, sky 7..17 with waterline 18, water 19..57, seabed 58..63, fight HUD panel 52..63. No bottom hint bar.</li>
+        <li><strong>No collisions:</strong> clouds at y=9, cast arc clamped to y &ge; 8, boat rod mid clamped to y &ge; 8, fish clamped to y &ge; 18, <code>!</code> badge clamped to y &ge; 8. Row 7 is always clear.</li>
+        <li><strong>One alert at a time:</strong> the strip has no persistent motion. The only blink lives in Cast while the sweet window is active and reuses the existing 140 ms landing-marker phase.</li>
+        <li><strong>Pause:</strong> the pause overlay is drawn over the screen after the play frame, so it still hides the strip.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="implementation">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Implementation</p>
+      <h2>Six small edits, about 90 lines of C</h2>
+      <p>The strip is a pure drawing helper: Canvas and GameState only, no furi or storage calls. Geometry is local to the bar, so the scene code and menu screens stay untouched.</p>
+    </div>
+
+    <div class="notes">
+      <ol class="steps">
+        <li><strong>Add the icons.</strong> New header <code>src/render_icons.h</code> with the five 5&times;5 arrays below (25 bytes). Add to <code>tools/gen_sprites.py</code> later if you want all art in one generator; it is not required.</li>
+        <li><strong>Add <code>draw_play_bar()</code>.</strong> Put it in <code>src/render_scene.c</code> next to <code>draw_status()</code> and declare it in <code>src/render_internal.h</code>. Include <code>&lt;stdio.h&gt;</code> for the coin buffer.</li>
+        <li><strong>Add the reel accessor.</strong> <code>game_reel_progress()</code> in <code>src/game_cast.c</code>, declared in <code>src/game.h</code>, following the existing accessor pattern (<code>game_power</code>, <code>game_tension</code>).</li>
+        <li><strong>Swap the four calls.</strong> In <code>src/render_play.c</code>, replace the status block at the top of <code>draw_cast</code>, <code>draw_wait</code>, <code>draw_retrieve</code> and <code>draw_fight</code> with <code>draw_play_bar(canvas, state)</code>. The local <code>left</code>/<code>right</code> buffers and <code>snprintf</code> calls go away. <code>draw_status()</code> then has no callers and can be deleted from <code>render_scene.c</code> and <code>render_internal.h</code>.</li>
+        <li><strong>Verify.</strong> <code>make -s -C emu sim</code>, <code>make -s -C emu smoke</code>, <code>make build</code>. Add a host check that no ink lands in rows 7..8 from the bar and compare coin widths against the table above.</li>
+      </ol>
+
+      <div>
+        <h3>Icons (src/render_icons.h)</h3>
+        <pre class="code"><code>// 5x5 XBM, LSB first per row, one byte per row: 5 bytes each, 25 bytes total.
+static const uint8_t BAR_ICON_COIN[5] = {0x0E, 0x11, 0x15, 0x11, 0x0E}; // ring + centre dot
+static const uint8_t BAR_ICON_STAR[5] = {0x04, 0x0E, 0x1F, 0x0E, 0x0A}; // star_pip (matches catch-card pips)
+static const uint8_t BAR_ICON_BAIT[5] = {0x06, 0x09, 0x06, 0x09, 0x06}; // worm squiggle
+static const uint8_t BAR_ICON_ZONE[5] = {0x0E, 0x11, 0x11, 0x0E, 0x04}; // location pin
+static const uint8_t BAR_ICON_REEL[5] = {0x04, 0x02, 0x1F, 0x02, 0x04}; // left arrow</code></pre>
+      </div>
+
+      <div>
+        <h3>Top bar (src/render_scene.c)</h3>
+        <pre class="code"><code>#include "render_icons.h"
+#include &lt;stdio.h&gt;
+
+static void bar_icon(Canvas* c, const uint8_t* icon, int32_t x, int32_t y) {
+    canvas_set_color(c, ColorBlack);
+    canvas_draw_xbm(c, x, y, 5, 5, icon);
+}
+
+static void bar_pips5(Canvas* c, int32_t x0, uint8_t lit) {
+    for(uint8_t i = 0; i &lt; 5; i++) {
+        int32_t x = x0 + (int32_t)i * 4;
+        if(i &lt; lit) canvas_draw_box(c, x, 1, 3, 5);
+        else canvas_draw_frame(c, x, 1, 3, 5);
+    }
+}
+
+static void bar_zones(Canvas* c, uint8_t zone) {
+    for(uint8_t i = 0; i &lt; 3; i++) {
+        int32_t x = 60 + (int32_t)i * 7;
+        if(i == zone) canvas_draw_box(c, x, 1, 5, 5);
+        else canvas_draw_frame(c, x, 1, 5, 5);
+    }
+}
+
+static void bar_cast_pips(Canvas* c, uint8_t cur, bool pop) {
+    for(uint8_t i = 1; i &lt;= TRIP_CASTS; i++) {
+        int32_t x = 4 + (int32_t)(i - 1) * 7;
+        if(i &lt; cur) canvas_draw_box(c, x + 1, 2, 3, 3);
+        else if(i == cur) canvas_draw_box(c, x, 1, 5, 5);
+        else canvas_draw_frame(c, x, 1, 5, 5);
+        if(pop &amp;&amp; i == cur) canvas_draw_frame(c, x - 1, 0, 7, 7);
+    }
+}
+
+static void bar_coins(Canvas* c, uint32_t coins) {
+    char buf[12];
+    if(coins &lt; 10000u) snprintf(buf, sizeof(buf), "%lu", (unsigned long)coins);
+    else if(coins &lt; 1000000u) snprintf(buf, sizeof(buf), "%luk", (unsigned long)(coins / 1000u));
+    else snprintf(buf, sizeof(buf), "1M+");
+    canvas_set_color(c, ColorBlack);
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_str_aligned(c, 124, 0, AlignRight, AlignTop, buf);
+    int32_t w = (int32_t)canvas_string_width(c, buf);
+    bar_icon(c, BAR_ICON_COIN, 124 - w - 7, 1);
+}
+
+// Rows 0..6. Call at the top of draw_cast / draw_wait / draw_fight / draw_retrieve.
+void draw_play_bar(Canvas* canvas, const GameState* state) {
+    uint8_t cur = game_cast_number(state);
+    bool pop = state-&gt;screen == ScreenWait &amp;&amp; state-&gt;lure_age_ms &lt; 120;
+    canvas_set_color(canvas, ColorBlack);
+    bar_cast_pips(canvas, cur, pop);
+
+    switch(state-&gt;screen) {
+    case ScreenCast: {
+        int32_t p = game_power(state);
+        uint8_t zone = (uint8_t)(p &lt; ZONE_NEAR_END ? 0 : (p &lt; ZONE_MID_END ? 1 : 2));
+        bar_icon(canvas, BAR_ICON_ZONE, 53, 1);
+        bar_zones(canvas, zone);
+        if(state-&gt;cast_charging &amp;&amp; game_cast_sweet(state) &amp;&amp;
+           ((state-&gt;now_ms / 140u) % 2u) == 0) {
+            bar_icon(canvas, BAR_ICON_STAR, 82, 1);
+        }
+        break;
+    }
+    case ScreenRetrieve: {
+        int32_t prog = game_reel_progress(state); // 0..1000
+        uint8_t lit = (uint8_t)((prog * 5 + 500) / 1000);
+        bar_icon(canvas, BAR_ICON_REEL, 53, 1);
+        bar_pips5(canvas, 60, lit);
+        break;
+    }
+    default: { // ScreenWait, ScreenFight
+        bar_icon(canvas, BAR_ICON_BAIT, 53, 1);
+        bar_pips5(canvas, 60, state-&gt;save.bait_charges);
+        if(state-&gt;cast_perfect) bar_icon(canvas, BAR_ICON_STAR, 82, 1);
+        break;
+    }
+    }
+    bar_coins(canvas, state-&gt;save.coins);
+}</code></pre>
+      </div>
+
+      <div>
+        <h3>Reel progress accessor (src/game_cast.c, declared in src/game.h)</h3>
+        <pre class="code"><code>// 0 = line still at the cast line length, 1000 = at the rod-tip threshold.
+int32_t game_reel_progress(const GameState* state) {
+    int64_t dx = (int64_t)(state-&gt;float_x - ROD_TIP_X) * MILLI;
+    int64_t dy = (int64_t)(WATER_Y - ROD_TIP_Y) * MILLI;
+    int32_t total = (int32_t)isqrt_u64((uint64_t)(dx * dx + dy * dy));
+    int32_t done = REEL_DONE_LINE_MILLI;
+    if(total &lt;= done) return 1000;
+    int32_t prog = (total - state-&gt;lure_line_len_milli) * 1000 / (total - done);
+    if(prog &lt; 0) prog = 0;
+    if(prog &gt; 1000) prog = 1000;
+    return prog;
+}</code></pre>
+      </div>
+
+      <div>
+        <h3>render_play.c call sites</h3>
+        <pre class="code"><code>// draw_cast, draw_wait, draw_retrieve, draw_fight: replace the top block.
+-    char left[24];
+-    char right[24];
+-    snprintf(left, sizeof(left), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
+-    snprintf(right, sizeof(right), "COINS %lu", (unsigned long)state-&gt;save.coins);
+-    draw_status(canvas, left, right);
++    draw_play_bar(canvas, state);
+
+// draw_retrieve was: draw_status(canvas, "REEL IN", right);
+// draw_fight was:   draw_status(canvas, "FIGHT", right);</code></pre>
+      </div>
+
+      <div>
+        <h3>Risks and edge cases</h3>
+        <ul class="note-list">
+          <li><strong>Stale flag on Cast.</strong> <code>cast_perfect</code> keeps the previous cast's value on ScreenCast. The bar must not read it there; only the live <code>game_cast_sweet()</code> while charging drives the star.</li>
+          <li><strong>Wide coin values.</strong> Without the k / 1M+ rule, a 5-digit amount would reach the star slot. With the rule the right group is at most 30 px wide (coin at x=94 for 9999, digits end at x=123).</li>
+          <li><strong>Proportional digits.</strong> FontSecondary digit 1 is 2 px wide and the rest are 5 px; never assume a fixed per-digit width. Measure the whole buffer with <code>canvas_string_width()</code>.</li>
+          <li><strong>Reel start length.</strong> The accessor measures against the cast's nominal line length. If the player pays out line with Down before reeling, the bar reads 0 until the extra line is back inside the nominal length. Store the entry length in GameState only if exact progress after payout is required.</li>
+          <li><strong>Pop timing.</strong> <code>lure_age_ms &lt; 120</code> only holds right after <code>cast_lock()</code>. Returning to Wait from Retrieve keeps a large age, so the ring does not replay.</li>
+          <li><strong>Bite.</strong> No change to the strip in the bite sub-state; the <code>!</code> badge stays the only alert cue.</li>
+          <li><strong>Drawing cost.</strong> Per frame: one short FontSecondary string, five 5&times;5 XBM blits, and under twenty box/frame calls. Replacing <code>canvas_draw_xbm</code> with row runs is optional if device profiling ever shows cost; the existing fish already use XBM at 12&times;5.</li>
+          <li><strong>No new dependencies.</strong> Only <code>&lt;gui/canvas.h&gt;</code> types and the existing game accessors; render modules keep their no-furi rule.</li>
+        </ul>
+      </div>
+
+      <div>
+        <h3>Verification done for this page</h3>
+        <ul class="note-list">
+          <li>All 22 full frames and 43 bar strips were rendered from the current source at commit <code>ed6c3c0</code> through the host Canvas shim and vendored u8g2; Before frames call <code>game_draw()</code>, After frames call the same scene code with the Tally bar, and explorer scenes use an empty bar.</li>
+          <li>The browser compositor (<code>TopBar.drawBar</code>) was compared against 38 C bar frames and matched pixel for pixel on rows 0..7: casts 1..6, 9 coin values, bait 0..5, luck on/off, the stale-flag case, pip pop, 6 zone/sweet states plus blink-off, and reel 0..5.</li>
+          <li>Every bar frame was checked to have no ink in row 7; all strip frames draw only rows 0..6.</li>
+          <li>Not run here: device frame timing and the ufbt build. No source files were modified for this research direction.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>Pocket Angler &middot; Direction 05 &middot; Play-screen top bar. Frames are 128&times;64 1-bit, framebuffer layout <code>fb[(y &gt;&gt; 3) * 128 + x]</code>, bit <code>y &amp; 7</code>, 1 = ink.</p>
+    <p>Measurements and frames: host shim <code>emu/shim/canvas.c</code> + vendored u8g2, source commit <code>ed6c3c0</code>. Companion docs: <code>docs/ui-research/duskwick-research.md</code>, <code>docs/ui-design-ideas.md</code>.</p>
+  </div>
+</footer>
+
+<script>
+(function (global) {
+  'use strict';
+  var ICONS = {"coin": {"w": 5, "h": 5, "rows": [".###.", "#...#", "#.#.#", "#...#", ".###."], "bytes": [14, 17, 21, 17, 14], "desc": "Coins counter, drawn left of the FontSecondary digits."}, "star": {"w": 5, "h": 5, "rows": ["..#..", ".###.", "#####", ".###.", ".#.#."], "bytes": [4, 14, 31, 14, 10], "desc": "Perfect-cast luck flag (solid) / sweet-window cue (blinks, 140 ms)."}, "bait": {"w": 5, "h": 5, "rows": [".##..", "#..#.", ".##..", "#..#.", ".##.."], "bytes": [6, 9, 6, 9, 6], "desc": "Bait charges, drawn left of five 3x5 charge pips."}, "zone": {"w": 5, "h": 5, "rows": [".###.", "#...#", "#...#", ".###.", "..#.."], "bytes": [14, 17, 17, 14, 4], "desc": "Cast zone / habitat, drawn left of three 5x5 zone pips."}, "reel": {"w": 5, "h": 5, "rows": ["..#..", ".#...", "#####", ".#...", "..#.."], "bytes": [4, 2, 31, 2, 4], "desc": "Retrieve, drawn left of five 3x5 reel-progress pips."}, "stamina": {"w": 5, "h": 5, "rows": ["##.##", "#####", "#####", ".###.", "..#.."], "bytes": [27, 31, 31, 14, 4], "desc": "Fish bursts left (concept C alternative), left of five 3x5 pips."}, "rod": {"w": 5, "h": 5, "rows": ["....#", "...#.", "..#..", ".#...", "##..."], "bytes": [16, 8, 4, 2, 3], "desc": "Rod tier mark (rejected Rig concept)."}, "line": {"w": 5, "h": 5, "rows": ["#####", "#...#", "#...#", "#...#", "#####"], "bytes": [31, 17, 17, 17, 31], "desc": "Line tier mark (rejected Rig concept)."}, "coin_glint": {"w": 5, "h": 5, "rows": ["..#..", "..##.", "#####", ".###.", "..#.."], "bytes": [4, 12, 31, 14, 4], "desc": "Alternative coin: disc with glint; too close to the star silhouette."}, "spark": {"w": 5, "h": 5, "rows": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"], "bytes": [17, 10, 4, 10, 17], "desc": "Alternative perfect-cast sparkle; reads as an X at 1x."}, "anchor": {"w": 5, "h": 5, "rows": ["..#..", ".###.", "..#..", "#.#.#", ".###."], "bytes": [4, 14, 4, 21, 14], "desc": "Alternative habitat glyph; reads as a second boat/anchor in the scene."}};
+  var GLYPHS = {"0": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."]}, "1": {"w": 2, "dx": 3, "rows": [".#", "##", ".#", ".#", ".#", ".#", ".#"]}, "2": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"]}, "3": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "....#", "..##.", "....#", "#...#", ".###."]}, "4": {"w": 5, "dx": 6, "rows": ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."]}, "5": {"w": 5, "dx": 6, "rows": ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."]}, "6": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "#....", "####.", "#...#", "#...#", ".###."]}, "7": {"w": 5, "dx": 6, "rows": ["#####", "....#", "....#", "...#.", "...#.", "..#..", "..#.."]}, "8": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."]}, "9": {"w": 5, "dx": 6, "rows": [".###.", "#...#", "#...#", ".####", "....#", "#...#", ".###."]}, "k": {"w": 4, "dx": 5, "rows": ["#...", "#...", "#..#", "#.#.", "##..", "#.#.", "#..#"]}, "M": {"w": 7, "dx": 8, "rows": ["#.....#", "##...##", "#.#.#.#", "#..#..#", "#.....#", "#.....#", "#.....#"]}, "+": {"w": 5, "dx": 6, "rows": [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."]}};
+  var W = 128;
+
+  function pxSet(px, x, y) {
+    if (x >= 0 && x < W && y >= 0 && y < 64) px[y * W + x] = 1;
+  }
+  function icon(px, name, x, y) {
+    var ic = ICONS[name];
+    for (var r = 0; r < ic.h; r++) {
+      var row = ic.rows[r];
+      for (var c = 0; c < ic.w; c++) if (row[c] === '#') pxSet(px, x + c, y + r);
+    }
+  }
+  function box(px, x, y, w, h) {
+    for (var j = 0; j < h; j++) for (var i = 0; i < w; i++) pxSet(px, x + i, y + j);
+  }
+  function frame(px, x, y, w, h) {
+    for (var i = 0; i < w; i++) { pxSet(px, x + i, y); pxSet(px, x + i, y + h - 1); }
+    for (var j = 0; j < h; j++) { pxSet(px, x, y + j); pxSet(px, x + w - 1, y + j); }
+  }
+  // u8g2 FontSecondary advance width: glyph dx values from the SDK font table.
+  function textWidth(s) {
+    var w = 0;
+    for (var i = 0; i < s.length; i++) w += GLYPHS[s[i]].dx;
+    var last = GLYPHS[s[s.length - 1]];
+    return w - (last.dx - last.w); // u8g2 trims the last glyph's right gap
+  }
+  function drawTextRight(px, s, xRight, y) {
+    var pen = xRight - textWidth(s);
+    for (var i = 0; i < s.length; i++) {
+      var g = GLYPHS[s[i]];
+      for (var r = 0; r < g.rows.length; r++) {
+        var row = g.rows[r];
+        for (var c = 0; c < row.length; c++) if (row[c] === '#') pxSet(px, pen + c, y + r);
+      }
+      pen += g.dx;
+    }
+  }
+  function formatCoins(n) {
+    if (n < 10000) return String(n);
+    if (n < 1000000) return Math.floor(n / 1000) + 'k';
+    return '1M+';
+  }
+
+  // Recommended Concept A ("Tally") top bar onto a 128x64 ink map (1 = ink).
+  // st: {phase:'cast'|'wait'|'fight'|'retrieve', casts:1..6, coins, bait:0..5,
+  //      perfect:bool, zone:0..2, sweet:bool, sweetVisible:bool, reel:0..5, pop:bool}
+  function drawBar(px, st) {
+    var cur = Math.max(1, Math.min(6, st.casts | 0));
+    for (var i = 1; i <= 6; i++) {
+      var x = 4 + (i - 1) * 7;
+      if (i < cur) box(px, x + 1, 2, 3, 3);
+      else if (i === cur) box(px, x, 1, 5, 5);
+      else frame(px, x, 1, 5, 5);
+    }
+    if (st.pop) frame(px, 4 + (cur - 1) * 7 - 1, 0, 7, 7);
+
+    if (st.phase === 'cast') {
+      icon(px, 'zone', 53, 1);
+      var zone = Math.max(0, Math.min(2, st.zone | 0));
+      for (var z = 0; z < 3; z++) {
+        var zx = 60 + z * 7;
+        if (z === zone) box(px, zx, 1, 5, 5); else frame(px, zx, 1, 5, 5);
+      }
+      if (st.sweet && st.sweetVisible !== false) icon(px, 'star', 82, 1);
+    } else if (st.phase === 'retrieve') {
+      icon(px, 'reel', 53, 1);
+      var lit = Math.max(0, Math.min(5, st.reel | 0));
+      for (var k = 0; k < 5; k++) {
+        var rx = 60 + k * 4;
+        if (k < lit) box(px, rx, 1, 3, 5); else frame(px, rx, 1, 3, 5);
+      }
+    } else {
+      icon(px, 'bait', 53, 1);
+      var bait = Math.max(0, Math.min(5, st.bait | 0));
+      for (var b = 0; b < 5; b++) {
+        var bx = 60 + b * 4;
+        if (b < bait) box(px, bx, 1, 3, 5); else frame(px, bx, 1, 3, 5);
+      }
+      if (st.perfect) icon(px, 'star', 82, 1);
+    }
+
+    var cs = formatCoins(st.coins);
+    var cw = textWidth(cs);
+    icon(px, 'coin', 124 - cw - 7, 1);
+    drawTextRight(px, cs, 124, 0);
+  }
+
+  function powerZone(power) {
+    return power < 334 ? 0 : (power < 667 ? 1 : 2);
+  }
+  function castIsSweet(power) {
+    var zone = powerZone(power);
+    var sweet = [200, 500, 880][zone];
+    return power >= sweet - 70 && power <= sweet + 70;
+  }
+
+  var api = {
+    ICONS: ICONS,
+    GLYPHS: GLYPHS,
+    drawBar: drawBar,
+    textWidth: textWidth,
+    formatCoins: formatCoins,
+    powerZone: powerZone,
+    castIsSweet: castIsSweet
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.TopBar = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var FRAMES = {"full":{"before_cast":"AAAAAD5BQUEiAH4JCQl+ACZJSUkyAAEBfwEBAAAAAn8AQCAQCAQCAQA+SUlJMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5BQUEiAD5BQUE+AH8AfwQIEH8AJklJSTIAAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDA/v///87IxMTCwcHBgYGAAAAAAAAAAAAAAAEAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HBAAAAAAAAAAgAAAwEDAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQUFBQMDAwFBwUEDAwMFBQUBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAACAAIDAwICAgAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAACAgICAgAAAAAAAAAAAAAAAEDgAEDg4PDw4KBAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAQOAAQODg8fLho0cHAwMCAQAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAIGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAABIVBwcPj4cCBQIAAAgYGBgYGBgYGAAAAAAAAAAAAIFBwcHBwICAgcAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","after_cast":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4+Pj4+AAA+IiIiPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDA/v///87IxMTCwcHBgYGAAAAAAAAAAAAAAAEAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HBAAAAAAAAAAgAAAwEDAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQUFBQMDAwFBwUEDAwMFBQUBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAACAAIDAwICAgAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAACAgICAgAAAAAAAAAAAAAAAEDgAEDg4PDw4KBAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAQOAAQODg8fLho0cHAwMCAQAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAIGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAABIVBwcPj4cCBQIAAAgYGBgYGBgYGAAAAAAAAAAAAIFBwcHBwICAgcAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","before_wait":"AAAAAD5BQUEiAH4JCQl+ACZJSUkyAAEBfwEBAAAAAn8AQCAQCAQCAQA+SUlJMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5BQUEiAD5BQUE+AH8AfwQIEH8AJklJSTIAAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","after_wait":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","before_fight":"AAAAAH8JCQkBAH8APkFBSToAfwgICH8AAQF/AQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5BQUEiAH4JCQl+ACZJSUkyAAEBfwEBAAAAAn8AQCAQCAQCAQA+SUlJMgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQ0NDIiIiICAgICAgIOMAAAAAA///////////9/QH9/f8B7+/vAf8B7c2tc/8D7e3tA/+zbW1tm/8B7+/vAf9B////AX9/f3//AW1tbX3//f0B/f3///+DfX1ti/+DfX19g/////////8AAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMP8QEBAQHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwQEAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR7gAAAAAAAEBAQEBAQAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgIAAAAAAAAAAAAAIFBwcPj/eOBQIABAoEAAAAgUCAMCAwICAgIAAAAAACBwACBwcPj4cFAgAAAAAAAAAAAAAAAAAAICQuICQuLg8PDgoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgAAAAAAAABAoODg8PDgQKBAAAAAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAECAA4EBAQODg4OCgQAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBgYCAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH9BXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQX8AAAAAAAAAAA==","after_fight":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQ0NDIiIiICAgICAgIOMAAAAAA///////////9/QH9/f8B7+/vAf8B7c2tc/8D7e3tA/+zbW1tm/8B7+/vAf9B////AX9/f3//AW1tbX3//f0B/f3///+DfX1ti/+DfX19g/////////8AAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMP8QEBAQHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwQEAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR7gAAAAAAAEBAQEBAQAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgIAAAAAAAAAAAAAIFBwcPj/eOBQIABAoEAAAAgUCAMCAwICAgIAAAAAACBwACBwcPj4cFAgAAAAAAAAAAAAAAAAAAICQuICQuLg8PDgoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgAAAAAAAABAoODg8PDgQKBAAAAAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAECAA4EBAQODg4OCgQAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBgYCAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH9BXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQX8AAAAAAAAAAA==","before_retrieve":"AAAAAH8JGSlGAH9JSUlBAH9JSUlBAH9AQEBAAAAAfwB/BAgQfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5BQUEiAD5BQUE+AH8AfwQIEH8AJklJSTIAAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAwwwQECAAAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAUGBgQEDAwUFBQUFBR0VHQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAgACAwMCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgCEjo6fn46KBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQODi8vLioEECAQMHBwMDAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAABAYCAgICBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","after_retrieve":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAwwwQECAAAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAUGBgQEDAwUFBQUFBR0VHQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAgACAwMCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgCEjo6fn46KBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQODi8vLioEECAQMHBwMDAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAABAYCAgICBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","scene_cast_charge":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgIDA/v///87IxMTCwcHBgYGAAAAAAAAAAAAAAAEAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HBAAAAAAAAAAgAAAwEDAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQUFBQMDAwFBwUEDAwMFBQUBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAACAAIDAwICAgAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAACAgICAgAAAAAAAAAAAAAAAEDgAEDg4PDw4KBAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAQOAAQODg8fLho0cHAwMCAQAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAIGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAABIVBwcPj4cCBQIAAAgYGBgYGBgYGAAAAAAAAAAAAIFBwcHBwICAgcAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","scene_cast_idle":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQAAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAICAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAACAgICAgICAAAAACBwACBwcPj4cFAgAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAIDAAIDCxeLnz0+HBwUCAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAIGBgYGBgYGBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGBgYGBgAAAAAEAAAEBAwMBAQAAAAAAAAAAABAoODh8fLmRqZGBgYGBgAAAAAAAAAAAAAAAAAAABAoODg4OBAQEDgAAAIGBgYGBgYGBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","scene_wait":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","scene_fight":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQ0NDIiIiICAgICAgIOMAAAAAA///////////9/QH9/f8B7+/vAf8B7c2tc/8D7e3tA/+zbW1tm/8B7+/vAf9B////AX9/f3//AW1tbX3//f0B/f3///+DfX1ti/+DfX19g/////////8AAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMP8QEBAQHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwQEAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR7gAAAAAAAEBAQEBAQAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgIAAAAAAAAAAAAAIFBwcPj/eOBQIABAoEAAAAgUCAMCAwICAgIAAAAAACBwACBwcPj4cFAgAAAAAAAAAAAAAAAAAAICQuICQuLg8PDgoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgAAAAAAAABAoODg8PDgQKBAAAAAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAECAA4EBAQODg4OCgQAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBgYCAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH9BXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQX8AAAAAAAAAAA==","scene_retrieve":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAwwwQECAAAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAUGBgQEDAwUFBQUFBR0VHQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAgACAwMCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgCEjo6fn46KBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQODi8vLioEECAQMHBwMDAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAABAYCAgICBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_b_cast":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAABQqKhQAAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDA/v///87IxMTCwcHBgYGAAAAAAAAAAAAAAAEAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HBAAAAAAAAAAgAAAwEDAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQUFBQMDAwFBwUEDAwMFBQUBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAACAAIDAwICAgAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAACAgICAgAAAAAAAAAAAAAAAEDgAEDg4PDw4KBAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAQOAAQODg8fLho0cHAwMCAQAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAIGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAABIVBwcPj4cCBQIAAAgYGBgYGBgYGAAAAAAAAAAAAIFBwcHBwICAgcAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_c_cast":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAAwSMhIMAAA+IiIiPgAAPj4+Pj4AAD4iIiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDA/v///87IxMTCwcHBgYGAAAAAAAAAAAAAAAEAAAAAAAAAAAA8Pj4+PD4/Pz8+Pj4+HBAAAAAAAAAAgAAAwEDAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQEBAQEBAQEBAQEBAQEBAQEBwQEBAQEBAQEBAQUFBQMDAwFBwUEDAwMFBQUBAQEBAQEBAQEBAQEBAcEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAACAAIDAwICAgAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQEBAQEAAAAAAAAAAAAAAAAAAAAAAACAgICAgAAAAAAAAAAAAAAAEDgAEDg4PDw4KBAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAQOAAQODg8fLho0cHAwMCAQAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAIGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAQEAAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAABIVBwcPj4cCBQIAAAgYGBgYGBgYGAAAAAAAAAAAAIFBwcHBwICAgcAAAAAAAAAAAAgYGBgYGBgYGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_b_wait":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAABQqKhQAAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_c_wait":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAABQqKhQAAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_c_fight":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAA4ePB4OAAA+Pj4APj4+AD4iPgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQ0NDIiIiICAgICAgIOMAAAAAA///////////9/QH9/f8B7+/vAf8B7c2tc/8D7e3tA/+zbW1tm/8B7+/vAf9B////AX9/f3//AW1tbX3//f0B/f3///+DfX1ti/+DfX19g/////////8AAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMP8QEBAQHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwQEAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAR7gAAAAAAAEBAQEBAQAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEBAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgIAAAAAAAAAAAAAIFBwcPj/eOBQIABAoEAAAAgUCAMCAwICAgIAAAAAACBwACBwcPj4cFAgAAAAAAAAAAAAAAAAAAICQuICQuLg8PDgoEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgAAAAAAAABAoODg8PDgQKBAAAAAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAECAA4EBAQODg4OCgQAAAABAQGBgYGBgYCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBgYCAgICAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH9BXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQX8AAAAAAAAAAA==","concept_b_retrieve":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAAAAAAAAgcKggIAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAwwwQECAAAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAUGBgQEDAwUFBQUFBR0VHQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAgACAwMCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgCEjo6fn46KBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQODi8vLioEECAQMHBwMDAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAABAYCAgICBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_c_retrieve":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAAAAAAAAgcKggIAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAwwwQECAAAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAUGBgQEDAwUFBQUFBR0VHQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAgACAwMCAgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEDgCEjo6fn46KBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQODi8vLioEECAQMHBwMDAgEAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgICAgICAAAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAABAYCAgICBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQFBiQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","concept_rig_wait":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAIDAIBAIAAD4+PgA+Pj4APiI+AAA+IiIiPgAAPj4+AD4+PgA+Pj4AAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA==","hero_wait":"AAAAAAAcHBwAAAAAHBwcAAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APj4+AD4iPgAAAAg8HjwIAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgAnRUVFOQA+UUlFPgAAAAAAAAAAAAAAAACAgIDAwP7////O0NDQyMjIiISEBAICAgIBAQYIECBAgAAAAAAAAAAAAAAAADw+Pj48Pj8/Pz4+Pj4cAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMDAwMDAwMDQ8PBw8PDw8PDw8PDw8PDw8HDw8PDQwMDAwMDAQEBAQFBgQMFBQkJEREhISEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAABAQICBAQEBAgICAwUFBQUNJCwgMDAgACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQEBAQEBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQOAAQOjp+fjoqEgAAAAAAAAAAAAAAAAAAAAAAAAAAAABA4ABA4ODw8uChQgMDBwcDAQIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAIGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAACBQcHD4+HAgUCAAAAAAAAAAAAEBAICAgIGBgYCChQcHBwcCAgIHAAAAAAAAAAAAAAAAAAAAAAAAAYGBgYGBgYGAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBAQEFAQEBCQEBAQEFAQEBCQEBAQEHBwcHCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQHBCQHBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQ0NDQ0NAQEFAQEBCQEBAQEFAQEBCQEBAQEFAQEBCQEBA=="},"strip":{"m_cast1":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_cast2":"AAAAAAAcHBwAAAA+Pj4+PgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_cast3":"AAAAAAAcHBwAAAAAHBwcAAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_cast4":"AAAAAAAcHBwAAAAAHBwcAAAAABwcHAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_cast5":"AAAAAAAcHBwAAAAAHBwcAAAAABwcHAAAAAAcHBwAAAA+Pj4+PgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_cast6":"AAAAAAAcHBwAAAAAHBwcAAAAABwcHAAAAAAcHBwAAAAAHBwcAAAAPj4+Pj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_coins_0":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAA+UUlFPgAAAAA=","m_coins_5":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQAAAAA=","m_coins_42":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAYFBJ/EABCYVFJRgAAAAA=","m_coins_520":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_coins_999":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAmSUlJPgAmSUlJPgAmSUlJPgAAAAA=","m_coins_1250":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgAnRUVFOQA+UUlFPgAAAAA=","m_coins_9999":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAABwiKiIcAAAmSUlJPgAmSUlJPgAmSUlJPgAmSUlJPgAAAAA=","m_coins_12500":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAAAAAAAAcIioiHAAAAn8AQmFRSUYAfxAoRAAAAAA=","m_coins_999999":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAcIioiHAAAJklJST4AJklJST4AJklJST4AfxAoRAAAAAA=","m_bait0":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPiI+AD4iPgA+Ij4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_bait1":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4iPgA+Ij4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_bait2":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Ij4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_bait3":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_bait4":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APj4+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_bait5":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APj4+AD4+PgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_luck_off":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_luck_on":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_cast_stale":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAACfwBCYVFJRgA+UUlFPgAAAAA=","m_pip_pop":"AAAAf39/f39/fwA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAUKioUAAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone0":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone0_sweet":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPj4+Pj4AAD4iIiI+AAA+IiIiPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone1":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4+Pj4+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone1_sweet":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4+Pj4+AAA+IiIiPgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone2":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4iIiI+AAA+Pj4+PgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_zone2_sweet":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4iIiI+AAA+Pj4+PgAAAAg8HjwIAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_sweet_blinkoff":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAMEjISDAAAPiIiIj4AAD4+Pj4+AAA+IiIiPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel0":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPiI+AD4iPgA+Ij4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel1":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4iPgA+Ij4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel2":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4+PgA+Ij4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel3":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4+PgA+Pj4APiI+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel4":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4+PgA+Pj4APj4+AD4iPgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_reel5":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAAAAAAAAIHCoICAAAPj4+AD4+PgA+Pj4APj4+AD4+PgAAAAAAAAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_stamina0":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAA4ePB4OAAA+Ij4APiI+AD4iPgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_stamina1":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAA4ePB4OAAA+Pj4APiI+AD4iPgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_stamina2":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAA4ePB4OAAA+Pj4APj4+AD4iPgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_stamina3":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAIPB48CAAAAAAAAA4ePB4OAAA+Pj4APj4+AD4+PgA+Ij4APiI+AAAAAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA=","m_rig":"AAAAAD4+Pj4+AAA+IiIiPgAAPiIiIj4AAD4iIiI+AAA+IiIiPgAAPiIiIj4AAAAAIDAIBAIAAD4+PgA+Pj4APiI+AAA+IiIiPgAAPj4+AD4+PgA+Pj4AAAAAAAAAAAAAAAAAABwiKiIcAAAnRUVFOQBCYVFJRgA+UUlFPgAAAAA="}};
+  var TB = window.TopBar;
+
+  var MODES = {
+    paper: { ink: '#0f1211', paper: '#eef0ec' },
+    amber: { ink: '#fe8a2c', paper: '#140d05' }
+  };
+  var lcdMode = 'paper';
+
+  function rgbOf(hex) {
+    return [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16)
+    ];
+  }
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  var fullCache = {};
+  var stripCache = {};
+  function fullPx(name) {
+    if (!fullCache[name]) {
+      var fb = b64ToBytes(FRAMES.full[name]);
+      var px = new Uint8Array(128 * 64);
+      for (var y = 0; y < 64; y++) {
+        var base = (y >> 3) * 128;
+        var bit = 1 << (y & 7);
+        var row = y * 128;
+        for (var x = 0; x < 128; x++) px[row + x] = (fb[base + x] & bit) ? 1 : 0;
+      }
+      fullCache[name] = px;
+    }
+    return fullCache[name];
+  }
+  function stripPx(name) {
+    if (!stripCache[name]) {
+      var bin = b64ToBytes(FRAMES.strip[name]);
+      var px = new Uint8Array(128 * 8);
+      for (var y = 0; y < 8; y++) {
+        for (var x = 0; x < 128; x++) px[y * 128 + x] = (bin[x] >> y) & 1;
+      }
+      stripCache[name] = px;
+    }
+    return stripCache[name];
+  }
+
+  function paintArray(canvas, px, w, h) {
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    canvas._px = px;
+    canvas._w = w;
+    canvas._h = h;
+    var mode = MODES[lcdMode];
+    var ink = rgbOf(mode.ink);
+    var paper = rgbOf(mode.paper);
+    var img = ctx.createImageData(w, h);
+    var d = img.data;
+    for (var i = 0; i < w * h; i++) {
+      var c = px[i] ? ink : paper;
+      var o = i * 4;
+      d[o] = c[0];
+      d[o + 1] = c[1];
+      d[o + 2] = c[2];
+      d[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function repaintCanvas(canvas) {
+    if (canvas._px) paintArray(canvas, canvas._px, canvas._w, canvas._h);
+  }
+
+  // -------------------------------------------------------------------------
+  // Icon sheet (built from the same data the compositor uses)
+  // -------------------------------------------------------------------------
+  var ICON_GROUPS = [
+    {
+      title: 'Recommended set: 5 icons, 25 bytes',
+      note: 'All 5\u00d75 XBM, LSB first per row, one byte per row. Icons sit at y=1..5 inside the 7 px strip. Pips are primitives and add no bytes.',
+      icons: ['coin', 'star', 'bait', 'zone', 'reel']
+    },
+    {
+      title: 'Alternatives and rejected glyphs',
+      note: 'Kept for comparison. stamina belongs to Concept C; rod and line belong to the rejected Rig centre; the others failed the 1\u00d7 read test.',
+      icons: ['stamina', 'rod', 'line', 'coin_glint', 'spark', 'anchor']
+    }
+  ];
+  var ICON_LABELS = {
+    coin: 'coin',
+    star: 'star',
+    bait: 'bait',
+    zone: 'zone',
+    reel: 'reel',
+    stamina: 'stamina (Concept C)',
+    rod: 'rod (Rig, rejected)',
+    line: 'line (Rig, rejected)',
+    coin_glint: 'coin_glint (rejected)',
+    spark: 'spark (rejected)',
+    anchor: 'anchor (rejected)'
+  };
+
+  function buildIcons() {
+    var root = document.getElementById('iconGroups');
+    if (!root) return;
+    ICON_GROUPS.forEach(function (group) {
+      var sec = document.createElement('div');
+      sec.className = 'icon-group';
+      var h = document.createElement('h3');
+      h.textContent = group.title;
+      var note = document.createElement('p');
+      note.className = 'icon-note';
+      note.textContent = group.note;
+      var grid = document.createElement('div');
+      grid.className = 'icon-grid';
+      group.icons.forEach(function (name) {
+        var ic = TB.ICONS[name];
+        var card = document.createElement('article');
+        card.className = 'icon-card';
+        var cv = document.createElement('canvas');
+        cv.width = ic.w;
+        cv.height = ic.h;
+        cv.className = 'lcd-icon';
+        cv.setAttribute('aria-label', name + ' icon, ' + ic.w + ' by ' + ic.h + ' pixels');
+        var px = new Uint8Array(ic.w * ic.h);
+        for (var r = 0; r < ic.h; r++) {
+          for (var c = 0; c < ic.w; c++) px[r * ic.w + c] = ic.rows[r][c] === '#' ? 1 : 0;
+        }
+        paintArray(cv, px, ic.w, ic.h);
+        var body = document.createElement('div');
+        var h4 = document.createElement('h4');
+        h4.textContent = (ICON_LABELS[name] || name) + ' ';
+        var span = document.createElement('span');
+        span.textContent = ic.w + '\u00d7' + ic.h + ' \u00b7 ' + ic.bytes.length + ' B';
+        h4.appendChild(span);
+        var desc = document.createElement('p');
+        desc.textContent = ic.desc || '';
+        var pre = document.createElement('pre');
+        pre.textContent = ic.rows.join('\n');
+        var code = document.createElement('code');
+        code.textContent = ic.bytes.map(function (b) {
+          return '0x' + b.toString(16).toUpperCase().padStart(2, '0');
+        }).join(', ');
+        body.appendChild(h4);
+        body.appendChild(desc);
+        body.appendChild(pre);
+        body.appendChild(code);
+        card.appendChild(cv);
+        card.appendChild(body);
+        grid.appendChild(card);
+      });
+      sec.appendChild(h);
+      sec.appendChild(note);
+      sec.appendChild(grid);
+      root.appendChild(sec);
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Static frames and strips
+  // -------------------------------------------------------------------------
+  buildIcons();
+  Array.prototype.forEach.call(document.querySelectorAll('canvas[data-full]'), function (c) {
+    paintArray(c, fullPx(c.dataset.full), 128, 64);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('canvas[data-strip]'), function (c) {
+    paintArray(c, stripPx(c.dataset.strip), 128, 8);
+  });
+
+  // -------------------------------------------------------------------------
+  // Interactive explorer
+  // -------------------------------------------------------------------------
+  var state = {
+    phase: 'wait',
+    casts: 3,
+    coins: 1250,
+    bait: 4,
+    perfect: true,
+    power: 500,
+    reel: 3,
+    sweetVisible: true
+  };
+  var PHASE_LABEL = { cast: 'Cast', wait: 'Wait', fight: 'Fight', retrieve: 'Retrieve' };
+  var ZONE_LABEL = ['near', 'mid', 'far'];
+
+  var el = {
+    canvas: document.getElementById('explorerCanvas'),
+    caption: document.getElementById('explorerCaption'),
+    phaseOut: document.getElementById('phaseOut'),
+    casts: document.getElementById('castsInput'),
+    castsOut: document.getElementById('castsOut'),
+    coins: document.getElementById('coinsInput'),
+    coinsOut: document.getElementById('coinsOut'),
+    bait: document.getElementById('baitInput'),
+    baitOut: document.getElementById('baitOut'),
+    perfect: document.getElementById('perfectInput'),
+    power: document.getElementById('powerInput'),
+    powerOut: document.getElementById('powerOut'),
+    reel: document.getElementById('reelInput'),
+    reelOut: document.getElementById('reelOut')
+  };
+  var phaseBtns = Array.prototype.slice.call(document.querySelectorAll('#barControls [data-phase]'));
+  var coinChips = Array.prototype.slice.call(document.querySelectorAll('#barControls [data-coin]'));
+  var fields = Array.prototype.slice.call(document.querySelectorAll('#barControls .field[data-needs]'));
+
+  function barState() {
+    var cast = state.phase === 'cast';
+    return {
+      phase: state.phase,
+      casts: state.casts,
+      coins: state.coins,
+      bait: state.bait,
+      perfect: state.perfect,
+      zone: TB.powerZone(state.power),
+      sweet: cast && TB.castIsSweet(state.power),
+      sweetVisible: state.sweetVisible,
+      reel: state.reel,
+      pop: false
+    };
+  }
+
+  function updateCaption(st) {
+    var parts = [];
+    var phaseTxt = PHASE_LABEL[state.phase];
+    if (state.phase === 'cast') {
+      phaseTxt += state.power > 0 ? ' charging' : ' at rest';
+      parts.push('zone ' + ZONE_LABEL[st.zone] + (st.sweet ? ' in sweet window' : ' outside sweet window'));
+      parts.push('perfect flag hidden on Cast');
+    } else if (state.phase === 'retrieve') {
+      parts.push('reel ' + state.reel + '/5');
+      parts.push('star hidden');
+    } else {
+      parts.push('bait ' + state.bait + '/5');
+      parts.push(state.perfect ? 'perfect cast star' : 'no perfect star');
+    }
+    parts.unshift('cast ' + state.casts + '/6');
+    parts.push(state.coins + ' coins');
+    el.caption.textContent = phaseTxt + ' \u00b7 ' + parts.join(' \u00b7 ');
+    el.canvas.setAttribute('aria-label', '128 by 64 Flipper screen, ' + phaseTxt + ', ' + parts.join(', '));
+  }
+
+  function paintExplorer() {
+    if (!el.canvas) return;
+    var st = barState();
+    var sceneName;
+    if (state.phase === 'cast') {
+      sceneName = state.power > 0 ? 'scene_cast_charge' : 'scene_cast_idle';
+    } else if (state.phase === 'wait') {
+      sceneName = 'scene_wait';
+    } else if (state.phase === 'fight') {
+      sceneName = 'scene_fight';
+    } else {
+      sceneName = 'scene_retrieve';
+    }
+    var px = new Uint8Array(fullPx(sceneName));
+    TB.drawBar(px, st);
+    paintArray(el.canvas, px, 128, 64);
+    updateCaption(st);
+  }
+
+  function syncControls() {
+    phaseBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', b.dataset.phase === state.phase ? 'true' : 'false');
+    });
+    if (el.phaseOut) el.phaseOut.textContent = PHASE_LABEL[state.phase];
+    el.casts.value = state.casts;
+    el.castsOut.textContent = state.casts + ' / 6';
+    el.coins.value = state.coins;
+    el.coinsOut.textContent = String(state.coins);
+    el.bait.value = state.bait;
+    el.baitOut.textContent = state.bait + ' / 5';
+    el.perfect.checked = state.perfect;
+    el.power.value = state.power;
+    el.powerOut.textContent = state.power + ' \u00b7 ' + ZONE_LABEL[TB.powerZone(state.power)] +
+      (TB.castIsSweet(state.power) ? ' \u2605' : '');
+    el.reel.value = state.reel;
+    el.reelOut.textContent = state.reel + ' / 5';
+    coinChips.forEach(function (b) {
+      b.setAttribute('aria-pressed', Number(b.dataset.coin) === state.coins ? 'true' : 'false');
+    });
+    fields.forEach(function (f) {
+      var ok = f.dataset.needs.split(' ').indexOf(state.phase) !== -1;
+      f.classList.toggle('is-off', !ok);
+      Array.prototype.forEach.call(f.querySelectorAll('input'), function (inp) {
+        inp.disabled = !ok;
+      });
+    });
+  }
+
+  var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  var blinkTimer = null;
+  function syncBlink() {
+    var st = barState();
+    var need = state.phase === 'cast' && st.sweet && !reduceMotion.matches;
+    if (need && !blinkTimer) {
+      blinkTimer = setInterval(function () {
+        state.sweetVisible = !state.sweetVisible;
+        paintExplorer();
+      }, 140);
+    } else if (!need && blinkTimer) {
+      clearInterval(blinkTimer);
+      blinkTimer = null;
+      state.sweetVisible = true;
+    }
+  }
+
+  function refresh() {
+    syncControls();
+    syncBlink();
+    paintExplorer();
+  }
+
+  phaseBtns.forEach(function (b) {
+    b.addEventListener('click', function () {
+      state.phase = b.dataset.phase;
+      state.sweetVisible = true;
+      refresh();
+    });
+  });
+  el.casts.addEventListener('input', function () { state.casts = Number(el.casts.value); refresh(); });
+  el.coins.addEventListener('input', function () { state.coins = Number(el.coins.value); refresh(); });
+  el.bait.addEventListener('input', function () { state.bait = Number(el.bait.value); refresh(); });
+  el.perfect.addEventListener('change', function () { state.perfect = el.perfect.checked; refresh(); });
+  el.power.addEventListener('input', function () {
+    state.power = Number(el.power.value);
+    state.sweetVisible = true;
+    refresh();
+  });
+  el.reel.addEventListener('input', function () { state.reel = Number(el.reel.value); refresh(); });
+  coinChips.forEach(function (b) {
+    b.addEventListener('click', function () { state.coins = Number(b.dataset.coin); refresh(); });
+  });
+  var form = document.getElementById('barControls');
+  if (form) form.addEventListener('submit', function (e) { e.preventDefault(); });
+
+  // -------------------------------------------------------------------------
+  // Backlight and zoom
+  // -------------------------------------------------------------------------
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lcd]'), function (btn) {
+    btn.addEventListener('click', function () {
+      lcdMode = btn.dataset.lcd;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-lcd]'), function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('canvas'), function (c) {
+        repaintCanvas(c);
+      });
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll('.zoombar'), function (bar) {
+    var scope = bar.dataset.zoomScope;
+    Array.prototype.forEach.call(bar.querySelectorAll('[data-zoom]'), function (btn) {
+      btn.addEventListener('click', function () {
+        var z = btn.dataset.zoom;
+        if (scope === 'matrix') {
+          var m = document.getElementById('matrix');
+          if (m) m.style.setProperty('--mz', z);
+        } else {
+          document.documentElement.style.setProperty('--zoom', z);
+        }
+        Array.prototype.forEach.call(bar.querySelectorAll('[data-zoom]'), function (b) {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+      });
+    });
+  });
+
+  refresh();
+})();
+</script>
+
+</body>
+</html>
