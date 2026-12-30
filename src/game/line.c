@@ -13,10 +13,28 @@
 #define FIGHT_SLACK_PX 7 // sag (px) at zero tension; 0 when the line is loaded
 #define LINE_ITERATIONS 16 // constraint relaxation passes per step
 
+// Exact integer square root. The common rope case fits in 32 bits (a segment
+// is at most ~135 px = 135000 milli-units), so keep that path in 32-bit math
+// and seed Newton's method from the bit length. Cortex-M4 has hardware 32-bit
+// divide, so three Newton steps + an exact correction beat the 16-pass
+// bit-by-bit loop; the result is still floor(sqrt(n)) bit-for-bit.
+static uint32_t isqrt_u32(uint32_t n) {
+    if(n == 0) return 0;
+    uint32_t b = 31u - (uint32_t)__builtin_clz(n);
+    uint32_t r = 1u << ((b + 2u) >> 1);
+    r = (r + n / r) >> 1;
+    r = (r + n / r) >> 1;
+    r = (r + n / r) >> 1;
+    // Starting from r >= sqrt(n), integer Newton stays at or above the floor,
+    // so only downward correction is ever needed.
+    while((uint64_t)r * r > n) r--;
+    return r;
+}
+
 static uint32_t isqrt_u64(uint64_t n) {
+    if(n <= 0xFFFFFFFFull) return isqrt_u32((uint32_t)n);
     uint64_t res = 0;
-    uint64_t bit = 1ull << 62;
-    while(bit > n) bit >>= 2;
+    uint64_t bit = 1ull << ((63u - (uint32_t)__builtin_clzll(n)) & ~1u);
     while(bit != 0) {
         if(n >= res + bit) {
             n -= res + bit;
@@ -128,18 +146,22 @@ void line_update(GameState* state, int32_t dt) {
     // Rope constraint: pull any over-stretched segment back to its rest
     // length. Ropes resist stretching but not compression, so shorter
     // segments just stay slack and sag under gravity.
+    const int64_t seg2 = (int64_t)seg * seg;
     for(int32_t iter = 0; iter < LINE_ITERATIONS; iter++) {
         bool corrected = false;
         for(int32_t i = 0; i + 1 < (int32_t)LINE_NODES; i++) {
-            int64_t ex = (int64_t)state->line_x_milli[i + 1] - state->line_x_milli[i];
-            int64_t ey = (int64_t)state->line_y_milli[i + 1] - state->line_y_milli[i];
-            int64_t d2 = ex * ex + ey * ey;
-            if(d2 <= (int64_t)seg * seg) continue;
+            // Node coordinates are clamped to 0..127000 milli-px, so the
+            // differences (and the products below) fit in int32_t. Keep this
+            // loop in 32-bit integer math; 64-bit is only needed for d2.
+            int32_t ex = state->line_x_milli[i + 1] - state->line_x_milli[i];
+            int32_t ey = state->line_y_milli[i + 1] - state->line_y_milli[i];
+            int64_t d2 = (int64_t)ex * ex + (int64_t)ey * ey;
+            if(d2 <= seg2) continue;
             int32_t d = (int32_t)isqrt_u64((uint64_t)d2);
             if(d <= seg) continue;
-            int32_t ratio = (int32_t)(((int64_t)(d - seg) * 1000) / d); // 0..1000
-            int32_t fx = (int32_t)((ex * ratio) / 2000);
-            int32_t fy = (int32_t)((ey * ratio) / 2000);
+            int32_t ratio = ((d - seg) * 1000) / d; // 0..1000
+            int32_t fx = (ex * ratio) / 2000;
+            int32_t fy = (ey * ratio) / 2000;
             if(i == 0) {
                 // node 0 is pinned to the rod tip: move only its neighbour
                 state->line_x_milli[1] -= fx * 2;
@@ -154,7 +176,10 @@ void line_update(GameState* state, int32_t dt) {
                 state->line_x_milli[i + 1] -= fx;
                 state->line_y_milli[i + 1] -= fy;
             }
-            corrected = true;
+            // If the integer correction rounds to zero the nodes did not
+            // actually move; converging to that state lets the loop stop
+            // instead of repeating identical no-op passes.
+            if(fx != 0 || fy != 0) corrected = true;
         }
         if(!corrected) break;
     }
