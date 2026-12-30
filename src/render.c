@@ -109,36 +109,38 @@ static int32_t arc_offset(int32_t t) {
     return (ROD_ARC * (4 * t * (1000 - t))) / 1000000;
 }
 
-// The boat: solid hull on the waterline, a seated angler and a rod that bends
-// down as line tension rises.
+// The boat: a simple hull straddling the waterline (deck above, keel below
+// the surface), a seated angler and a rod that bends down as tension rises.
 static void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend) {
-    int32_t hull_y = water_y - 5;
     canvas_set_color(canvas, ColorBlack);
 
-    // Hull silhouette, sloped bow to the right.
-    canvas_draw_box(canvas, base_x + 1, hull_y, 19, 1);
-    canvas_draw_box(canvas, base_x - 1, hull_y + 1, 23, 1);
-    canvas_draw_box(canvas, base_x, hull_y + 2, 21, 1);
-    canvas_draw_box(canvas, base_x + 2, hull_y + 3, 17, 1);
+    // Hull above the waterline: narrow gunwale, wide sheer, rounding in.
+    canvas_draw_box(canvas, base_x + 4, water_y - 4, 13, 1);
+    canvas_draw_box(canvas, base_x + 1, water_y - 3, 19, 1);
+    canvas_draw_box(canvas, base_x, water_y - 2, 22, 1);
+    canvas_draw_box(canvas, base_x + 1, water_y - 1, 20, 1);
+
+    // Keel below the waterline: the hull continues under the surface.
+    canvas_draw_box(canvas, base_x + 4, water_y + 1, 13, 1);
 
     // Angler: body on the deck, round head above it.
-    canvas_draw_box(canvas, base_x + 6, hull_y - 2, 4, 2);
-    canvas_draw_disc(canvas, base_x + 8, hull_y - 3, 2);
+    canvas_draw_box(canvas, base_x + 6, water_y - 6, 4, 2);
+    canvas_draw_disc(canvas, base_x + 8, water_y - 8, 2);
 
     // Rod: two segments from the hand to the tip.
     int32_t hx = base_x + 11;
-    int32_t hy = hull_y - 1;
+    int32_t hy = water_y - 6;
     int32_t mx = base_x + 19;
-    int32_t my = water_y - 8 + bend / 2;
+    int32_t my = water_y - 8 + bend / 3;
     int32_t tx = 0;
     int32_t ty = 0;
     boat_tip(base_x, water_y, bend, &tx, &ty);
     canvas_draw_line(canvas, hx, hy, mx, my);
     canvas_draw_line(canvas, mx, my, tx, ty);
 
-    // Small wake ticks on either side of the hull.
-    canvas_draw_line(canvas, 1, water_y + 1, base_x - 4, water_y + 1);
-    canvas_draw_line(canvas, base_x + 23, water_y + 1, base_x + 30, water_y + 1);
+    // Wake ticks on the surface either side of the submerged hull.
+    canvas_draw_line(canvas, 1, water_y + 1, base_x + 2, water_y + 1);
+    canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
 }
 
 static void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big) {
