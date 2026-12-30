@@ -170,7 +170,7 @@ it and resets the rod for the next cast.
    `BOUNTY DONE +50C`, otherwise `BOUNTY MISSED`). An expired bounty pays
    nothing and has no penalty. The roll is derived from the existing save
    counters, never from the RNG, so the fish simulation stays bit-identical
-   and the 68-byte save format is untouched.
+   and the save format is untouched.
 
 ### Loot, gear & collection
 
@@ -266,15 +266,18 @@ src/
   game/             pure simulation + persistence (no Flipper glue)
     game.h          public state, tunables, species/mode tables, API
     game_internal.h internal declarations shared between the game modules
-    game.c          init, screen transitions, fixed-step sim loop
-    input.c         per-screen input handling (dock, pause, title/mode/play keys)
-    shop.c          shop pricing and purchases
-    data.c          species / mode / habitat tables + lookup accessors
+    game.c          init, screen transitions, fixed-step sim loop, per-screen
+                    input handling (title/mode/dock/shop/log/gear/play/pause),
+                    shop pricing and purchases
+    data.c          species / mode / habitat / landmark tables + lookup accessors
     cast.c          cast charging, lure physics (arc / sink / drop), retrieve,
                     cast/lure accessors
     line.c          fishing line rope simulation (gravity, drag, constraints)
     fish.c          the swimming fish population and species rolls
     fight.c         hooking, tension fight, landing / losing a fish
+    loot.c, loot.h  trinket / lure / bait / snag tables, modifier getters,
+                    drop rolls, snag payout
+    bounty.c, bounty.h  per-trip Bounty Board (deterministic roll, payout)
     util.c          rng, sound cue latch, integer helpers
     save.c          save v3 (v2 + loot masks/selects/bait stacks, A/B slots, CRC16)
   render/           pure drawing (Canvas + GameState only)
@@ -332,10 +335,17 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 
 | Tool | What it proves | How to run |
 |---|---|---|
-| `tools/gen_sprites.py` | `src/render/sprites.h` is exactly reproducible from the ASCII art | `python3 tools/gen_sprites.py && git diff --exit-code src/render/sprites.h` |
+| `tools/gen_sprites.py` | `src/render/sprites.h` / `sprites.c` are exactly reproducible from the ASCII art | `python3 tools/gen_sprites.py && git diff --exit-code src/render/sprites.h src/render/sprites.c` |
+| `tools/gen_shop_sprites.py` | `src/render/shop_sprites.h` is exactly reproducible from its art | `python3 tools/gen_shop_sprites.py && git diff --exit-code src/render/shop_sprites.h` |
 | `tools/hunt-core-checks.c` | deterministic core-fix checks: symmetric fish bob, zero-catch trip-end save point, thrash telegraph window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks` |
 | `tools/verify-autoplay.c` | pure-game autoplay sweep: full cast -> wait -> strike -> fight trips across seeds/frame rates, checking every seed stays catchable | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay && /tmp/verify-autoplay` |
-| `tools/bigfish-check.c` | big-fish proof: >=20k spawns/species distribution (large share, mean cm), coins/catch before vs after, big-fish fight deltas + catchability at 16/33 ms, `result_big`/cue/bonus checks, and save v2 68-byte round-trip | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/bigfish-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/bigfish-check && /tmp/bigfish-check` |
+| `tools/loot-check.c` | loot foundation: save v3 round-trip, v2 68-byte migration, bad/newer/truncated rejection, modifier neutral values + every trinket/lure/bait row, deterministic drop rolls, snag ranges/apply | `clang -std=c11 -O1 -g -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-check && /tmp/loot-check` |
+| `tools/loot-logic-check.c` | loot logic: every trinket/lure/bait modifier changes the formula it owns, bait gating + spending, JIG pulse, landing drops, snag haul flow (Down/OK tug, crate bonus, bottle once-per-save) | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/loot-logic-check.c src/game/*.c -o /tmp/loot-logic-check && /tmp/loot-logic-check` |
+| `tools/loot-e2e-check.c` | full player loop through real input: dock/GEAR/SHOP, cast + seabed snag haul with pause/rowing, LOG paging + page indicator, save v3/v2 round-trip, landing drop, summary; renders key frames + PBM ink/layout checks | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-e2e-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-e2e-check && /tmp/loot-e2e-check /tmp/loot-e2e-pbms` |
+| `tools/fight-feel-check.c` | fight feel: per-fish pull, distance-scaled starts, continuous-hold small fish, big fish pulse, top-tail vs bottom-quartile rates, easy-first catch | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/fight-feel-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/fight-feel-check && /tmp/fight-feel-check` |
+| `tools/bounty-check.c` | Bounty Board: deterministic roll from save counters, progress, single bonus, expiry, 36-trip sweep, save round-trip | `clang -std=c11 -O1 -g -w -I src/game -I emu/include tools/bounty-check.c src/game/*.c -o /tmp/bounty-check && /tmp/bounty-check` |
+| `tools/bounty-rng-check.sh` | static no-`rng_next()` check in `bounty.c` plus scripted trace vs `tools/bounty-rng-ref.txt` | `sh tools/bounty-rng-check.sh` |
+| `tools/bigfish-check.c` | big-fish proof: >=20k spawns/species distribution (large share, mean cm), coins/catch before vs after, big-fish fight deltas + catchability at 16/33 ms, `result_big`/cue/bonus checks, and save v3 80-byte round-trip | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/bigfish-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/bigfish-check && /tmp/bigfish-check` |
 | `tools/perf-game-trace.c` | deterministic simulation trace: hashes the whole `GameState` + accessors after every update (proves the sim perf pass is bit-exact) and benchmarks a long session | `cc -std=c11 -O2 -w -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/perf-game-trace.c src/game/*.c -o /tmp/g && /tmp/g trace 400` |
 | `tools/jig-check.c` | Down-tap jigging: tap = lure hop >= 1 px and back with no line release, hold >= 300 ms still sinks; 50-seed attractor numbers (notice box 60 -> 72 px, interest timer -16.6%); jig on a hovering/nibbling fish = the early-strike spook; a tap burns no `rng_next()` | `clang -std=c11 -O1 -g -Wall -Wextra -DJIG_WRAP -I src/game -I emu/include tools/jig-check.c src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-check && /tmp/jig-check` |
 | `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical (no longer applicable after map-boat: the world moved positions to world x / changed the cast accessors; the RNG counts still match the branch base `f75220d`) | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
@@ -364,6 +374,11 @@ make build        # or .venv/bin/ufbt
 
 sh tools/device-furi-sim.sh    # CAUGHT; --queue dropped=0
 sh tools/device-furi-fw.sh     # CAUGHT; vp_lockup_warnings=0
+sh tools/bounty-rng-check.sh   # bounty-rng-check OK (no rng_next in bounty.c)
+# loot / gear end-to-end through the real input path (also renders key PBMs):
+# clang ... tools/loot-e2e-check.c src/game/*.c src/render/*.c emu/shim/canvas.c \
+#   emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-e2e-check && \
+#   /tmp/loot-e2e-check /tmp/loot-e2e-pbms
 
 # ASan+UBSan over the deterministic sim trace
 clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
@@ -374,8 +389,9 @@ clang -std=c11 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer \
 ## Modes & roadmap
 
 - The mode selector is in place; only `OPEN WATER` is playable today.
-- RPG elements (gear, progression, quests) are planned for later - the save
-  format, shop and log already provide hooks for them.
+- Gear, trinkets, lures, baits, the shop and the log collection pages are in;
+  quests and the other modes are planned for later. The v3 save format
+  provides the persistence for them.
 - `docs/` holds the research that shaped the design:
   - `fishing-game-ideas.md` - concept and Cast & Chill mechanics analysis
   - `flipper-display-spec.md` - display/refresh/font constraints
