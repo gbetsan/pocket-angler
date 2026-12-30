@@ -165,24 +165,62 @@ int main(int argc, char** argv) {
     st.now_ms = 1000;
     render_state("dock_gear", &st);
 
-    // --- GEAR: trinkets, COMPASS equipped ---------------------------------
+    // --- GEAR: trinkets, COMPASS equipped (RARE focus card) ----------------
     st.screen = ScreenGear;
     st.gear_section = GEAR_SECTION_TRINKETS;
     st.gear_cursor[GEAR_SECTION_TRINKETS] = 1;
     st.save.trinket_equipped = TrinketCompass;
-    render_state("gear_trinkets", &st);
+    render_state_ex("gear_trinkets", &st, 57);
+
+    // GEAR: TRINKETS row 0 NONE, nothing equipped (dormant empty-hook tray).
+    st.gear_cursor[GEAR_SECTION_TRINKETS] = 0;
+    st.save.trinket_equipped = NO_TRINKET;
+    render_state_ex("gear_trinkets_none", &st, 57);
+
+    // GEAR: TRINKETS legendary owned but not equipped (FEATHER, OWNED chip).
+    st.save.trinkets_mask |= (uint16_t)(1u << TrinketFeather);
+    st.gear_cursor[GEAR_SECTION_TRINKETS] = (uint8_t)(1u + TrinketFeather);
+    render_state_ex("gear_trinkets_legendary", &st, 57);
+
+    // GEAR: TRINKETS legendary equipped (BLOOD HOOK: wrapped effect, pips).
+    st.save.trinkets_mask |= (uint16_t)(1u << TrinketBloodHook);
+    st.gear_cursor[GEAR_SECTION_TRINKETS] = (uint8_t)(1u + TrinketBloodHook);
+    st.save.trinket_equipped = TrinketBloodHook;
+    render_state_ex("gear_trinkets_legendary_eq", &st, 57);
+
+    // GEAR: TRINKETS locked row (PENNY not found yet) + denied cue (shake).
+    st.gear_cursor[GEAR_SECTION_TRINKETS] = (uint8_t)(1u + TrinketPenny);
+    st.gear_denied_ms = 60; // odd 50 ms phase: dx=+1 and inverted chip flash
+    render_state_ex("gear_trinkets_locked", &st, 57);
+    st.gear_denied_ms = 0;
 
     // --- GEAR: lures, SPOON owned/selected, JIG locked --------------------
     st.gear_section = GEAR_SECTION_LURES;
     st.gear_cursor[GEAR_SECTION_LURES] = 1;
     st.save.lure_selected = LureSpoon;
-    render_state("gear_lures", &st);
+    render_state_ex("gear_lures", &st, 57);
+
+    // LURES: owned but not selected (SPOON, FLOAT selected).
+    st.save.lure_selected = LureFloat;
+    render_state_ex("gear_lures_owned", &st, 57);
+
+    // LURES: locked JIG (LOCKED chip + shop price hint).
+    st.gear_cursor[GEAR_SECTION_LURES] = 2;
+    render_state_ex("gear_lures_locked", &st, 57);
 
     // --- GEAR: baits ------------------------------------------------------
     st.gear_section = GEAR_SECTION_BAITS;
     st.gear_cursor[GEAR_SECTION_BAITS] = 1;
     st.save.bait_selected = BaitWorm;
-    render_state("gear_baits", &st);
+    render_state_ex("gear_baits", &st, 57);
+
+    // BAITS: selected WORM with 3/5 charges.
+    st.gear_cursor[GEAR_SECTION_BAITS] = 0;
+    render_state_ex("gear_baits_equipped", &st, 57);
+
+    // BAITS: empty MINNOW stack (0/5 charges, EMPTY chip).
+    st.gear_cursor[GEAR_SECTION_BAITS] = 2;
+    render_state_ex("gear_baits_empty", &st, 57);
 
     // --- result: caught fish with a trinket drop (FOUND: suppressed) ------
     base(&st);
