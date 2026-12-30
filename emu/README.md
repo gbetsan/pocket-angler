@@ -46,6 +46,7 @@ Requirements:
 | `make sim` | Build `build/sim` with system `clang` (never `ufbt`). |
 | `make dev` | Watcher + rebuild + dev server + browser page. |
 | `make smoke` | `./build/sim --headless 60 --seed 1 --dump-pbm build/smoke.pbm` and check the PBM. |
+| `make barcheck` | Host check of `draw_play_bar()`: rows 7..63 stay clear, halo only clears, coin widths match the table. |
 | `make clean` | Remove `build/`. |
 
 ### Overrides (e.g. a mock game kept outside the repo)
