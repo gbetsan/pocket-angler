@@ -37,10 +37,6 @@ static void line_targets(
         *bx = cx * MILLI;
         *by = cy * MILLI;
         *slack = (1000 - game_tension(state)) * FIGHT_SLACK_PX;
-    } else if(state->screen == ScreenRetrieve) {
-        *bx = state->ret_x_milli;
-        *by = state->lure_y_milli;
-        *slack = WAIT_SLACK_MILLI;
     } else {
         *bx = state->lure_x_milli;
         *by = state->lure_y_milli;
