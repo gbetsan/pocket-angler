@@ -29,8 +29,8 @@
 static int32_t fish_bob_milli(const Fish* f) {
     int32_t ph = f->bob_phase % 2000;
     if(ph < 0) ph += 2000;
-    int32_t tri = ph < 1000 ? (ph - 1000) : (1000 - ph); // -1000..1000
-    return tri * 2; // +/- 2 px
+    int32_t tri = ph < 1000 ? ph : (2000 - ph); // 0..1000
+    return tri * 4 - 2000; // -2000..2000, i.e. +/- 2 px
 }
 
 static uint8_t pick_species_for_zone(GameState* state, uint8_t zone) {
