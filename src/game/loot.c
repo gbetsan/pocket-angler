@@ -37,14 +37,22 @@ const BaitInfo BAITS[BaitCount] = {
 };
 
 const SnagInfo SNAGS[SnagCount] = {
-    {"OLD BOOT", "JUST JUNK", 0, 1},
-    {"TIN CAN", "A FEW COINS", 2, 6},
+    {"OLD BOOT", "SEABED JUNK", 0, 1},
+    {"TIN CAN", "COINS ON THE SEABED", 2, 6},
     {"RIVER BOTTLE", "MESSAGE INSIDE", 8, 12},
-    {"SUNKEN CRATE", "MAYBE TREASURE", 18, 35},
+    {"SUNKEN CRATE", "TREASURE ON THE SEABED", 18, 35},
 };
 
-// Relative snag weights (sum 100 with the bottle included).
-static const uint8_t SNAG_WEIGHTS[SnagCount] = {40, 32, 16, 12};
+// Fixed seafloor spots (world x, px, inclusive). Snags do not bite: the
+// player rows over the spot, bottoms the lure (Down) and tugs it free.
+// Placed clear of the four landmark ranges (140..168, 204..232, 292..316,
+// 340..376): 70..96, 172..186, 244..258 and 322..338.
+const SnagSpot SNAG_SPOTS[SnagCount] = {
+    {70, 96, SnagBoot},
+    {172, 186, SnagCan},
+    {244, 258, SnagBottle},
+    {322, 338, SnagCrate},
+};
 
 // ---------------------------------------------------------------------------
 // Selection / collection accessors
@@ -266,40 +274,27 @@ bool loot_roll_catch(
     return loot_roll_table(state, trinket_pct, LURE_DROP_PCT, BAIT_DROP_PCT, out);
 }
 
-bool loot_roll_snag(GameState* state, SnagId* out) {
-    uint16_t chance = SNAG_CHANCE_PCT;
-    if(state->cast_zone == 2) chance = (uint16_t)(chance + SNAG_FAR_BONUS_PCT);
-    if((rng_next(state) % 100u) >= chance) return false;
-
-    bool bottle_found = (state->save.snags_mask & (uint8_t)(1u << SnagBottle)) != 0;
-    uint16_t total = 0;
+bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out) {
+    (void)state; // geometric query: the collection never hides a seafloor spot
+    if(lure_y < SNAG_MIN_LURE_Y || lure_y > LURE_Y_MAX) return false;
     for(uint8_t i = 0; i < SnagCount; i++) {
-        if(i == SnagBottle && bottle_found) continue;
-        total = (uint16_t)(total + SNAG_WEIGHTS[i]);
-    }
-    if(total == 0) return false;
-
-    uint32_t roll = rng_next(state) % total;
-    uint8_t id = SnagCount;
-    for(uint8_t i = 0; i < SnagCount; i++) {
-        if(i == SnagBottle && bottle_found) continue;
-        if(roll < SNAG_WEIGHTS[i]) {
-            id = i;
-            break;
+        if(world_x >= SNAG_SPOTS[i].x0 && world_x <= SNAG_SPOTS[i].x1) {
+            if(out != NULL) *out = (SnagId)SNAG_SPOTS[i].id;
+            return true;
         }
-        roll -= SNAG_WEIGHTS[i];
     }
-    if(id >= SnagCount) return false;
-
-    state->save.snags_mask |= (uint8_t)(1u << id);
-    state->save_dirty = true;
-    if(out != NULL) *out = (SnagId)id;
-    return true;
+    return false;
 }
 
 bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out) {
     drop_clear(out);
     if(id >= SnagCount) return false;
+
+    // The river bottle's message is a once-per-save find: hauling it again
+    // yields nothing (the other spots are refillable loot).
+    if(id == SnagBottle && (state->save.snags_mask & (uint8_t)(1u << SnagBottle)) != 0) {
+        return false;
+    }
 
     const SnagInfo* info = &SNAGS[id];
     uint32_t span = (uint32_t)info->coins_max - (uint32_t)info->coins_min + 1u;

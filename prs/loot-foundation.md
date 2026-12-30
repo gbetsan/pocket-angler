@@ -14,7 +14,7 @@ modifiers yet and no screen draws the new tables yet.
 | `src/game/game.h` | save v3 constants, loot enums, `LootDrop`, `SaveData` v3 fields, `GameState` loot block, `#include "loot.h"` at the end |
 | `src/game/save.c` | v3 80-byte layout, v2/v1 migration, CRC/version selection, sanitizing |
 | `src/game/loot.h` | new: info structs, table externs, drop constants, accessors, modifier + roll API |
-| `src/game/loot.c` | new: `TRINKETS`/`LURES`/`BAITS`/`SNAGS`, modifier getters, drop + snag rolls |
+| `src/game/loot.c` | new: `TRINKETS`/`LURES`/`BAITS`/`SNAGS`/`SNAG_SPOTS`, modifier getters, drop rolls, snag query/apply |
 | `src/game/game.c`, `fish.c`, `fight.c` | `bait_charges` -> `bait_count[BaitWorm]` (behaviour identical) |
 | `src/render/menus.c`, `shop.c`, `scene.c` | one-line `bait_charges` -> `bait_count[BaitWorm]` each (U: these are the only render edits; revert to an accessor in U's own patch if preferred) |
 | `src/main.c` | `read_save_file` accepts a short read `>= SAVE_MIN_BYTES` so old 68-byte files still load on device (was `read == SAVE_BYTES`) |
@@ -179,10 +179,19 @@ extern const SnagInfo SNAGS[SnagCount];
 ```
 | id | name | desc | coins |
 |---|---|---|---|
-| Boot | `OLD BOOT` | `JUST JUNK` | 0..1 |
-| Can | `TIN CAN` | `A FEW COINS` | 2..6 |
+| Boot | `OLD BOOT` | `SEABED JUNK` | 0..1 |
+| Can | `TIN CAN` | `COINS ON THE SEABED` | 2..6 |
 | Bottle | `RIVER BOTTLE` | `MESSAGE INSIDE` | 8..12 (once per save) |
-| Crate | `SUNKEN CRATE` | `MAYBE TREASURE` | 18..35 + bonus roll |
+| Crate | `SUNKEN CRATE` | `TREASURE ON THE SEABED` | 18..35 + bonus roll |
+
+Snags are **not bites** and have no per-cast random chance. Each one lives at
+a fixed seafloor spot (`SnagSpot { int16_t x0, x1; uint8_t id; }`,
+`SNAG_SPOTS[SnagCount]`, world px, inclusive): `OLD BOOT 70..96`,
+`TIN CAN 172..186`, `RIVER BOTTLE 244..258`, `SUNKEN CRATE 322..338` (all
+clear of the landmark x-ranges). The lure must also be deep to reach the
+seabed: `SNAG_MIN_LURE_Y 47` (lure_y 47..`LURE_Y_MAX` 51). The logic agent
+hooks a snag when the player tugs a bottomed lure while `loot_snag_at` says
+they are over a spot; the renderer draws the objects at these coordinates.
 
 Drop constants (in `loot.h`):
 
@@ -192,7 +201,7 @@ TRINKET_DROP_BIG_PCT 12   // big fish landing
 LURE_DROP_PCT 1           // unowned lures only
 BAIT_DROP_PCT 6           // 1..3 charges, capped at BAIT_MAX (5)
 BAIT_DROP_MIN 1, BAIT_DROP_MAX 3
-SNAG_CHANCE_PCT 5, SNAG_FAR_BONUS_PCT 3
+SNAG_MIN_LURE_Y 47        // "on the bottom" for snags (47..LURE_Y_MAX 51)
 CRATE_TRINKET_PCT 15, CRATE_LURE_PCT 5, CRATE_BAIT_PCT 40
 ```
 
@@ -207,7 +216,7 @@ multiplies the jig pulse strength.
 ```c
     // --- LOOT / SNAG (src/game/loot.c; per-cast result drop) ------------------
     LootDrop result_drop; // card drop, LootNone when nothing
-    uint8_t snag_kind;    // 0 = fish bite; else SnagId + 1 waiting in the wait
+    uint8_t snag_hooked;  // 0 = none; else SnagId + 1 while hauling a snag
     uint16_t loot_anim_ms; // result-card drop-line countdown
     // -------------------------------------------------------------------------
 ```
@@ -273,15 +282,19 @@ bool loot_roll_catch(GameState* state, uint8_t species, uint16_t cm,
   copy `out` there on a hit.
 
 ```c
-bool loot_roll_snag(GameState* state, SnagId* out);
+bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out);
 ```
-- Called once per cast by L. Chance is `SNAG_CHANCE_PCT` (5%) plus
-  `SNAG_FAR_BONUS_PCT` (3%) when `state->cast_zone == 2`.
-- Weighted pick from `SNAGS` (weights 40/32/16/12, renormalized). The bottle
-  is excluded once its `snags_mask` bit is set (one per save).
-- On a hit sets the chosen `snags_mask` bit, `save_dirty = true`, writes
-  `*out`, returns true. On a miss `*out` is untouched.
-- L should store `state->snag_kind = (uint8_t)(id + 1)` while waiting.
+- Pure geometric query (no rng draw, mutates nothing): true when the lure's
+  whole-px world position (`game_lure_x` / `game_lure_y` or the same values
+  `cast.c` uses) is inside a `SNAG_SPOTS` `[x0, x1]` and `lure_y` is in
+  `[SNAG_MIN_LURE_Y, LURE_Y_MAX]` (47..51). `out` receives the spot's id.
+- Spots are refillable across casts/trips and are never hidden by the
+  collection; the caller enforces "at most once per cast" (e.g. one hook per
+  cast, tracked via `snag_hooked`).
+- L's tug rule is its own: when the lure is bottomed over a spot and the
+  player tugs (Down-tap jig at the bottom, or starting to reel), hook it and
+  haul it up through the normal retrieve/rope physics. There is no bite, no
+  fight, no burst.
 
 ```c
 bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out);
@@ -295,6 +308,10 @@ bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out);
   `state->result_drop` is replaced by the bonus item, and the function returns
   true. `out` still holds the snag result. Returns false otherwise. An
   out-of-range id writes `{LootNone,0,0}` and pays nothing.
+- `SnagBottle` is one per save: once its `snags_mask` bit is set, calling
+  `loot_snag_apply(..., SnagBottle, ...)` again returns false with
+  `out = {LootNone,0,0}`, pays nothing and leaves `save_dirty` alone. Other
+  spots are refillable.
 - Snag payout currently goes to `save.coins` only; L decides whether to also
   add it to `trip_coins` / `trip_score`.
 
@@ -310,7 +327,8 @@ consume `rng_next` only for actual rolls. No global state.
   `APPCHK ... Target: 7, API: 88.2`.
 - `sh tools/device-furi-sim.sh`: CAUGHT (current catch/queue exit 0).
 - `sh tools/device-furi-fw.sh`: CAUGHT, `vp_lockup_warnings=0`.
-- `tools/loot-check.c`: all checks pass; prints `SAVE_BYTES=80`.
+- `tools/loot-check.c`: all checks pass; prints `SAVE_BYTES=80` and the
+  `snag spots` line.
 - `tools/bounty-check.c`, `bigfish-check.c`, `jig-check.c`, `map-boat-check.c`,
   `verify-autoplay.c`, `hunt-core-checks.c`: still build and pass.
 - Per-file `clang -std=c11 -Wall -Wextra -Werror -fsyntax-only`: all src pass.
@@ -325,9 +343,13 @@ consume `rng_next` only for actual rolls. No global state.
 - Hook `loot_roll_catch` on landing (after the result fields are final, pass
   `state->result_fish`, `result_cm`, `result_big`), store a hit in
   `state->result_drop`; the result card reads it.
-- Hook `loot_roll_snag` on a cast (eligibility/quiet/timing is yours) and set
-  `snag_kind = id + 1`; on the strike call `loot_snag_apply(state, (SnagId)(snag_kind - 1), &drop)`
-  and reset `snag_kind = 0` after resolving.
+- Snags have no bite path. On a tug while the lure is bottomed, call
+  `loot_snag_at(state, game_lure_x(state), game_lure_y(state), &id)`; if true
+  set `snag_hooked = (uint8_t)(id + 1)` and haul it up via the normal retrieve
+  physics. When the haul resolves call
+  `loot_snag_apply(state, (SnagId)(snag_hooked - 1), &drop)` and clear
+  `snag_hooked = 0`. Enforce at most one hook per cast in your code (the
+  data layer is stateless about the current cast).
 - Apply the modifier getters in the existing formula sites:
   perfect-cast window (`*pct/100`), snap threshold (`+bonus`), strike window
   (`+ms`), big-fish cut (`+delta`), coins (`*pct/100`), bounty bonus
@@ -337,8 +359,9 @@ consume `rng_next` only for actual rolls. No global state.
   85% unconditionally; gate on `game_bait_charges(state, game_bait_selected(state)) > 0`
   if you want the old "bait only while a worm is left" rule (the old code
   checked `bait_charges > 0` at every use site).
-- `loot_roll_*` advance `state->rng`; that is intended once wired, but keep
-  the calls at the exact points you want so tests are deterministic.
+- `loot_roll_catch` and `loot_snag_apply` advance `state->rng`; that is
+  intended once wired, but keep the calls at the exact points you want so tests
+  are deterministic. `loot_snag_at` never touches the rng.
 
 ## Notes for the UI agent (U)
 
@@ -358,6 +381,9 @@ consume `rng_next` only for actual rolls. No global state.
   `state->result_drop` is already the crate's bonus item while `out` still
   carries the snag coins, so U can show both or the bonus.
 - `loot_anim_ms` is the optional shared countdown for the drop-line animation.
+- Snags sit at fixed `SNAG_SPOTS` world x ranges (draw them on the seabed
+  there, cleared of landmarks); `state->snag_hooked` is 0 or `SnagId + 1` while
+  a haul is active, so the UI can show the hauled object/name.
 - The only render changes in this step are the three
   `bait_charges -> bait_count[BaitWorm]` compatibility edits (dock counter,
   shop rows, play-bar pips); they are numerically identical.

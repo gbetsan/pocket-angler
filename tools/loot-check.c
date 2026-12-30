@@ -590,60 +590,95 @@ static void test_drops(void) {
 }
 
 // ---------------------------------------------------------------------------
-// 7. Snag roll / apply
+// 7. Seafloor snag spots / apply
 // ---------------------------------------------------------------------------
 
+static void test_snag_at(void) {
+    GameState g;
+    game_init(&g, 0x5A17u);
+    uint32_t rng0 = g.rng;
+
+    // Every spot is hittable at both edges and the middle while the lure is
+    // on the bottom; outside x or above the depth threshold it is not.
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        int32_t x0 = SNAG_SPOTS[i].x0;
+        int32_t x1 = SNAG_SPOTS[i].x1;
+        uint8_t id = SNAG_SPOTS[i].id;
+        CHECK(id < SnagCount, "spot %u has a valid id %u", (unsigned)i, (unsigned)id);
+        CHECK(x1 > x0, "spot %u has a positive width", (unsigned)i);
+        CHECK(x1 < WORLD_W, "spot %u fits in the world", (unsigned)i);
+
+        SnagId out = (SnagId)99;
+        CHECK(loot_snag_at(&g, x0, SNAG_MIN_LURE_Y, &out), "spot %u left edge deep", (unsigned)i);
+        CHECK(out == (SnagId)id, "spot %u left edge id", (unsigned)i);
+        out = (SnagId)99;
+        CHECK(loot_snag_at(&g, x1, LURE_Y_MAX, &out), "spot %u right edge bottom", (unsigned)i);
+        CHECK(out == (SnagId)id, "spot %u right edge id", (unsigned)i);
+        out = (SnagId)99;
+        CHECK(loot_snag_at(&g, (x0 + x1) / 2, SNAG_MIN_LURE_Y + 1, &out),
+              "spot %u middle deep",
+              (unsigned)i);
+        CHECK(out == (SnagId)id, "spot %u middle id", (unsigned)i);
+        CHECK(loot_snag_at(&g, x0, SNAG_MIN_LURE_Y, NULL), "spot %u NULL out ok", (unsigned)i);
+
+        out = (SnagId)99;
+        CHECK(!loot_snag_at(&g, x0 - 1, SNAG_MIN_LURE_Y, &out),
+              "spot %u one px left misses",
+              (unsigned)i);
+        CHECK(!loot_snag_at(&g, x1 + 1, SNAG_MIN_LURE_Y, &out),
+              "spot %u one px right misses",
+              (unsigned)i);
+        CHECK(!loot_snag_at(&g, (x0 + x1) / 2, SNAG_MIN_LURE_Y - 1, &out),
+              "spot %u one px too shallow misses",
+              (unsigned)i);
+        CHECK(!loot_snag_at(&g, (x0 + x1) / 2, LURE_Y_MAX + 1, &out),
+              "spot %u below the seabed misses",
+              (unsigned)i);
+        CHECK(out == (SnagId)99, "failed query leaves out untouched");
+    }
+
+    // Gaps between the spots are not snaggable.
+    SnagId out;
+    CHECK(!loot_snag_at(&g, 0, SNAG_MIN_LURE_Y, &out), "x=0 not a snag");
+    CHECK(!loot_snag_at(&g, 48, SNAG_MIN_LURE_Y, &out), "x=48 not a snag");
+    CHECK(!loot_snag_at(&g, 110, SNAG_MIN_LURE_Y, &out), "x=110 not a snag");
+    CHECK(!loot_snag_at(&g, 130, SNAG_MIN_LURE_Y, &out), "x=130 not a snag");
+    CHECK(!loot_snag_at(&g, 216, SNAG_MIN_LURE_Y, &out), "x=216 not a snag");
+    CHECK(!loot_snag_at(&g, 380, SNAG_MIN_LURE_Y, &out), "x=380 not a snag");
+
+    // Spots do not overlap each other or the landmark x-ranges.
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        const Landmark* lms[] = {
+            game_landmark(0), game_landmark(1), game_landmark(2), game_landmark(3)};
+        for(uint8_t j = 0; j < LANDMARK_COUNT; j++) {
+            CHECK(SNAG_SPOTS[i].x1 < lms[j]->x0 || SNAG_SPOTS[i].x0 > lms[j]->x1,
+                  "spot %u overlaps landmark %u",
+                  (unsigned)i,
+                  (unsigned)j);
+        }
+        for(uint8_t j = (uint8_t)(i + 1); j < SnagCount; j++) {
+            CHECK(SNAG_SPOTS[i].x1 < SNAG_SPOTS[j].x0 || SNAG_SPOTS[j].x1 < SNAG_SPOTS[i].x0,
+                  "spots %u and %u overlap",
+                  (unsigned)i,
+                  (unsigned)j);
+        }
+    }
+
+    CHECK(g.rng == rng0, "loot_snag_at never draws rng");
+    CHECK(g.save.coins == 0 && g.save.snags_mask == 0, "loot_snag_at mutates nothing");
+    printf("snag spots: boot=%d..%d can=%d..%d bottle=%d..%d crate=%d..%d (deep y>=%d)\n",
+           (int)SNAG_SPOTS[0].x0,
+           (int)SNAG_SPOTS[0].x1,
+           (int)SNAG_SPOTS[1].x0,
+           (int)SNAG_SPOTS[1].x1,
+           (int)SNAG_SPOTS[2].x0,
+           (int)SNAG_SPOTS[2].x1,
+           (int)SNAG_SPOTS[3].x0,
+           (int)SNAG_SPOTS[3].x1,
+           (int)SNAG_MIN_LURE_Y);
+}
+
 static void test_snags(void) {
-    // Roll: deterministic, valid ids, mask set, bottle at most once per save.
-    GameState g1;
-    GameState g2;
-    game_init(&g1, 0x5A17u);
-    game_init(&g2, 0x5A17u);
-    int hits = 0;
-    bool bottle_seen = false;
-    for(int i = 0; i < 6000; i++) {
-        SnagId id1 = (SnagId)99;
-        SnagId id2 = (SnagId)99;
-        bool h1 = loot_roll_snag(&g1, &id1);
-        bool h2 = loot_roll_snag(&g2, &id2);
-        CHECK(h1 == h2, "snag roll deterministic (hit mismatch)");
-        if(h1) {
-            hits++;
-            CHECK(id1 >= 0 && id1 < SnagCount, "valid snag id %d", (int)id1);
-            CHECK(id1 == id2, "snag roll deterministic (id mismatch)");
-            CHECK((g1.save.snags_mask & (1u << id1)) != 0, "snag mask bit set");
-            CHECK(g1.save_dirty, "snag marks save dirty");
-            if(id1 == SnagBottle) {
-                CHECK(!bottle_seen, "bottle only once per save");
-                bottle_seen = true;
-            }
-        }
-    }
-    CHECK(hits > 0, "snags occur over 6000 casts");
-    CHECK(g1.save.coins == g2.save.coins && g1.save.snags_mask == g2.save.snags_mask,
-          "snag states stay in sync");
-
-    // Far band gets the +3% bonus: count hits over many seeds.
-    int near_hits = 0;
-    int far_hits = 0;
-    for(uint32_t seed = 1; seed <= 30; seed++) {
-        GameState g;
-        game_init(&g, seed);
-        g.cast_zone = 0;
-        for(int i = 0; i < 2000; i++) {
-            SnagId id;
-            if(loot_roll_snag(&g, &id)) near_hits++;
-        }
-        game_init(&g, seed);
-        g.cast_zone = 2;
-        for(int i = 0; i < 2000; i++) {
-            SnagId id;
-            if(loot_roll_snag(&g, &id)) far_hits++;
-        }
-    }
-    printf("snag roll: cast_zone0=%d far=%d hits (60k casts each)\n", near_hits, far_hits);
-    CHECK(far_hits > near_hits, "far band raises the snag rate (%d > %d)", far_hits, near_hits);
-
     // Apply: coins in range, mask set, result card drop, extra crate item.
     for(uint8_t id = 0; id < SnagCount; id++) {
         int min_seen = 255;
@@ -666,8 +701,6 @@ static void test_snags(void) {
             CHECK(g.save.coins == 100u + out.amount, "snag coins paid to save");
             CHECK((g.save.snags_mask & (1u << id)) != 0, "snag apply sets mask");
             CHECK(g.save_dirty, "snag apply marks dirty");
-            CHECK(g.result_drop.kind == (extra ? g.result_drop.kind : LootSnag),
-                  "result_drop set");
             if(extra) {
                 CHECK(id == SnagCrate, "only crate yields an extra drop");
                 CHECK(g.result_drop.kind == LootTrinket ||
@@ -692,6 +725,64 @@ static void test_snags(void) {
               (unsigned)SNAGS[id].coins_max,
               min_seen,
               max_seen);
+    }
+
+    // Same seed -> same payout (deterministic resolver).
+    {
+        GameState a;
+        GameState b;
+        game_init(&a, 12345);
+        game_init(&b, 12345);
+        LootDrop da;
+        LootDrop db;
+        loot_snag_apply(&a, SnagCrate, &da);
+        loot_snag_apply(&b, SnagCrate, &db);
+        CHECK(da.kind == db.kind && da.id == db.id && da.amount == db.amount,
+              "snag apply deterministic");
+        CHECK(a.save.coins == b.save.coins && a.result_drop.kind == b.result_drop.kind &&
+                  a.result_drop.id == b.result_drop.id &&
+                  a.result_drop.amount == b.result_drop.amount,
+              "snag apply state deterministic");
+    }
+
+    // Non-bottle spots are refillable: a second haul pays again.
+    for(uint8_t id = 0; id < SnagCount; id++) {
+        if(id == SnagBottle || id == SnagCrate) continue;
+        GameState g;
+        game_init(&g, 77);
+        LootDrop first;
+        LootDrop second;
+        loot_snag_apply(&g, (SnagId)id, &first);
+        uint32_t after_first = g.save.coins;
+        loot_snag_apply(&g, (SnagId)id, &second);
+        CHECK(second.kind == LootSnag && second.id == id, "second haul still snags %u", (unsigned)id);
+        CHECK(g.save.coins == after_first + second.amount, "second haul pays again");
+    }
+
+    // Bottle: exactly one payout per save; later hauls pay nothing.
+    {
+        GameState g;
+        game_init(&g, 55);
+        g.save.coins = 10;
+        LootDrop first;
+        LootDrop second;
+        loot_snag_apply(&g, SnagBottle, &first);
+        CHECK(first.kind == LootSnag && first.id == SnagBottle, "bottle first haul");
+        uint32_t after = g.save.coins;
+        CHECK(after == 10u + first.amount, "bottle first payout");
+        CHECK((g.save.snags_mask & (1u << SnagBottle)) != 0, "bottle mask set");
+        g.save_dirty = false;
+        second.kind = 77;
+        second.id = 77;
+        second.amount = 77;
+        CHECK(!loot_snag_apply(&g, SnagBottle, &second), "bottle second haul returns false");
+        CHECK(second.kind == LootNone && second.id == 0 && second.amount == 0,
+              "bottle repeat clears out");
+        CHECK(g.save.coins == after, "bottle repeat pays nothing");
+        CHECK(!g.save_dirty, "bottle repeat does not dirty the save");
+        g.save_dirty = false;
+        CHECK(!loot_snag_apply(&g, SnagBottle, &second), "bottle third haul returns false");
+        CHECK(g.save.coins == after, "bottle third haul pays nothing");
     }
 
     // Crate bonus item frequency + each bonus kind reachable.
@@ -738,6 +829,7 @@ int main(void) {
     test_rejects();
     test_modifiers();
     test_drops();
+    test_snag_at();
     test_snags();
 
     if(g_fails != 0) {
@@ -745,7 +837,7 @@ int main(void) {
         return 1;
     }
     printf("loot_check OK: defaults, v3 round-trip, v2 migration, rejections, "
-           "modifiers, deterministic drops, snag ranges; SAVE_BYTES=%u\n",
+           "modifiers, deterministic drops, snag spots/apply; SAVE_BYTES=%u\n",
            (unsigned)SAVE_BYTES);
     return 0;
 }

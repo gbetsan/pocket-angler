@@ -57,6 +57,22 @@ typedef struct {
 
 extern const SnagInfo SNAGS[SnagCount];
 
+// Fixed seafloor snag spots (world x, px, inclusive; one per SnagId). Snags do
+// NOT bite: the player hooks one by bottoming the lure over the spot and
+// tugging it. The renderer draws the object at the spot on the seabed.
+typedef struct {
+    int16_t x0;
+    int16_t x1;
+    uint8_t id; // SnagId
+} SnagSpot;
+
+extern const SnagSpot SNAG_SPOTS[SnagCount];
+
+// Lure depth (px) that counts as "on the bottom": the lure must be paid out
+// deep (Down) to at least this row (up to LURE_Y_MAX = 51) before a snag can
+// be hooked.
+#define SNAG_MIN_LURE_Y 47
+
 // Per-catch landing drop chances (percent). `big` uses the trinket chance for
 // the large size class. Only lures not yet owned are ever rolled.
 #define TRINKET_DROP_PCT 3
@@ -65,11 +81,6 @@ extern const SnagInfo SNAGS[SnagCount];
 #define BAIT_DROP_PCT 6
 #define BAIT_DROP_MIN 1u
 #define BAIT_DROP_MAX 3u
-
-// Snag chance per cast (base + far depth band bonus, rolled by loot_roll_snag
-// from state->cast_zone).
-#define SNAG_CHANCE_PCT 5
-#define SNAG_FAR_BONUS_PCT 3
 
 // Sunken crate bonus item chances (percent), rolled when the crate is struck.
 #define CRATE_TRINKET_PCT 15
@@ -126,19 +137,23 @@ bool loot_roll_catch(
     bool big,
     LootDrop* out);
 
-// Once per cast: rolls the snag chance (SNAG_CHANCE_PCT, +3 in the far band
-// via state->cast_zone) and picks a SnagId weighted from SNAGS. The bottle is
-// excluded once its snags_mask bit is set (once per save). On a hit the
-// snags_mask bit is set and save_dirty is raised; `out` receives the id.
-// The caller decides when the roll is eligible and what to do with it (set
-// state->snag_kind = id + 1 while waiting).
-bool loot_roll_snag(GameState* state, SnagId* out);
+// True when the lure at (world_x, lure_y) (whole px, the same coordinates as
+// game_lure_x/game_lure_y and cast.c) is inside a seafloor SnagSpot and deep
+// enough (lure_y >= SNAG_MIN_LURE_Y and <= LURE_Y_MAX). `out` receives the
+// spot's SnagId. Pure/geometric: no rng draw, and the state of the collection
+// does not hide a spot (snags are refillable loot; the caller enforces "at
+// most once per cast" and the bottle's once-per-save rule is in
+// loot_snag_apply).
+bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out);
 
-// Resolve a struck snag: pays coins in [coins_min, coins_max] (rng, inclusive)
-// into save.coins, sets the snags_mask bit and save_dirty, and always fills
-// `out` with the result-card drop {LootSnag, id, coins}. A sunken crate also
-// rolls its bonus item (CRATE_*_PCT): when that succeeds the function returns
-// true, the bonus is granted to the save, and state->result_drop is replaced
-// with the bonus item (the snag itself is still in `out`). Returns false when
-// there is no bonus item. Out-of-range ids produce LootNone and no payment.
+// Resolve a snag the player has tugged free (L calls this once the lure is
+// hauled): pays coins in [coins_min, coins_max] (rng, inclusive) into
+// save.coins, sets the snags_mask bit and save_dirty, and always fills `out`
+// with the result-card drop {LootSnag, id, coins}. A sunken crate also rolls
+// its bonus item (CRATE_*_PCT): when that succeeds the function returns true,
+// the bonus is granted to the save, and state->result_drop is replaced with
+// the bonus item (the snag itself is still in `out`). Returns false when
+// there is no bonus item. The river bottle is one per save: calling it again
+// after its snags_mask bit is set returns false with out = {LootNone,0,0} and
+// pays nothing. Out-of-range ids produce LootNone and no payment.
 bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out);

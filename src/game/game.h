@@ -465,11 +465,12 @@ typedef struct {
     // result_drop: the landing / snag drop shown on the result card (LootNone
     //   when nothing dropped). Loot functions also mark new items owned in
     //   state->save and set save_dirty.
-    // snag_kind: 0 = a fish bite (normal wait), else SnagId + 1 for a snag
-    //   waiting during the wait screen (L sets this when loot_roll_snag hits).
+    // snag_hooked: 0 = no snag being hauled, else SnagId + 1. L sets this when
+    //   the player tugs a seafloor snag free and U can read it for the haul;
+    //   the logic agent clears it after the haul resolves.
     // loot_anim_ms: countdown for the result card's drop line animation.
     LootDrop result_drop;
-    uint8_t snag_kind;
+    uint8_t snag_hooked;
     uint16_t loot_anim_ms;
     // -------------------------------------------------------------------------
 } GameState;
