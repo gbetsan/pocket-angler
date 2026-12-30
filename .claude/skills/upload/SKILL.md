@@ -53,11 +53,18 @@ the next line is:
 [ERROR] Unexpected response: Application "<Name>" has to be closed manually
 ```
 
-then **the file is installed** — only the auto-launch failed because another
-app is open on the Flipper. Report that the upload succeeded, ask the user to
-press Back on the Flipper to close `<Name>`, and then either rerun
-`make launch` or tell them to open **Apps → Games → Pocket Angler** from the
-main menu.
+then **the file is installed** — only the auto-launch failed because an app is
+open on the Flipper and the loader's `loader close` could not stop it (this
+happens even for Pocket Angler itself, so the user pressing Back may not help).
+Report that the upload succeeded, then reboot the Flipper over USB and rerun
+`make launch` (section 4).
+
+Successful launch ends with no error after:
+
+```
+[INFO] Closing current app, if any
+[INFO] Launching app: /ext/apps/Games/pocket_angler.fap
+```
 
 Other failures:
 
@@ -65,7 +72,39 @@ Other failures:
   version — rebuild with the ufbt SDK matching the installed firmware.
 - `No device found` / timeout: recheck the cable, port, and qFlipper.
 
-## 4. Do not touch save data
+## 4. Recovery: reboot the Flipper over USB, then relaunch
+
+When `make launch` keeps failing with `Application "<Name>" has to be closed
+manually` (the running app ignores `loader close`), reboot the Flipper from the
+host and push again. The Flipper CLI `power reboot` command does it; pyserial
+lives in the ufbt toolchain python, not in `.venv`. The toolchain dir is
+platform-specific (`arm64-darwin`, `x86_64-darwin`, `linux`, ...):
+
+```bash
+cd /Users/gbetsan/flipper
+~/.ufbt/toolchain/arm64-darwin/bin/python3.11 -c "
+import glob, time, serial
+p = glob.glob('/dev/cu.usbmodem*')[0]
+s = serial.Serial(p, 230400, timeout=1)
+time.sleep(0.3)
+s.write(b'power reboot\r\n')
+time.sleep(0.5)
+s.close()
+print('reboot sent')
+" && sleep 4 && make launch 2>&1 | tail -12
+```
+
+- The serial port drops for a few seconds during the reboot; `sleep 4` is
+  enough before `make launch` (the device boots to the desktop, no app open).
+- Success is `Closing current app, if any` followed by
+  `Launching app: /ext/apps/Games/pocket_angler.fap` with no `[ERROR]` line.
+- The reboot does not erase saves or the installed `.fap` — the upload part
+  already succeeded, this only clears the stuck app so it can start.
+- Optional sanity check that the device is back:
+  send `device_info\r\n` over the same serial port and look for
+  `firmware_version`.
+
+## 5. Do not touch save data
 
 Saves live in `/data/pocket_angler/` (`save_a.bin`, `save_b.bin`) and are
 independent of the `.fap`; re-uploading never overwrites them. Do not delete or
