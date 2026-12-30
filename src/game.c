@@ -118,7 +118,13 @@ void advance_after_cast(GameState* state) {
 }
 
 static void result_continue(GameState* state) {
-    enter_retrieve(state); // the lure is still out: reel it back before casting
+    if(state->result_kind == ResultCaught) {
+        // The fish is landed at the boat, so the lure came in with it: the cast
+        // is over and the rod resets for the next cast (or the trip summary).
+        advance_after_cast(state);
+    } else {
+        enter_retrieve(state); // the lure is still out: reel it back before casting
+    }
 }
 
 // ---------------------------------------------------------------------------
