@@ -24,6 +24,10 @@
 #define PAYOUT_GRAVITY 360 // px/s^2 when the line is released: drops at up to 36 px/s
 #define WATER_DRAG 10 // 1/s, decelerating the lure in the water
 #define PAYOUT_LINE_PX_PER_S 34 // line spooled out per second while Down is held
+// Jig hop: a Down tap in the wait yanks the lure upward. The lure hangs on a
+// fixed length of line, so this is an upward velocity impulse on the pendulum;
+// gravity + drag pull it back and it settles ~3.4 px higher at 60 px/s.
+#define JIG_IMPULSE_PX_PER_S 60
 
 // Reeling the lure back to the rod (required before the next cast): holding OK
 // shortens the line out until the lure is back at the rod tip.
@@ -197,6 +201,24 @@ void lure_update(GameState* state, int32_t dt) {
         if(state->lure_vy_milli > 0) state->lure_vy_milli = 0;
     }
     lure_follow_line(state);
+    if(state->screen == ScreenWait && state->lure_y_milli < WATER_Y * MILLI) {
+        // The lure is a water-bound weight: a jig hop can lift it back to the
+        // waterline but never out of the water. (While the lure just hangs in
+        // the wait nothing else takes it above the surface, so this is a
+        // no-op without a jig; the retrieve can legitimately reel it up to
+        // the rod tip, so it is not clamped there.)
+        state->lure_y_milli = WATER_Y * MILLI;
+        if(state->lure_vy_milli < 0) state->lure_vy_milli = 0;
+    }
+}
+
+// Down tap: the jig. Pure velocity impulse on the hanging lure, applied at the
+// press; lure_update integrates it and the fixed-line constraint holds (the
+// hop lifts the lure toward the rod tip, i.e. it only ever slackens the line).
+// No rng_next(): a script that never taps keeps the exact same RNG stream.
+void lure_jig(GameState* state) {
+    if(!state->lure_wet || state->lure_age_ms < CAST_FLIGHT_MS || state->biting) return;
+    state->lure_vy_milli = -JIG_IMPULSE_PX_PER_S * MILLI;
 }
 
 void cast_update(GameState* state, int32_t dt) {

@@ -173,6 +173,43 @@ static void wait_on_ok(GameState* state) {
     enter_retrieve(state);
 }
 
+// A fish is already on the lure (hovering / nibbling): the same thing an early
+// strike does is wrong with the lure.
+static bool wait_nibbling(const GameState* state) {
+    if(state->nibble_window_ms > 0) return true;
+    for(uint8_t i = 0; i < MAX_FISH; i++) {
+        const Fish* f = &state->fish[i];
+        if(f->active && f->state == FishHover) return true;
+    }
+    return false;
+}
+
+// Spook the fish on the lure: it bolts, the spot goes quiet for 2.5 s and the
+// bait charge is deducted (persisted at the next save). Shared by an early
+// strike and by a jig that yanks the lure while a fish is on it.
+static void wait_spook(GameState* state) {
+    if(state->save.bait_charges > 0) {
+        state->save.bait_charges--;
+    }
+    if(fish_spook_focus(state)) state->quiet_ms = SPOOK_QUIET_MS;
+    fish_cancel_focus(state);
+}
+
+// Down tap: the jig. The lure hops up (a velocity impulse on the hanging lure)
+// and the hop calls fish in for JIG_PULSE_MS. A tap that lands while a fish is
+// already on the lure is an over-eager action: the fish is spooked exactly
+// like an early strike (see wait_spook), the hop included.
+static void wait_jig(GameState* state) {
+    state->jig_pulse_ms = JIG_PULSE_MS;
+    state->jig_anim_ms = JIG_ANIM_MS;
+    lure_jig(state); // the yank itself always shows in the water
+    if(wait_nibbling(state)) {
+        wait_spook(state);
+        return;
+    }
+    queue_sfx(state, GameSfxNibble);
+}
+
 // ---------------------------------------------------------------------------
 // Shop
 // ---------------------------------------------------------------------------
@@ -249,6 +286,24 @@ static void wait_update(GameState* state, int32_t dt) {
     if(state->quiet_ms > 0) {
         state->quiet_ms -= dt;
         if(state->quiet_ms < 0) state->quiet_ms = 0;
+    }
+
+    // Jig: a Down press that is still held after the tap window is a hold —
+    // the line is released exactly as before (Down hold = sink). A press that
+    // started before a pause is stale (the gap is far larger than one frame),
+    // so it is dropped instead of releasing the line on its own.
+    if(state->jig_down && (uint32_t)(state->now_ms - state->jig_press_ms) > JIG_TAP_MS) {
+        uint32_t held = state->now_ms - state->jig_press_ms;
+        state->jig_down = false;
+        if(held <= JIG_TAP_MS + MAX_STEP_MS) state->pay_line = true;
+    }
+    if(state->jig_pulse_ms > 0) {
+        state->jig_pulse_ms -= dt;
+        if(state->jig_pulse_ms < 0) state->jig_pulse_ms = 0;
+    }
+    if(state->jig_anim_ms > 0) {
+        state->jig_anim_ms -= dt;
+        if(state->jig_anim_ms < 0) state->jig_anim_ms = 0;
     }
 
     lure_update(state, dt);
@@ -489,7 +544,24 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
         if(key == InputKeyOk && pressed) {
             wait_on_ok(state);
         } else if(key == InputKeyDown) {
-            state->pay_line = pressed; // release the line: lure sinks deeper
+            if(!pressed) {
+                // Down released: either the tap is over (it already hopped) or
+                // the hold's line release ends here, as before.
+                state->jig_down = false;
+                state->pay_line = false;
+            } else if(state->lure_wet && state->lure_age_ms >= CAST_FLIGHT_MS && !state->biting) {
+                // Down press with the lure hanging in the water: a tap jigs
+                // the lure straight away; holding it past JIG_TAP_MS falls
+                // through to the line release (wait_update), so hold-to-sink
+                // still works. Until then the line is not released.
+                state->jig_down = true;
+                state->jig_press_ms = state->now_ms;
+                wait_jig(state);
+            } else {
+                // Still in the air (or the fish already has the lure): release
+                // the line exactly as before.
+                state->pay_line = true;
+            }
         }
         break;
     case ScreenFight:

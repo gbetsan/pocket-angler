@@ -22,6 +22,14 @@
 #define FISH_COOLDOWN_MS 900 // ignore time after losing interest
 #define FISH_LEAVE_COOLDOWN_MS 2200
 
+// Jig attractor (Down tap in the wait): while the hop pulse is active the lure
+// is a little louder in the water. The notice box grows by 20% (60 -> 72 px
+// horizontally, 16 -> 19 px vertically) and the interested fish's sizing-up and
+// settle timers run 20% faster. Modest on purpose: a patient angler who never
+// jigs loses nothing, and none of this touches rng_next().
+#define JIG_NOTICE_PCT 120
+#define JIG_TIMER_PCT 120
+
 // ---------------------------------------------------------------------------
 // Spawning / species rolls
 // ---------------------------------------------------------------------------
@@ -241,7 +249,14 @@ static bool fish_can_notice(const GameState* state, const Fish* f, int32_t lx, i
     if(!state->easy_first && !(sp->zone_mask & lure_zone_bits(lx, ly))) return false;
     int32_t cx = (f->x_milli + 500) / MILLI;
     int32_t cy = (f->y_milli + 500) / MILLI;
-    return abs_i(cx - lx) <= FISH_NOTICE_DX && abs_i(cy - ly) <= FISH_NOTICE_DY;
+    int32_t dx = FISH_NOTICE_DX;
+    int32_t dy = FISH_NOTICE_DY;
+    if(state->jig_pulse_ms > 0) {
+        // A jigging lure splashes and lifts: fish notice it from farther out.
+        dx = (dx * JIG_NOTICE_PCT) / 100;
+        dy = (dy * JIG_NOTICE_PCT) / 100;
+    }
+    return abs_i(cx - lx) <= dx && abs_i(cy - ly) <= dy;
 }
 
 // Once a fish is interested, it keeps coming as long as the lure stays in a
@@ -313,6 +328,10 @@ void fish_update(GameState* state, int32_t dt) {
             }
             f->dir = (f->x_milli < lure_x * MILLI) ? 1 : -1;
             f->timer_ms -= dt;
+            if(state->jig_pulse_ms > 0) {
+                // Jigging: the fish sizes the lure up 20% faster.
+                f->timer_ms -= (dt * (JIG_TIMER_PCT - 100)) / 100;
+            }
             if(f->timer_ms <= 0) {
                 f->state = FishApproach;
                 f->side = (f->x_milli >= lure_x * MILLI) ? 1 : -1;
@@ -358,6 +377,10 @@ void fish_update(GameState* state, int32_t dt) {
             if(f->timer_ms > 0) {
                 // Settling beside the lure before the first nibble.
                 f->timer_ms -= dt;
+                if(state->jig_pulse_ms > 0) {
+                    // Jigging: it settles 20% faster.
+                    f->timer_ms -= (dt * (JIG_TIMER_PCT - 100)) / 100;
+                }
                 if(f->timer_ms <= 0) {
                     int32_t n = (int32_t)(rng_next(state) % 3u); // 0..2 nibbles
                     f->nibbles_left = n;

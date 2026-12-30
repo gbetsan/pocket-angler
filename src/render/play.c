@@ -107,6 +107,19 @@ void draw_wait(Canvas* canvas, const GameState* state) {
         }
         draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         if(!state->biting) draw_lure(canvas, lx, ly);
+        if(state->jig_anim_ms > 0) {
+            // Down-tap jig: a short spurt of ticks above the hopping lure, then
+            // a small ripple around it (the lure is drawn at its live depth).
+            int32_t age = JIG_ANIM_MS - state->jig_anim_ms;
+            if(age < 160) {
+                canvas_set_color(canvas, ColorBlack);
+                canvas_draw_dot(canvas, lx - 3, ly - 5);
+                canvas_draw_dot(canvas, lx, ly - 6);
+                canvas_draw_dot(canvas, lx + 3, ly - 5);
+            } else if((age / 100) % 2 == 0) {
+                draw_ripple(canvas, lx, ly, false);
+            }
+        }
         if(state->nibble_anim_ms > 0) draw_ripple(canvas, lx, WATER_Y, false);
         if(state->biting) draw_ripple(canvas, lx, WATER_Y, true);
     }
