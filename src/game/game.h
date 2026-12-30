@@ -282,6 +282,7 @@ typedef enum {
     ResultCaught,
     ResultSnap,
     ResultSlack,
+    ResultLoot, // hauled a seafloor snag (no fish)
 } ResultKind;
 
 typedef enum {
@@ -477,6 +478,7 @@ typedef struct {
     // loot_anim_ms: countdown for the result card's drop line animation.
     LootDrop result_drop;
     uint8_t snag_hooked;
+    uint8_t snag_used; // 1 once this cast has hooked a seafloor snag
     uint16_t loot_anim_ms;
     // -------------------------------------------------------------------------
 } GameState;
@@ -512,6 +514,12 @@ const char* game_rarity_name(Rarity rarity);
 // One definition of the large-sprite size class, shared by the spawn side
 // (fight scaling, result_big) and the renderer (sprites, catch card).
 bool game_fish_is_large(uint8_t index, uint16_t cm);
+
+// State-aware big-size class used by the gameplay formulas (hook burst/stamina,
+// land coins/score, result_big, trophy mask): the base cut shifted by the
+// equipped trinket's big-cut delta (FEATHER -6 points). The renderer keeps
+// using game_fish_is_large() above for the sprite class.
+bool game_fish_is_large_for_state(const GameState* state, uint8_t index, uint16_t cm);
 
 uint8_t game_mode_count(void);
 const ModeInfo* game_mode_info(uint8_t index);

@@ -38,6 +38,19 @@ extern const int16_t ZONE_CY_MIN[3];
 extern const int16_t ZONE_CY_MAX[3];
 
 // ---------------------------------------------------------------------------
+// Loot modifiers with the "bait only while charges last" gate (loot.c)
+// ---------------------------------------------------------------------------
+
+bool game_bait_active(const GameState* state);
+int16_t game_mod_luck_active(const GameState* state);
+int16_t game_mod_settle_pct_active(const GameState* state);
+int16_t game_mod_species_weight_pct_active(const GameState* state, uint8_t species);
+
+// Base large-class cut in cm (field pct 68 for the base rule; state-aware
+// version applies the equipped trinket's big-cut delta).
+uint32_t game_large_cut_cm(const GameState* state, uint8_t index);
+
+// ---------------------------------------------------------------------------
 // Small helpers (game_util.c)
 // ---------------------------------------------------------------------------
 
@@ -90,3 +103,7 @@ void fight_update(GameState* state, int32_t dt);
 
 void enter_wait(GameState* state);
 void advance_after_cast(GameState* state);
+
+// Snag haul resolution (called from retrieve_update when the lure reaches the
+// rod tip while state->snag_hooked != 0).
+void snag_resolve(GameState* state);

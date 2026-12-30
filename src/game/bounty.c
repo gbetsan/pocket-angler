@@ -39,9 +39,13 @@ static uint8_t two_zone_count(uint8_t mask) {
 
 static void bounty_pay(GameState* state) {
     state->bounty_done = true;
-    state->save.coins += BOUNTY_BONUS_COINS;
-    state->trip_coins += BOUNTY_BONUS_COINS;
-    state->trip_score += BOUNTY_BONUS_SCORE;
+    // TOOTH trinket scales the bounty bonus payout (+25%).
+    uint32_t pct = (uint32_t)game_mod_bounty_pct(state);
+    uint32_t coins = (BOUNTY_BONUS_COINS * pct) / 100u;
+    uint32_t score = (BOUNTY_BONUS_SCORE * pct) / 100u;
+    state->save.coins += coins;
+    state->trip_coins += coins;
+    state->trip_score += score;
     state->save_dirty = true;
     queue_sfx(state, GameSfxSpecial);
 }

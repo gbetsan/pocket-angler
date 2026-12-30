@@ -62,7 +62,8 @@ int32_t game_distance(const GameState* state) {
 }
 
 int32_t game_snap_at(const GameState* state) {
-    return SNAP_BASE + SNAP_PER_LINE * ((int32_t)state->save.line_level - 1);
+    return SNAP_BASE + SNAP_PER_LINE * ((int32_t)state->save.line_level - 1) +
+           game_mod_snap_bonus(state);
 }
 
 static int32_t current_reel_speed(const GameState* state) {
@@ -158,13 +159,11 @@ void hook_fish(GameState* state) {
     // A big fish (top tail of the range) feels heavy: +25..+35% burst strength
     // scaled by how far into the tail the cm sits, plus one extra run. This
     // stacks on top of the per-fish power (which already scales with size).
-    bool big = game_fish_is_large(species, cm);
+    bool big = game_fish_is_large_for_state(state, species, cm);
     uint16_t bursts = fish->bursts_to_tire;
     int32_t strength = (int32_t)fish->burst_strength * power / 100;
     if(big) {
-        uint32_t range = (uint32_t)(fish->max_cm - fish->min_cm);
-        uint32_t cut = (uint32_t)fish->min_cm +
-                       (range * (uint32_t)FISH_LARGE_CUT_PCT + 99u) / 100u;
+        uint32_t cut = game_large_cut_cm(state, species);
         int32_t span = (int32_t)fish->max_cm - (int32_t)cut;
         int32_t tail = span > 0 ? ((int32_t)cm - (int32_t)cut) * 100 / span : 100;
         if(tail < 0) tail = 0;
@@ -208,6 +207,9 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_perfect = state->cast_perfect;
     state->result_big = false;
     state->result_zone = 0;
+    state->result_drop.kind = LootNone;
+    state->result_drop.id = 0;
+    state->result_drop.amount = 0;
     fish_on_escaped(state);
     queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
     finish_cast(state);
@@ -216,11 +218,14 @@ static void lose_fish(GameState* state, ResultKind kind) {
 static void land_fish(GameState* state) {
     const SpeciesInfo* fish = &SPECIES[state->fish_index];
     uint16_t cm = state->fish_cm;
-    bool big = game_fish_is_large(state->fish_index, cm);
+    // State-aware big class (FEATHER shifts the cut); the sprite class in the
+    // renderer stays the plain game_fish_is_large() rule.
+    bool big = game_fish_is_large_for_state(state, state->fish_index, cm);
 
     uint32_t value = fish->base_price + (uint32_t)cm * fish->cm_mult;
     value = (value * (state->cast_perfect ? 11u : 10u)) / 10u;
     if(big) value = (value * 125u) / 100u; // BIG ONE: +25% coins
+    value = (value * (uint32_t)game_mod_coin_pct(state)) / 100u; // PENNY +10%
 
     uint32_t bit = 1u << state->fish_index;
     bool first_catch = state->save.total_catches == 0;
@@ -232,7 +237,10 @@ static void land_fish(GameState* state) {
     }
     bool new_record = cm > state->save.best_cm;
     if(new_record) state->save.best_cm = cm;
-    if(state->save.bait_count[BaitWorm] > 0) state->save.bait_count[BaitWorm]--;
+    // One charge of the SELECTED bait is spent on the landing (only if any).
+    uint8_t bait = game_bait_selected(state);
+    if(state->save.bait_count[bait] > 0) state->save.bait_count[bait]--;
+    if(big) state->save.trophies_mask |= (uint8_t)(1u << state->fish_index);
 
     state->save.coins += value;
     state->save.total_catches++;
@@ -262,6 +270,15 @@ static void land_fish(GameState* state) {
     state->result_big = big;
     state->result_zone =
         state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;
+
+    // Catch drop roll (one d100 draw; advances rng and may mark save_dirty).
+    LootDrop drop;
+    if(loot_roll_catch(state, state->result_fish, state->result_cm, state->result_big, &drop)) {
+        state->result_drop = drop;
+        queue_sfx(state, GameSfxSpecial);
+    } else {
+        state->result_drop = drop; // LootNone
+    }
 
     // The caught fish leaves the tank; a fresh one is already swimming in
     // from an edge to take its place.
