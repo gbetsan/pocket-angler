@@ -1,0 +1,269 @@
+// Pocket Angler - hooking a fish, the tension fight (hold OK to reel, release
+// on THRASH; Down gives line) and landing / losing the fish.
+
+#include "game_internal.h"
+
+// ---------------------------------------------------------------------------
+// Tunables
+// ---------------------------------------------------------------------------
+
+// Tension fight (hold OK to reel, release on THRASH; Down gives line).
+#define FIGHT_START_TENSION 350
+#define HOLD_TENSION_RATE 300 // units per second while OK is held (calm water)
+#define TIRED_HOLD_RATE 230 // holding rate once the fish has spent its runs
+#define RELEASE_TENSION_DECAY 420 // units per second while OK is released
+#define GIVE_LINE_TENSION_DECAY 200 // extra decay/s while Down (release line) is held
+#define GIVE_LINE_DISTANCE_RATE 80 // distance given/s while Down is held
+#define REEL_SPEED_BASE 140 // distance units per second while reeling
+#define REEL_SPEED_PER_ROD 25
+#define SNAP_BASE 900
+#define SNAP_PER_LINE 30
+#define SNAP_HOLD_MS 350
+#define SLACK_MS 1500
+
+// A run: the fish bolts and strips line. Holding through it spikes tension
+// and makes it pull even harder; letting go lets it run at a smaller cost.
+#define RUN_FREE_DISTANCE_RATE 90 // distance gained/s while releasing during a run
+#define RUN_HOLD_PULL_BASE 60 // distance gained/s while holding during a run
+#define CALM_RELEASE_DISTANCE_RATE 30
+
+// ---------------------------------------------------------------------------
+// Accessors
+// ---------------------------------------------------------------------------
+
+int32_t game_tension(const GameState* state) {
+    int32_t t = state->tension_milli / MILLI;
+    if(t < 0) t = 0;
+    if(t > 1000) t = 1000;
+    return t;
+}
+
+int32_t game_distance(const GameState* state) {
+    int32_t d = state->distance_milli / MILLI;
+    if(d < 0) d = 0;
+    if(d > 1000) d = 1000;
+    return d;
+}
+
+int32_t game_snap_at(const GameState* state) {
+    return SNAP_BASE + SNAP_PER_LINE * ((int32_t)state->save.line_level - 1);
+}
+
+static int32_t current_reel_speed(const GameState* state) {
+    return REEL_SPEED_BASE + REEL_SPEED_PER_ROD * ((int32_t)state->save.rod_level - 1);
+}
+
+// ---------------------------------------------------------------------------
+// Hook / land / lose
+// ---------------------------------------------------------------------------
+
+static int32_t jittered(int32_t base, GameState* state) {
+    int32_t spread = base / 4 + 1;
+    return base - base / 8 + (int32_t)(rng_next(state) % (uint32_t)spread);
+}
+
+void hook_fish(GameState* state) {
+    uint8_t species = 0;
+    uint16_t cm = 0;
+    if(!fish_take_hooked(state, &species, &cm)) return;
+    const SpeciesInfo* fish = &SPECIES[species];
+
+    state->fish_index = species;
+    state->fish_cm = cm;
+    // Freeze the lure depth the fish took as the fight's starting depth.
+    int32_t depth = (state->lure_y_milli + 500) / MILLI;
+    if(depth < WATER_Y + 4) depth = WATER_Y + 4;
+    if(depth > LURE_Y_MAX) depth = LURE_Y_MAX;
+    state->lure_depth_y = depth;
+
+    state->tension_milli = FIGHT_START_TENSION * MILLI;
+    state->distance_milli = 1000 * MILLI;
+    state->snap_hold_ms = 0;
+    state->slack_ms = 0;
+    state->bursting = false;
+    state->telegraph = false;
+    state->telegraph_cued = false;
+    state->burst_phase_ms = 0;
+    state->burst_period_ms = jittered(fish->burst_period_ms, state);
+    state->burst_len_ms = jittered(fish->burst_len_ms, state);
+    state->burst_strength = fish->burst_strength;
+    state->bursts_total = state->easy_first ? 0 : fish->bursts_to_tire;
+    state->bursts_left = state->bursts_total;
+    state->stamina = state->bursts_total > 0 ? 1000 : 0;
+    state->holding = true; // the strike press may still be held down
+    state->pay_line = false;
+    state->biting = false;
+    state->nibble_anim_ms = 0;
+    state->nibble_window_ms = 0;
+    queue_sfx(state, GameSfxHook);
+    state->screen = ScreenFight;
+}
+
+static void finish_cast(GameState* state) {
+    state->holding = false;
+    state->pay_line = false;
+    state->biting = false;
+    state->nibble_anim_ms = 0;
+    state->nibble_window_ms = 0;
+    state->result_age_ms = 0;
+    state->screen = ScreenResult;
+    fish_calm_down(state);
+}
+
+static void lose_fish(GameState* state, ResultKind kind) {
+    state->result_kind = kind;
+    state->result_fish = state->fish_index;
+    state->result_cm = state->fish_cm;
+    state->result_coins = 0;
+    state->result_new_species = false;
+    state->result_perfect = state->cast_perfect;
+    fish_on_escaped(state);
+    queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
+    finish_cast(state);
+}
+
+static void land_fish(GameState* state) {
+    const SpeciesInfo* fish = &SPECIES[state->fish_index];
+    uint16_t cm = state->fish_cm;
+
+    uint32_t value = fish->base_price + (uint32_t)cm * fish->cm_mult;
+    value = (value * (state->cast_perfect ? 11u : 10u)) / 10u;
+
+    uint32_t bit = 1u << state->fish_index;
+    bool new_species = (state->save.seen_mask & bit) == 0;
+    state->save.seen_mask |= bit;
+    if(cm > state->save.species_best_cm[state->fish_index]) {
+        state->save.species_best_cm[state->fish_index] = cm;
+    }
+    bool new_record = cm > state->save.best_cm;
+    if(new_record) state->save.best_cm = cm;
+    if(state->save.bait_charges > 0) state->save.bait_charges--;
+
+    state->save.coins += value;
+    state->save.total_catches++;
+    state->save_dirty = true;
+
+    uint32_t score = value;
+    if(state->cast_perfect) score += 25u;
+    if(new_species) score += 50u;
+    if(new_record) score += 100u;
+
+    state->trip_coins += value;
+    state->trip_score += score;
+    state->trip_catches++;
+    if(new_species) state->trip_new_species++;
+    if(cm > state->trip_best_cm) state->trip_best_cm = cm;
+
+    state->result_kind = ResultCaught;
+    state->result_fish = state->fish_index;
+    state->result_cm = cm;
+    state->result_coins = value;
+    state->result_new_species = new_species;
+    state->result_perfect = state->cast_perfect;
+
+    // The caught fish leaves the tank; a fresh one is already swimming in
+    // from an edge to take its place.
+    fish_on_caught(state);
+
+    bool special = new_species || fish->rarity >= RarityLegendary;
+    queue_sfx(state, special ? GameSfxSpecial : GameSfxLanded);
+    finish_cast(state);
+}
+
+// ---------------------------------------------------------------------------
+// Fight simulation
+// ---------------------------------------------------------------------------
+
+void fight_update(GameState* state, int32_t dt) {
+    const SpeciesInfo* fish = &SPECIES[state->fish_index];
+
+    // Telegraph the next run a little before it starts.
+    if(state->bursts_left > 0 && !state->bursting && !state->telegraph_cued &&
+       state->burst_phase_ms >= state->burst_period_ms - THRASH_WARN_MS) {
+        state->telegraph_cued = true;
+        if(fish->rarity >= RarityRare) {
+            queue_sfx(state, GameSfxThrash);
+        }
+    }
+
+    bool tired = state->bursts_left == 0;
+    int32_t hold_rate = tired ? TIRED_HOLD_RATE : HOLD_TENSION_RATE;
+    // Down (release the line) lets the fish have line: tension drops fast at
+    // the cost of distance. It takes priority over holding OK.
+    bool give_line = state->pay_line;
+    bool holding = state->holding && !give_line;
+
+    if(state->bursting) {
+        // The fish bolts: it pulls line off the reel. Holding through the run
+        // spikes tension (reel drag + fish pull) and the fish strips even more
+        // line; letting go lets it run but keeps the line intact.
+        state->burst_phase_ms += dt;
+        if(give_line) {
+            state->tension_milli -= (RELEASE_TENSION_DECAY + GIVE_LINE_TENSION_DECAY) * dt;
+            state->distance_milli += GIVE_LINE_DISTANCE_RATE * dt;
+        } else if(holding) {
+            state->tension_milli += (hold_rate + state->burst_strength) * dt;
+            state->distance_milli += (RUN_HOLD_PULL_BASE + state->burst_strength / 10) * dt;
+        } else {
+            state->tension_milli -= RELEASE_TENSION_DECAY * dt;
+            state->distance_milli += RUN_FREE_DISTANCE_RATE * dt;
+        }
+        if(state->burst_phase_ms >= state->burst_len_ms) {
+            state->bursting = false;
+            state->burst_phase_ms = 0;
+            if(state->bursts_left > 0) state->bursts_left--;
+            state->stamina = state->bursts_total > 0
+                                 ? (int32_t)state->bursts_left * 1000 / state->bursts_total
+                                 : 0;
+            state->burst_period_ms = jittered(fish->burst_period_ms, state);
+            state->burst_len_ms = jittered(fish->burst_len_ms, state);
+            state->telegraph_cued = false;
+        }
+    } else {
+        state->burst_phase_ms += dt;
+        if(give_line) {
+            state->tension_milli -= (RELEASE_TENSION_DECAY + GIVE_LINE_TENSION_DECAY) * dt;
+            state->distance_milli += GIVE_LINE_DISTANCE_RATE * dt;
+        } else if(holding) {
+            state->tension_milli += hold_rate * dt;
+            state->distance_milli -= current_reel_speed(state) * dt;
+        } else {
+            state->tension_milli -= RELEASE_TENSION_DECAY * dt;
+            state->distance_milli += CALM_RELEASE_DISTANCE_RATE * dt;
+        }
+        if(state->bursts_left > 0 && state->burst_phase_ms >= state->burst_period_ms) {
+            state->bursting = true;
+            state->burst_phase_ms = 0;
+        }
+    }
+
+    if(state->tension_milli < 0) state->tension_milli = 0;
+    if(state->tension_milli > 1000 * MILLI) state->tension_milli = 1000 * MILLI;
+    if(state->distance_milli < 0) state->distance_milli = 0;
+    if(state->distance_milli > 1000 * MILLI) state->distance_milli = 1000 * MILLI;
+
+    if(state->distance_milli <= 0) {
+        land_fish(state);
+        return;
+    }
+
+    if(state->tension_milli >= game_snap_at(state) * MILLI) {
+        state->snap_hold_ms += dt;
+        if(state->snap_hold_ms >= SNAP_HOLD_MS) {
+            lose_fish(state, ResultSnap);
+            return;
+        }
+    } else {
+        state->snap_hold_ms = 0;
+    }
+
+    if(state->tension_milli < SLACK_TENSION * MILLI) {
+        state->slack_ms += dt;
+        if(state->slack_ms >= SLACK_MS) {
+            lose_fish(state, ResultSlack);
+            return;
+        }
+    } else {
+        state->slack_ms = 0;
+    }
+}
