@@ -100,6 +100,19 @@ it and resets the rod for the next cast.
    from the population that bit; it runs, dives, turns and flips as it fights,
    the rod bends under load. The boat is anchored (Left/Right do nothing)
    while a fish is on, so the fight geometry stays put.
+
+   **Per-fish pull.** Every species has a pull factor (a MINNOW barely loads
+   the line, a CATFISH is a heavy grind), scaled 75–125 % by where the fish's
+   cm sits in its range. That factor drives the calm/tired hold tension rate,
+   the burst strength, the reel speed (small fish come in fast, big ones are a
+   grind) and the run/give-line rates, so a top-size fish of a species is a
+   visibly harder fight than a runt. **Distance-scaled fight.** A hooked fish
+   starts as far out as the cast landed: a near-shallow hook starts around
+   550–650, a mid cast around 700–850 and a far-deep one around 900–1000
+   (clamped 400–1000), so the same fish hooked far/deep takes clearly longer
+   to land. On a good (level-3) rod and line, a small fish (MINNOW, or a
+   bottom-range PERCH/BREAM) can usually be reeled in with one continuous
+   hold; big fish still need you to release through the `THRASH!` runs.
 5. **Result → next cast / Summary (or Retrieve on a loss).** Catches auto-sell
    for coins (`base + cm × mult`, +10% perfect cast); trip score adds bonuses
    for perfect casts, new species and personal-best sizes. **Big fish**: every
@@ -107,7 +120,8 @@ it and resets the rod for the next cast.
    fish dominate; only the top tail of the range (from ~68 % of the range up,
    roughly 9–11 % of spawns) uses the large hand-drawn sprites. A hooked big
    fish has a distinct special cue, +25–35 % burst strength scaled by how far
-   into the tail it is and one extra run; landing one shows a `BIG ONE!` card
+   into the tail it is (on top of the per-fish pull, which already grows with
+   size) and one extra run; landing one shows a `BIG ONE!` card
    band with a +25 % coin bonus and +150 trip score (the log detail shows a
    `LARGE` chip when a species' personal best is in the large class). The fish
    is landed
