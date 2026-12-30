@@ -108,8 +108,10 @@ void advance_after_cast(GameState* state) {
         state->trip_new_best = state->trip_score > state->save.best_trip;
         if(state->trip_new_best) {
             state->save.best_trip = state->trip_score;
-            state->save_dirty = true;
         }
+        // Trip end is a real save point: total_casts and any bait spent during
+        // the trip must be persisted even when the trip set no new best score.
+        state->save_dirty = true;
         state->summary_age_ms = 0;
         state->screen = ScreenSummary;
     } else {
