@@ -127,7 +127,7 @@ void fish_cancel_focus(GameState* state) {
 
 static void fish_go_leaving(GameState* state, Fish* f, int32_t timer_ms) {
     f->state = FishLeaving;
-    f->dir = (f->x_milli >= state->float_x * MILLI) ? 1 : -1; // flee away from the lure
+    f->dir = (f->x_milli >= state->lure_x_milli) ? 1 : -1; // flee away from the lure
     f->timer_ms = timer_ms;
     f->nibbles_left = -1;
     f->cooldown_ms = FISH_LEAVE_COOLDOWN_MS;
@@ -264,7 +264,7 @@ static void fish_cruise_step(GameState* state, Fish* f, int32_t dt) {
 
 void fish_update(GameState* state, int32_t dt) {
     bool waiting = state->screen == ScreenWait;
-    int32_t lure_x = state->float_x;
+    int32_t lure_x = (state->lure_x_milli + 500) / MILLI;
     int32_t lure_y = (state->lure_y_milli + 500) / MILLI;
     bool lure_ready = waiting && state->lure_age_ms >= CAST_FLIGHT_MS && !state->biting &&
                       state->quiet_ms <= 0;

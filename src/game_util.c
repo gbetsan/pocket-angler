@@ -21,6 +21,23 @@ int32_t abs_i(int32_t v) {
     return v < 0 ? -v : v;
 }
 
+// Integer square root (floor) for distances in milli-pixel units.
+uint32_t isqrt_u64(uint64_t n) {
+    uint64_t res = 0;
+    uint64_t bit = 1ull << 62;
+    while(bit > n) bit >>= 2;
+    while(bit != 0) {
+        if(n >= res + bit) {
+            n -= res + bit;
+            res = (res >> 1) + bit;
+        } else {
+            res >>= 1;
+        }
+        bit >>= 2;
+    }
+    return (uint32_t)res;
+}
+
 // Move (*x, *y) toward (tx, ty) by at most `step` milli-px along the
 // dominant axis. Returns true once the target is reached.
 bool move_toward(int32_t* x, int32_t* y, int32_t tx, int32_t ty, int32_t step) {

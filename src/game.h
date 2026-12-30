@@ -35,9 +35,7 @@
 
 // Playfield anchors shared by the logic and the renderer (pixels).
 #define WATER_Y 18 // waterline row (boat floats on it)
-#define LURE_DEPTH_MIN 30 // shallowest settled lure depth
-#define LURE_DEPTH_SPAN 14 // extra depth for a full-power cast (30..44)
-#define LURE_Y_MAX 51 // deepest the lure can be paid out to (just above the seabed)
+#define LURE_Y_MAX 51 // deepest the lure can sink to (just above the seabed)
 #define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
 #define ROD_TIP_X 34 // rod tip anchor (rest pose), used for the retrieve path
 #define ROD_TIP_Y 8
@@ -232,7 +230,7 @@ typedef struct {
     int32_t lure_y_milli; // current lure depth, px * 1000 (flight / sinking / paid out)
     int32_t lure_vx_milli; // velocity px/s * 1000
     int32_t lure_vy_milli;
-    int32_t lure_floor_milli; // depth (px*1000) the lure currently rests on
+    int32_t lure_line_len_milli; // line out from rod tip to lure, px * 1000 (fixed while hanging)
     bool lure_wet; // the lure has hit the water
     int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
     bool pay_line; // Down held: release the line
@@ -248,6 +246,7 @@ typedef struct {
     // Retrieve (reeling the lure back to the rod before the next cast)
     int32_t ret_x_milli; // lure x on its way back to the rod, px * 1000
     int32_t ret_y0_milli; // depth where the line-out started, px * 1000
+    int32_t ret_x0_milli; // x where the line-out started, px * 1000
 
     // Fishing line: a simulated rope from the rod tip to the lure / fish
     int32_t line_x_milli[LINE_NODES]; // px * 1000
@@ -261,6 +260,7 @@ typedef struct {
     // Fight
     uint8_t fish_index;
     uint16_t fish_cm;
+    int32_t fight_x; // where the fish was hooked (outer end of the line-out)
     bool holding; // OK is currently held
     int32_t tension_milli; // 0..1000*1000
     int32_t distance_milli; // 1000*1000..0, 0 = landed

@@ -23,9 +23,10 @@ extern const int32_t SWEET_SPOT[3];
 extern const ModeInfo MODES[];
 
 // Habitat boxes: where a lure has to be presented for a zone's species to be
-// interested. Casting near lands in the shallow/near box, a mid cast in the
-// mid box and a far cast in the deep/far box; paying out line sinks the lure
-// from one box into the next (near -> mid, mid -> far).
+// interested. The fixed cast line swings the lure down and toward the boat
+// under gravity, so a near cast settles shallow close to the boat, a mid cast
+// deeper, and a far cast deep and far out; releasing line sinks it deeper from
+// one box into the next (near -> mid, mid -> far).
 typedef struct {
     int16_t x0, x1; // horizontal range of the lure (px)
     int16_t y0, y1; // lure depth range (px below the waterline)
@@ -44,6 +45,7 @@ uint32_t rng_next(GameState* state);
 void queue_sfx(GameState* state, uint32_t sfx);
 int32_t abs_i(int32_t v);
 bool move_toward(int32_t* x, int32_t* y, int32_t tx, int32_t ty, int32_t step);
+uint32_t isqrt_u64(uint64_t n);
 
 // ---------------------------------------------------------------------------
 // Fish population (game_fish.c)

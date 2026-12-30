@@ -96,7 +96,8 @@ static void enter_retrieve(GameState* state) {
     state->cast_charging = false;
     state->power_milli = 0;
     state->quiet_ms = 0;
-    state->ret_x_milli = state->float_x * MILLI;
+    state->ret_x_milli = state->lure_x_milli;
+    state->ret_x0_milli = state->lure_x_milli;
     state->ret_y0_milli = state->lure_y_milli;
     fish_calm_down(state);
     line_reset(state);
