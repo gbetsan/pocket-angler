@@ -96,6 +96,15 @@ it and resets the rod for the next cast.
    on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
+7. **Bounty Board** — each trip rolls one small goal (catch 2 fish, catch a
+   species already in the log, land a 30 cm+ fish, catch fish from two
+   different zones, land a fish with a perfect cast, or land an Uncommon or
+   rarer fish), shown as a one-line strip under the dock tiles. Completing it
+   once pays **+50 coins and +40 trip score** (the trip summary shows
+   `BOUNTY DONE +50C`, otherwise `BOUNTY MISSED`). An expired bounty pays
+   nothing and has no penalty. The roll is derived from the existing save
+   counters, never from the RNG, so the fish simulation stays bit-identical
+   and the 68-byte save format is untouched.
 
 Controls: **OK** = hold & release to cast, strike, hold to reel / retrieve;
 **Down** = release the line (sink the lure deeper while waiting, give the fish

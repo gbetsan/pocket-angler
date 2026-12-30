@@ -11,6 +11,8 @@
 // Tunables
 // ---------------------------------------------------------------------------
 
+#define GAME_HAS_BOUNTY 1 // Bounty Board fields present in GameState
+
 #define SAVE_VERSION 2u
 #define SAVE_BYTES 68u
 #define SAVE_SPECIES_MAX 6u // v2: 6 best sizes + 6 catch counts in 68 bytes
@@ -239,6 +241,16 @@ typedef struct {
     uint16_t trip_best_cm;
     bool trip_new_best;
 
+    // --- BOUNTY BOARD (in-RAM per-trip goal; src/game/bounty.c) -------------
+    // Deliberately not persisted: SaveData stays 68 bytes and the save format
+    // is untouched. `bounty_kind` is a BountyKind (bounty.h).
+    uint8_t bounty_kind;
+    uint8_t bounty_progress;
+    uint8_t bounty_species;
+    uint8_t bounty_zone_mask;
+    bool bounty_done;
+    // -------------------------------------------------------------------------
+
     // Cast (power/rates are fixed-point: milli-units so dt never loses a remainder)
     int32_t power_milli; // 0..POWER_MAX*1000 (charged while OK is held)
     bool cast_charging; // OK is held down: the rod is pulled back, loading power
@@ -361,6 +373,10 @@ int32_t game_power(const GameState* state); // 0..POWER_MAX display units
 int32_t game_tension(const GameState* state); // 0..1000 display units
 int32_t game_distance(const GameState* state); // 0..1000 display units
 uint8_t game_cast_number(const GameState* state); // 1..TRIP_CASTS for the HUD
+
+// Bounty Board: advance/pay the trip's goal on a landing (called from
+// land_fish in fight.c once the result fields are final). See bounty.h.
+void bounty_on_land(GameState* state);
 uint32_t game_shop_price(const GameState* state, ShopItem item);
 
 // Save file payload. `generation` orders the two on-disk slots (A/B): a write
