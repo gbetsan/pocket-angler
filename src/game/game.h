@@ -54,10 +54,20 @@
 #define VIEW_W 128 // visible width
 #define BOAT_X_MIN 8 // hull left edge at the world's left end (== render.h BOAT_X)
 #define BOAT_X_MAX (WORLD_W - 28) // hull left edge at the world's right end
-#define ROD_TIP_OFF 26 // rod tip world x - hull left edge (ROD_TIP_X - BOAT_X_MIN)
+#define ROD_TIP_OFF 26 // rod tip world x - hull left edge, facing right (ROD_TIP_X - BOAT_X_MIN)
+// Facing left mirrors the whole boat about the hull box (sprite 24 wide drawn
+// at base_x - 1 .. base_x + 22, mirror axis base_x + 10.5): the rod tip at
+// +26 lands at 2*10.5 - 26 = -5 relative to the hull left edge.
+#define ROD_TIP_OFF_LEFT (-5)
 #define ROW_SPEED_PX 22 // steady rowing speed (px/s)
 #define ROW_ACCEL_PX 160 // rowing acceleration (px/s^2)
 #define ROW_DECEL_PX 240 // rowing deceleration when no key is held (px/s^2)
+// Turning around: the boat faces its travel direction (+1 right / -1 left).
+// On the cast screen (rod free) holding the opposite row key for this long
+// flips the facing; a shorter tap does not turn the boat. The turn animation
+// timer is purely visual (a bow splash for TURN_ANIM_MS).
+#define TURN_FLIP_MS 150
+#define TURN_ANIM_MS 200
 
 #define MAX_FISH 5u // fish swimming in the water column at once
 #define LINE_NODES 12u // rope nodes between the rod tip and the lure / fish
@@ -404,6 +414,11 @@ typedef struct {
     bool row_left; // Left is held (rowing on the play screens)
     bool row_right; // Right is held
     int32_t cast_tip_x; // world rod tip x at the moment the cast was locked
+    // >>> boat-turn block (facing; the boat turns to face its travel side) ---
+    int8_t boat_dir; // facing: +1 right (default), -1 left (mirrored boat/cast)
+    uint16_t turn_hold_ms; // ms the opposite row key has been held (ScreenCast)
+    uint16_t turn_anim_ms; // >0 while the turn splash plays (visual only)
+    // <<< boat-turn block
 
     // Cast (power/rates are fixed-point: milli-units so dt never loses a remainder)
     int32_t power_milli; // 0..POWER_MAX*1000 (charged while OK is held)

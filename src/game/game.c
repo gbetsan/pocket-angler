@@ -40,8 +40,12 @@ int32_t game_boat_x(const GameState* state) {
     return x;
 }
 
-// Rod tip world x (the rope anchor and the cast origin).
+// Rod tip world x (the rope anchor and the cast origin). The boat faces its
+// travel side: facing right the tip is ROD_TIP_OFF right of the hull edge,
+// facing left the whole boat is mirrored and the tip is ROD_TIP_OFF_LEFT
+// (left of the hull edge), so casts/line/rope all aim to the facing side.
 int32_t game_rod_tip_x(const GameState* state) {
+    if(state->boat_dir < 0) return game_boat_x(state) + ROD_TIP_OFF_LEFT;
     return game_boat_x(state) + ROD_TIP_OFF;
 }
 
@@ -55,8 +59,26 @@ int32_t game_cam_x(const GameState* state) {
 }
 
 // One fixed step of rowing: accelerate toward the held direction, coast to a
-// stop with no key, clamp at the world ends.
+// stop with no key, clamp at the world ends. On the cast screen (the rod is
+// free) holding the opposite row key for TURN_FLIP_MS turns the boat around;
+// once a cast is out the facing stays locked through wait/retrieve/fight and
+// the boat backs up instead of turning.
 static void boat_update(GameState* state, int32_t dt) {
+    if(state->screen == ScreenCast) {
+        int32_t want = (state->row_right ? 1 : 0) - (state->row_left ? 1 : 0);
+        if(want != 0 && want != state->boat_dir) {
+            state->turn_hold_ms = (uint16_t)(state->turn_hold_ms + dt);
+            if(state->turn_hold_ms >= TURN_FLIP_MS) {
+                state->boat_dir = (int8_t)want;
+                state->turn_hold_ms = 0;
+                state->turn_anim_ms = TURN_ANIM_MS;
+            }
+        } else {
+            state->turn_hold_ms = 0;
+        }
+    } else {
+        state->turn_hold_ms = 0;
+    }
     int32_t dir = (state->row_right ? 1 : 0) - (state->row_left ? 1 : 0);
     int32_t target = dir * ROW_SPEED_PX * MILLI;
     int32_t rate = (dir != 0 ? ROW_ACCEL_PX : ROW_DECEL_PX) * MILLI;
@@ -96,6 +118,9 @@ void game_init(GameState* state, uint32_t seed) {
     state->cast_charging = false;
     state->boat_x_milli = BOAT_X_MIN * MILLI; // home water, camera at 0
     state->boat_vx_milli = 0;
+    state->boat_dir = 1; // fresh game faces right (base geometry)
+    state->turn_hold_ms = 0;
+    state->turn_anim_ms = 0;
     fish_populate(state);
 }
 
@@ -118,6 +143,7 @@ static void enter_cast(GameState* state) {
     state->screen = ScreenCast;
     state->power_milli = 0;
     state->cast_charging = false; // OK must be pressed fresh to start a pull
+    state->turn_hold_ms = 0;
     state->paused = false;
     state->holding = false;
     state->pay_line = false;
@@ -472,6 +498,12 @@ static void wait_update(GameState* state, int32_t dt) {
 // One fixed 5 ms simulation step. Rates are applied in milli-units so nothing
 // is rounded away regardless of the frame dt the caller delivers.
 static void sim_step(GameState* state, int32_t dt) {
+    // Turn splash is visual only: it counts down on every screen.
+    if(state->turn_anim_ms > (uint16_t)dt) {
+        state->turn_anim_ms = (uint16_t)(state->turn_anim_ms - (uint16_t)dt);
+    } else {
+        state->turn_anim_ms = 0;
+    }
     if(state->screen != ScreenWait) fish_update(state, dt);
 
     switch(state->screen) {

@@ -505,6 +505,41 @@ void draw_snag_at(Canvas* canvas, uint8_t snag_id, int32_t lx, int32_t ly) {
 // Static world landmarks at fixed world x (game_landmark table), culled off
 // screen: a reed bed, a rock pile, a marker buoy and a driftwood log. They
 // are the visible hint for the species bias in fish.c.
+
+// World-end banks: purely visual stone quays at the two world boundaries
+// (world x 0..5 and 378..383) so the boat visibly arrives somewhere when it
+// runs out of world after the camera has clamped. 6 px wide, rows 11..57
+// (below the top bar, above the seabed), culled when off screen.
+static void draw_end_bank(Canvas* canvas, int32_t x, bool left) {
+    if(x > SCREEN_W || x + 5 < 0) return;
+    canvas_set_color(canvas, ColorBlack);
+    // Quay wall: a solid 6-px stone block from the waterline to the seabed.
+    canvas_draw_box(canvas, x, WATER_Y - 1, 6, WATER_BOTTOM - (WATER_Y - 1) + 1);
+    // Mortar courses + a kerb highlight so it reads as masonry.
+    canvas_set_color(canvas, ColorWhite);
+    for(int32_t y = WATER_Y + 4; y <= WATER_BOTTOM; y += 6) {
+        canvas_draw_line(canvas, x, y, x + 5, y);
+    }
+    canvas_draw_line(canvas, x + 1, WATER_Y + 1, x + 4, WATER_Y + 1);
+    for(int32_t y = WATER_Y + 4; y <= WATER_BOTTOM; y += 12) {
+        canvas_draw_dot(canvas, x + 2, y + 2);
+    }
+    // Mooring post on the inner (water) side.
+    canvas_set_color(canvas, ColorBlack);
+    int32_t post_x = left ? x + 3 : x + 1;
+    canvas_draw_box(canvas, post_x, WATER_Y - 6, 2, 7);
+    canvas_draw_box(canvas, post_x - 1, WATER_Y - 7, 4, 1);
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_dot(canvas, post_x, WATER_Y - 3);
+    canvas_set_color(canvas, ColorBlack);
+}
+
+void draw_world_ends(Canvas* canvas, const GameState* state) {
+    int32_t cam = scene_cam_x(state);
+    draw_end_bank(canvas, -cam, true); // world x 0..5
+    draw_end_bank(canvas, (WORLD_W - 6) - cam, false); // world x 378..383
+}
+
 void draw_landmarks(Canvas* canvas, const GameState* state) {
     int32_t cam = scene_cam_x(state);
     uint8_t n = game_landmark_count();
@@ -592,7 +627,12 @@ static int32_t lerp_i(int32_t a, int32_t b, int32_t t) {
     return a + (d * t + (d >= 0 ? 500 : -500)) / 1000;
 }
 
-static RodPose boat_pose(int32_t base_x, int32_t water_y, int32_t bend, int32_t pull) {
+static RodPose boat_pose(
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t pull,
+    int32_t dir) {
     RodPose p;
     if(pull <= 0) {
         // Forward pose (rest and fight): the rod reaches out; `bend` droops it.
@@ -603,47 +643,75 @@ static RodPose boat_pose(int32_t base_x, int32_t water_y, int32_t bend, int32_t 
         p.tx = base_x + 26;
         p.ty = water_y - 10 + bend;
         p.lean = 0;
-        return p;
+    } else {
+        if(pull > 1000) pull = 1000;
+
+        // Pull-back stations at 0, 250, 500, 750, 1000 (offsets from base_x /
+        // water_y). The rod tip sweeps up and over the angler's shoulder while
+        // the hand and the angler lean back; the mid joint is derived as an
+        // arch so the rod stays visibly bent toward the end of the pull.
+        static const int32_t HAND_X[5] = {11, 11, 10, 9, 9}; // 19, 19, 18, 17, 17
+        static const int32_t HAND_Y[5] = {-6, -6, -7, -7, -7}; // 12, 12, 11, 11, 11
+        static const int32_t TIP_X[5] = {26, 24, 18, 2, -1}; // 34, 32, 26, 10, 7
+        static const int32_t TIP_Y[5] = {-10, -10, -10, -8, -9}; // 8, 8, 8, 10, 9
+
+        int32_t seg = pull / 250;
+        if(seg > 3) seg = 3;
+        int32_t u = (pull - seg * 250) * 4; // 0..1000 within the station pair
+        p.hx = base_x + lerp_i(HAND_X[seg], HAND_X[seg + 1], u);
+        p.hy = water_y + lerp_i(HAND_Y[seg], HAND_Y[seg + 1], u);
+        p.tx = base_x + lerp_i(TIP_X[seg], TIP_X[seg + 1], u);
+        p.ty = water_y + lerp_i(TIP_Y[seg], TIP_Y[seg + 1], u);
+        p.lean = (2 * pull + 500) / 1000;
+
+        // Mid joint: midpoint of hand/tip arched upward by the bow amount,
+        // never above row 8 (water_y - 10) so it stays clear of the status line.
+        int32_t bow = (3 * pull + 500) / 1000;
+        p.mx = (p.hx + p.tx) / 2;
+        p.my = (p.hy + p.ty) / 2 - bow;
+        if(p.my < water_y - 10) p.my = water_y - 10;
     }
-    if(pull > 1000) pull = 1000;
-
-    // Pull-back stations at 0, 250, 500, 750, 1000 (offsets from base_x /
-    // water_y). The rod tip sweeps up and over the angler's shoulder while the
-    // hand and the angler lean back; the mid joint is derived as an arch so
-    // the rod stays visibly bent toward the end of the pull.
-    static const int32_t HAND_X[5] = {11, 11, 10, 9, 9}; // 19, 19, 18, 17, 17
-    static const int32_t HAND_Y[5] = {-6, -6, -7, -7, -7}; // 12, 12, 11, 11, 11
-    static const int32_t TIP_X[5] = {26, 24, 18, 2, -1}; // 34, 32, 26, 10, 7
-    static const int32_t TIP_Y[5] = {-10, -10, -10, -8, -9}; // 8, 8, 8, 10, 9
-
-    int32_t seg = pull / 250;
-    if(seg > 3) seg = 3;
-    int32_t u = (pull - seg * 250) * 4; // 0..1000 within the station pair
-    p.hx = base_x + lerp_i(HAND_X[seg], HAND_X[seg + 1], u);
-    p.hy = water_y + lerp_i(HAND_Y[seg], HAND_Y[seg + 1], u);
-    p.tx = base_x + lerp_i(TIP_X[seg], TIP_X[seg + 1], u);
-    p.ty = water_y + lerp_i(TIP_Y[seg], TIP_Y[seg + 1], u);
-    p.lean = (2 * pull + 500) / 1000;
-
-    // Mid joint: midpoint of hand/tip arched upward by the bow amount,
-    // never above row 8 (water_y - 10) so it stays clear of the status line.
-    int32_t bow = (3 * pull + 500) / 1000;
-    p.mx = (p.hx + p.tx) / 2;
-    p.my = (p.hy + p.ty) / 2 - bow;
-    if(p.my < water_y - 10) p.my = water_y - 10;
+    if(dir < 0) {
+        // Facing left: mirror the whole pose about the hull sprite box
+        // (drawn at base_x - 1 .. base_x + 22, mirror axis base_x + 10.5).
+        const int32_t sum = 2 * base_x + 21;
+        p.hx = sum - p.hx;
+        p.mx = sum - p.mx;
+        p.tx = sum - p.tx;
+    }
     return p;
 }
 
 // Rod tip for the forward/bent pose (title, wait, retrieve, fight).
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty) {
-    RodPose p = boat_pose(base_x, water_y, bend, 0);
+    boat_tip_dir(base_x, water_y, bend, 1, tx, ty);
+}
+
+void boat_tip_dir(
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t dir,
+    int32_t* tx,
+    int32_t* ty) {
+    RodPose p = boat_pose(base_x, water_y, bend, 0, dir);
     *tx = p.tx;
     *ty = p.ty;
 }
 
 // Rod tip while the cast is pulled back (cast screen).
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty) {
-    RodPose p = boat_pose(base_x, water_y, 0, pull);
+    boat_tip_pull_dir(base_x, water_y, pull, 1, tx, ty);
+}
+
+void boat_tip_pull_dir(
+    int32_t base_x,
+    int32_t water_y,
+    int32_t pull,
+    int32_t dir,
+    int32_t* tx,
+    int32_t* ty) {
+    RodPose p = boat_pose(base_x, water_y, 0, pull, dir);
     *tx = p.tx;
     *ty = p.ty;
 }
@@ -664,8 +732,10 @@ static void draw_boat_pose(
     int32_t base_x,
     int32_t water_y,
     int32_t bend,
-    int32_t pull) {
-    RodPose rod = boat_pose(base_x, water_y, bend, pull);
+    int32_t pull,
+    int32_t dir) {
+    RodPose rod = boat_pose(base_x, water_y, bend, pull, dir);
+    const bool flip = dir < 0;
 
     const Spr* angler = &SPR_ANGLER_REST;
     int32_t angler_x = base_x + 4;
@@ -675,10 +745,14 @@ static void draw_boat_pose(
         angler = &SPR_ANGLER_REEL;
         angler_x = base_x + 7;
     }
+    if(flip) {
+        // Mirror the 8-wide angler sprite inside the hull box.
+        angler_x = 2 * base_x + 21 - (angler_x + 7);
+    }
 
     // Angler first, then the hull over its feet.
-    draw_spr(canvas, angler, angler_x, water_y - 11, 1, 0);
-    draw_spr(canvas, &SPR_BOAT, base_x - 1, water_y - 5, 1, 0);
+    draw_spr(canvas, angler, angler_x, water_y - 11, 1, flip ? SPR_FLIP : 0u);
+    draw_spr(canvas, &SPR_BOAT, base_x - 1, water_y - 5, 1, flip ? SPR_FLIP : 0u);
 
     // Rod: two segments from the hand through the mid joint to the tip, with
     // a 3x3 reel knob at the hand.
@@ -687,17 +761,43 @@ static void draw_boat_pose(
     canvas_draw_line(canvas, rod.hx + 1, rod.hy, rod.mx, rod.my);
     canvas_draw_line(canvas, rod.mx, rod.my, rod.tx, rod.ty);
 
-    // Wake ticks on the surface either side of the submerged hull.
-    canvas_draw_line(canvas, 1, water_y + 1, base_x + 1, water_y + 1);
-    canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
+    // Wake ticks on the surface either side of the submerged hull; facing
+    // left mirrors them about the hull box so the wake follows the travel side.
+    if(!flip) {
+        canvas_draw_line(canvas, 1, water_y + 1, base_x + 1, water_y + 1);
+        canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
+    } else {
+        const int32_t sum = 2 * base_x + 21;
+        canvas_draw_line(canvas, sum - 1, water_y + 1, sum - (base_x + 1), water_y + 1);
+        canvas_draw_line(
+            canvas, sum - (base_x + 18), water_y + 1, sum - (base_x + 27), water_y + 1);
+    }
 }
 
 void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend) {
-    draw_boat_pose(canvas, base_x, water_y, bend, 0);
+    draw_boat_pose(canvas, base_x, water_y, bend, 0, 1);
+}
+
+void draw_boat_dir(
+    Canvas* canvas,
+    int32_t base_x,
+    int32_t water_y,
+    int32_t bend,
+    int32_t dir) {
+    draw_boat_pose(canvas, base_x, water_y, bend, 0, dir);
 }
 
 void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pull) {
-    draw_boat_pose(canvas, base_x, water_y, 0, pull);
+    draw_boat_pose(canvas, base_x, water_y, 0, pull, 1);
+}
+
+void draw_boat_pull_dir(
+    Canvas* canvas,
+    int32_t base_x,
+    int32_t water_y,
+    int32_t pull,
+    int32_t dir) {
+    draw_boat_pose(canvas, base_x, water_y, 0, pull, dir);
 }
 
 // ---------------------------------------------------------------------------

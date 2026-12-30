@@ -40,23 +40,35 @@
 // Accessors
 // ---------------------------------------------------------------------------
 
+// The lure lands CAST_X_MIN..CAST_X_MIN+CAST_X_SPAN on the side the boat
+// faces: facing right = rod_tip + (10 + p*60/1000); facing left = rod_tip -
+// (10 + p*60/1000). Clamped inside the world. With facing right this is
+// bit-identical to the base map-boat geometry.
+static int32_t boat_facing(const GameState* state) {
+    return state->boat_dir < 0 ? -1 : 1;
+}
+
 int32_t game_cast_x(const GameState* state) {
     int32_t p = state->power_milli;
     if(p < 0) p = 0;
     if(p > POWER_MAX * MILLI) p = POWER_MAX * MILLI;
-    int32_t x = game_rod_tip_x(state) + CAST_X_MIN + (p * CAST_X_SPAN) / (POWER_MAX * MILLI);
-    if(x > WORLD_W - 2) x = WORLD_W - 2; // never land outside the world
+    int32_t dist = CAST_X_MIN + (p * CAST_X_SPAN) / (POWER_MAX * MILLI);
+    int32_t x = game_rod_tip_x(state) + boat_facing(state) * dist;
+    if(x < 0) x = 0; // never land outside the world (either end)
+    if(x > WORLD_W - 2) x = WORLD_W - 2;
     return x;
 }
 
-// Sweet-spot x relative to the rod tip (the renderer adds the rod tip world x).
+// Sweet-spot distance relative to the rod tip (positive; the world helper
+// applies the facing sign). Unchanged from base.
 int32_t game_cast_sweet_x(uint8_t zone) {
     int32_t sweet = game_sweet_spot(zone);
     return CAST_X_MIN + (sweet * CAST_X_SPAN) / POWER_MAX;
 }
 
 int32_t game_cast_sweet_world_x(const GameState* state, uint8_t zone) {
-    int32_t x = game_rod_tip_x(state) + game_cast_sweet_x(zone);
+    int32_t x = game_rod_tip_x(state) + boat_facing(state) * game_cast_sweet_x(zone);
+    if(x < 0) x = 0; // world clamp (left-facing casts clamp at the left end)
     if(x > WORLD_W - 2) x = WORLD_W - 2;
     return x;
 }
@@ -158,14 +170,24 @@ static void lure_follow_line(GameState* state) {
 }
 
 // The lure is dragged behind the boat when it rows: it may trail all the way
-// to the stern, but never behind the boat (x < hull left edge + 1 px). The
+// to the stern, but never behind the boat. Facing right that is x >= hull
+// left edge + 1 px; facing left the stern is the mirrored right side, x <=
+// hull left edge + 20 px (mirror of +1 about the hull box: 21 - 1 = 20). The
 // rope simply goes slack there (the lure is always inside the rope's reach
 // when it is at the stern, so the fixed-length constraint still holds).
 static void lure_clamp_stern(GameState* state) {
-    int32_t min_x = state->boat_x_milli + 1000;
-    if(state->lure_x_milli < min_x) {
-        state->lure_x_milli = min_x;
-        if(state->lure_vx_milli < 0) state->lure_vx_milli = 0;
+    if(state->boat_dir >= 0) {
+        int32_t min_x = state->boat_x_milli + 1000;
+        if(state->lure_x_milli < min_x) {
+            state->lure_x_milli = min_x;
+            if(state->lure_vx_milli < 0) state->lure_vx_milli = 0;
+        }
+    } else {
+        int32_t max_x = state->boat_x_milli + 20000;
+        if(state->lure_x_milli > max_x) {
+            state->lure_x_milli = max_x;
+            if(state->lure_vx_milli > 0) state->lure_vx_milli = 0;
+        }
     }
 }
 

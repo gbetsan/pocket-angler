@@ -124,8 +124,10 @@ void hook_fish(GameState* state) {
 
     // Start the fight as far out as the cast was: a near-shallow hook is a
     // short fight, a far-deep one is a long one (distance still 0..1000).
+    // The hook can be on either side of the boat (boat facing), so the
+    // horizontal offset is the magnitude.
     int32_t rel_x = state->fight_x - game_rod_tip_x(state);
-    if(rel_x < 0) rel_x = 0;
+    if(rel_x < 0) rel_x = -rel_x;
     if(rel_x > 100) rel_x = 100;
     int32_t start_dist = FIGHT_DIST_BASE + rel_x * FIGHT_DIST_KX + depth * FIGHT_DIST_KY;
     if(start_dist < FIGHT_DIST_MIN) start_dist = FIGHT_DIST_MIN;
