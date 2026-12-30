@@ -39,8 +39,20 @@
 #define WATER_Y 18 // waterline row (boat floats on it)
 #define LURE_Y_MAX 51 // deepest the lure can sink to (just above the seabed)
 #define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
-#define ROD_TIP_X 34 // rod tip anchor (rest pose), used for the retrieve path
+#define ROD_TIP_X 34 // rod tip anchor (rest pose) when the boat is at BOAT_X_MIN
 #define ROD_TIP_Y 8
+
+// Scrollable world: the play field is 3 screens wide and every play-field x in
+// GameState is a world x (px, 0..WORLD_W). The camera is derived from the
+// boat: cam_x = clamp(boat_x - BOAT_X_MIN, 0, WORLD_W - VIEW_W).
+#define WORLD_W 384 // world width in px (3 screens), the one definition
+#define VIEW_W 128 // visible width
+#define BOAT_X_MIN 8 // hull left edge at the world's left end (== render.h BOAT_X)
+#define BOAT_X_MAX (WORLD_W - 28) // hull left edge at the world's right end
+#define ROD_TIP_OFF 26 // rod tip world x - hull left edge (ROD_TIP_X - BOAT_X_MIN)
+#define ROW_SPEED_PX 22 // steady rowing speed (px/s)
+#define ROW_ACCEL_PX 160 // rowing acceleration (px/s^2)
+#define ROW_DECEL_PX 240 // rowing deceleration when no key is held (px/s^2)
 
 #define MAX_FISH 5u // fish swimming in the water column at once
 #define LINE_NODES 12u // rope nodes between the rod tip and the lure / fish
@@ -99,6 +111,25 @@ typedef struct {
     uint16_t min_cm;
     uint16_t max_cm;
 } SpeciesInfo;
+
+// ---------------------------------------------------------------------------
+// World landmarks (fixed world x; some bias the fish table)
+// ---------------------------------------------------------------------------
+
+#define LANDMARK_COUNT 4u
+
+typedef enum {
+    LandmarkReeds = 0, // reed bed: MINNOW / PERCH up
+    LandmarkRocks, // rock pile: PIKE up
+    LandmarkBuoy, // marker buoy (deep water): CATFISH / GOLDEN CARP up
+    LandmarkDriftwood, // driftwood log (decoration only)
+} LandmarkKind;
+
+typedef struct {
+    int16_t x0, x1; // world x range of the landmark (px)
+    uint8_t kind; // LandmarkKind
+    uint16_t mult[SPECIES_COUNT]; // species weight multiplier in percent (100 = neutral)
+} Landmark;
 
 // ---------------------------------------------------------------------------
 // Persistent save data (serialized with save_serialize / save_parse)
@@ -264,6 +295,13 @@ typedef struct {
     bool bounty_done;
     // -------------------------------------------------------------------------
 
+    // Boat / world scroll (world x, px*1000; see game_cam_x / game_boat_x)
+    int32_t boat_x_milli; // hull left edge world x, px * 1000
+    int32_t boat_vx_milli; // rowing velocity, px/s * 1000
+    bool row_left; // Left is held (rowing on the play screens)
+    bool row_right; // Right is held
+    int32_t cast_tip_x; // world rod tip x at the moment the cast was locked
+
     // Cast (power/rates are fixed-point: milli-units so dt never loses a remainder)
     int32_t power_milli; // 0..POWER_MAX*1000 (charged while OK is held)
     bool cast_charging; // OK is held down: the rod is pulled back, loading power
@@ -388,9 +426,17 @@ const ModeInfo* game_mode_info(uint8_t index);
 // Derived rules the renderer displays.
 int32_t game_snap_at(const GameState* state); // tension that breaks the line
 int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
-int32_t game_cast_x(const GameState* state); // landing x for the current power
-int32_t game_cast_sweet_x(uint8_t zone); // waterline x of that zone's sweet spot
+int32_t game_cast_x(const GameState* state); // world landing x for the current power
+int32_t game_cast_sweet_x(uint8_t zone); // sweet-spot x offset from the rod tip
+int32_t game_cast_sweet_world_x(const GameState* state, uint8_t zone); // world x (clamped)
 bool game_cast_sweet(const GameState* state); // current power is in the sweet window
+
+// World / camera helpers (derived from boat_x_milli; no extra state).
+int32_t game_boat_x(const GameState* state); // hull left edge world x (px)
+int32_t game_rod_tip_x(const GameState* state); // rod tip world x (px)
+int32_t game_cam_x(const GameState* state); // camera left edge world x (px)
+uint8_t game_landmark_count(void);
+const Landmark* game_landmark(uint8_t index);
 int32_t game_reel_progress(const GameState* state); // 0..1000 reeling progress
 int32_t game_lure_x(const GameState* state); // current lure x in px
 int32_t game_lure_y(const GameState* state); // current lure depth in px

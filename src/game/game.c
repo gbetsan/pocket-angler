@@ -29,6 +29,56 @@
 #define SPOOK_QUIET_MS 2500
 
 // ---------------------------------------------------------------------------
+// World / camera helpers
+// ---------------------------------------------------------------------------
+
+// Rounded hull left-edge world x, clamped to the rowable stretch.
+int32_t game_boat_x(const GameState* state) {
+    int32_t x = (state->boat_x_milli + 500) / MILLI;
+    if(x < BOAT_X_MIN) x = BOAT_X_MIN;
+    if(x > BOAT_X_MAX) x = BOAT_X_MAX;
+    return x;
+}
+
+// Rod tip world x (the rope anchor and the cast origin).
+int32_t game_rod_tip_x(const GameState* state) {
+    return game_boat_x(state) + ROD_TIP_OFF;
+}
+
+// Camera left edge: follows the boat while it is BOAT_X_MIN from the screen's
+// left edge, then clamps at the world ends so the boat rides across the screen.
+int32_t game_cam_x(const GameState* state) {
+    int32_t cam = game_boat_x(state) - BOAT_X_MIN;
+    if(cam < 0) cam = 0;
+    if(cam > WORLD_W - VIEW_W) cam = WORLD_W - VIEW_W;
+    return cam;
+}
+
+// One fixed step of rowing: accelerate toward the held direction, coast to a
+// stop with no key, clamp at the world ends.
+static void boat_update(GameState* state, int32_t dt) {
+    int32_t dir = (state->row_right ? 1 : 0) - (state->row_left ? 1 : 0);
+    int32_t target = dir * ROW_SPEED_PX * MILLI;
+    int32_t rate = (dir != 0 ? ROW_ACCEL_PX : ROW_DECEL_PX) * MILLI;
+    if(state->boat_vx_milli < target) {
+        state->boat_vx_milli += rate * dt / 1000;
+        if(state->boat_vx_milli > target) state->boat_vx_milli = target;
+    } else if(state->boat_vx_milli > target) {
+        state->boat_vx_milli -= rate * dt / 1000;
+        if(state->boat_vx_milli < target) state->boat_vx_milli = target;
+    }
+    state->boat_x_milli += state->boat_vx_milli * dt / 1000;
+    if(state->boat_x_milli < BOAT_X_MIN * MILLI) {
+        state->boat_x_milli = BOAT_X_MIN * MILLI;
+        state->boat_vx_milli = 0;
+    }
+    if(state->boat_x_milli > BOAT_X_MAX * MILLI) {
+        state->boat_x_milli = BOAT_X_MAX * MILLI;
+        state->boat_vx_milli = 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Init and screen transitions
 // ---------------------------------------------------------------------------
 
@@ -44,6 +94,8 @@ void game_init(GameState* state, uint32_t seed) {
     state->dock_cursor = DockActionCast;
     state->casts_left = TRIP_CASTS;
     state->cast_charging = false;
+    state->boat_x_milli = BOAT_X_MIN * MILLI; // home water, camera at 0
+    state->boat_vx_milli = 0;
     fish_populate(state);
 }
 
@@ -109,7 +161,7 @@ static void enter_retrieve(GameState* state) {
     } else {
         // Coming off a result (snap / slack): the line out runs from the rod
         // tip to the lure at the hook spot.
-        int32_t dx = state->lure_x_milli - ROD_TIP_X * MILLI;
+        int32_t dx = state->lure_x_milli - game_rod_tip_x(state) * MILLI;
         int32_t dy = state->lure_y_milli - ROD_TIP_Y * MILLI;
         state->lure_line_len_milli =
             (int32_t)isqrt_u64((uint64_t)((int64_t)dx * dx + (int64_t)dy * dy));
@@ -319,15 +371,18 @@ static void sim_step(GameState* state, int32_t dt) {
 
     switch(state->screen) {
     case ScreenCast:
+        boat_update(state, dt);
         cast_update(state, dt);
         break;
     case ScreenWait:
+        boat_update(state, dt);
         wait_update(state, dt);
         break;
     case ScreenFight:
         fight_update(state, dt);
         break;
     case ScreenRetrieve:
+        boat_update(state, dt);
         retrieve_update(state, dt);
         break;
     case ScreenResult:
@@ -525,6 +580,15 @@ static void pause_on_key(GameState* state, InputKey key) {
 }
 
 static void play_on_key(GameState* state, InputKey key, bool pressed) {
+    // Rowing: Left/Right move the boat on the cast / wait / retrieve screens.
+    // In a fight the boat is anchored and the keys are ignored.
+    if(key == InputKeyLeft || key == InputKeyRight) {
+        if(pressed && state->screen != ScreenFight) {
+            if(key == InputKeyLeft) state->row_left = true;
+            else state->row_right = true;
+        }
+        return;
+    }
     switch(state->screen) {
     case ScreenCast:
         if(key == InputKeyOk) {
@@ -589,6 +653,12 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
 }
 
 bool game_on_input(GameState* state, InputKey key, bool pressed) {
+    // A row key release always stops rowing, whichever screen delivered it
+    // (the press is only latched on the play screens, see play_on_key).
+    if(!pressed) {
+        if(key == InputKeyLeft) state->row_left = false;
+        else if(key == InputKeyRight) state->row_right = false;
+    }
     switch(state->screen) {
     case ScreenTitle:
         if(!pressed) return false;
@@ -663,6 +733,9 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
             state->pause_cursor = PauseResume;
             state->holding = false;
             state->pay_line = false;
+            state->row_left = false;
+            state->row_right = false;
+            state->boat_vx_milli = 0;
             // Pausing cancels any cast pull: resuming returns to the cast
             // screen with the rod forward and the charge reset.
             state->cast_charging = false;

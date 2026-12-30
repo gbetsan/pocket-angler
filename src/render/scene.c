@@ -299,10 +299,32 @@ void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y) {
     }
 }
 
-// Two-layer sky: slow dithered far clouds + faster outlined near clouds.
+// Camera used by the scene primitives: the play screens scroll with the boat,
+// menu art (title, mode cards) always draws from world x 0.
+static int32_t scene_cam_x(const GameState* state) {
+    switch(state->screen) {
+    case ScreenCast:
+    case ScreenWait:
+    case ScreenFight:
+    case ScreenRetrieve:
+        return game_cam_x(state);
+    default:
+        return 0;
+    }
+}
+
+static int32_t pos_mod(int32_t v, int32_t m) {
+    v %= m;
+    if(v < 0) v += m;
+    return v;
+}
+
+// Two-layer sky: slow dithered far clouds + faster outlined near clouds. The
+// sky pans with the camera at a fraction of its speed (parallax).
 void draw_sky_clouds(Canvas* canvas, const GameState* state) {
-    int32_t far_x = 44 + (int32_t)((state->now_ms / 400u) % 150u);
-    int32_t near_x = 20 + (int32_t)((state->now_ms / 150u) % 170u);
+    int32_t cam = scene_cam_x(state);
+    int32_t far_x = 44 + pos_mod((int32_t)(state->now_ms / 400u) - cam / 4, 150);
+    int32_t near_x = 20 + pos_mod((int32_t)(state->now_ms / 150u) - cam / 2, 170);
     draw_cloud(canvas, far_x, 10);
     draw_cloud_near(canvas, near_x, 9);
 }
@@ -312,19 +334,21 @@ void draw_sky_clouds(Canvas* canvas, const GameState* state) {
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y) {
     canvas_set_color(canvas, ColorBlack);
     int32_t t = (int32_t)(state->now_ms / 120u);
+    int32_t cam = scene_cam_x(state);
     for(int32_t x = 0; x < SCREEN_W; x++) {
-        int32_t wave_y =
-            water_y + wave_sin((x * 5) / 8 + t) / 12 + wave_sin((x * 3) / 2 - t) / 32;
+        // World x so the surface pattern scrolls with the camera.
+        int32_t wx = x + cam;
+        int32_t wave_y = water_y + wave_sin((wx * 5) / 8 + t) / 12 + wave_sin((wx * 3) / 2 - t) / 32;
         canvas_draw_dot(canvas, x, wave_y);
         // Foam gathers on the crests: a short dither cap below, spray above.
-        int32_t f = wave_sin((x * 9) / 8 - t * 2) + wave_sin((x * 3) / 8 + t);
+        int32_t f = wave_sin((wx * 9) / 8 - t * 2) + wave_sin((wx * 3) / 8 + t);
         if(f > 14) {
             for(int32_t k = 0; k < 2; k++) {
                 if(bayer_hit(x, wave_y + 1 + k, 9 - k * 3)) {
                     canvas_draw_dot(canvas, x, wave_y + 1 + k);
                 }
             }
-            if(f > 23 && ((x + t) & 3) == 0) {
+            if(f > 23 && ((wx + t) & 3) == 0) {
                 canvas_draw_dot(canvas, x, wave_y - 1);
             }
         } else if(f > 9 && bayer_hit(x, wave_y + 1, 3)) {
@@ -335,8 +359,9 @@ void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t
         int32_t y = water_y + 8 + row * 7;
         if(y > max_y) break;
         int32_t phase = (int32_t)((state->now_ms / (uint32_t)(170 + row * 80)) % 36u);
+        int32_t scroll = pos_mod(cam, 36);
         for(int32_t x = -36; x < SCREEN_W; x += 36) {
-            int32_t x0 = x + 36 - phase;
+            int32_t x0 = x + 36 - phase - scroll;
             int32_t x1 = x0 + 5 + row;
             if(x1 < 0 || x0 >= SCREEN_W) continue;
             if(x0 < 0) x0 = 0;
@@ -351,23 +376,106 @@ void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t
 // 500 ms (rows 49..58, grown from the seabed line).
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y) {
     canvas_set_color(canvas, ColorBlack);
-    for(int32_t x = 4; x < SCREEN_W; x += 9) {
-        canvas_draw_dot(canvas, x, seabed_y + 2);
-        canvas_draw_dot(canvas, x + 4, seabed_y + 3);
+    int32_t cam = scene_cam_x(state);
+
+    // The strip is world-anchored: dots every 9 px and the old 128-px decor
+    // arrangement repeated at +128 / +256 so it scrolls with the camera.
+    for(int32_t wx = 4; wx < WORLD_W; wx += 9) {
+        int32_t x = wx - cam;
+        if(x >= -4 && x < SCREEN_W) canvas_draw_dot(canvas, x, seabed_y + 2);
+        if(x + 4 >= 0 && x + 4 < SCREEN_W) canvas_draw_dot(canvas, x + 4, seabed_y + 3);
+        if(x >= SCREEN_W + 4) break;
     }
 
     const Spr* kelp = ((state->now_ms / 500u) & 1u) ? &SPR_KELP_B : &SPR_KELP_A;
-    draw_spr(canvas, kelp, 10, seabed_y - 9, 1, 0);
-    draw_spr(canvas, kelp, 83, seabed_y - 9, 1, 0);
-    draw_spr(canvas, &SPR_WEED, 52, seabed_y - 4, 1, 0);
-    draw_spr(canvas, &SPR_GRASS, 26, seabed_y - 2, 1, 0);
-    draw_spr(canvas, &SPR_ROCK_A, 36, seabed_y + 1, 1, 0);
-    draw_spr(canvas, &SPR_ROCK_B, 100, seabed_y + 1, 1, 0);
-    draw_spr(canvas, &SPR_STARFISH, 68, seabed_y + 1, 1, 0);
-    draw_spr(canvas, &SPR_SHELL, 116, seabed_y + 1, 1, 0);
+    static const int16_t KELP_X[2] = {10, 83};
+    for(int32_t tile = 0; tile < WORLD_W; tile += VIEW_W) {
+        for(int32_t k = 0; k < 2; k++) {
+            int32_t x = tile + KELP_X[k] - cam;
+            if(x > -8 && x < SCREEN_W) draw_spr(canvas, kelp, x, seabed_y - 9, 1, 0);
+        }
+        static const uint8_t DECOR_X[6] = {52, 26, 36, 100, 68, 116};
+        static const int8_t DECOR_DY[6] = {-4, -2, 1, 1, 1, 1}; // y offset from the seabed row
+        const Spr* decor[6] = {
+            &SPR_WEED, &SPR_GRASS, &SPR_ROCK_A, &SPR_ROCK_B, &SPR_STARFISH, &SPR_SHELL};
+        for(int32_t k = 0; k < 6; k++) {
+            int32_t x = tile + DECOR_X[k] - cam;
+            if(x > -16 && x < SCREEN_W) {
+                draw_spr(canvas, decor[k], x, seabed_y + DECOR_DY[k], 1, 0);
+            }
+        }
+    }
 
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_line(canvas, 0, seabed_y, SCREEN_W - 1, seabed_y);
+}
+
+// Static world landmarks at fixed world x (game_landmark table), culled off
+// screen: a reed bed, a rock pile, a marker buoy and a driftwood log. They
+// are the visible hint for the species bias in fish.c.
+void draw_landmarks(Canvas* canvas, const GameState* state) {
+    int32_t cam = scene_cam_x(state);
+    uint8_t n = game_landmark_count();
+    for(uint8_t i = 0; i < n; i++) {
+        const Landmark* lm = game_landmark(i);
+        int32_t x0 = (int32_t)lm->x0 - cam;
+        int32_t x1 = (int32_t)lm->x1 - cam;
+        if(x1 < -16 || x0 > SCREEN_W + 16) continue;
+        switch((LandmarkKind)lm->kind) {
+        case LandmarkReeds: {
+            // A bed of tall stalk reeds growing out of the seabed.
+            canvas_set_color(canvas, ColorBlack);
+            for(int32_t wx = lm->x0; wx <= lm->x1; wx += 3) {
+                int32_t x = wx - cam;
+                if(x < -1 || x > SCREEN_W) continue;
+                int32_t h = 10 + ((wx * 7) % 5) * 2; // 10..18 px, deterministic
+                int32_t top = SEABED_Y - 1 - h;
+                canvas_draw_line(canvas, x, SEABED_Y - 1, x, top);
+                canvas_draw_dot(canvas, x + 1, top + 4);
+                canvas_draw_dot(canvas, x - 1, top + 8);
+            }
+            break;
+        }
+        case LandmarkRocks: {
+            // Rock pile: three boulders, the middle one raised.
+            static const int8_t ROCK_DX[3] = {1, 8, 17};
+            static const int8_t ROCK_UP[3] = {0, 2, 0};
+            const Spr* rocks[3] = {&SPR_ROCK_A, &SPR_ROCK_B, &SPR_ROCK_A};
+            for(int32_t k = 0; k < 3; k++) {
+                int32_t x = lm->x0 + ROCK_DX[k] - cam;
+                if(x < -16 || x > SCREEN_W) continue;
+                draw_spr(canvas, rocks[k], x, SEABED_Y - 1 - ROCK_UP[k], 1, 0);
+            }
+            break;
+        }
+        case LandmarkBuoy: {
+            // Marker buoy: a small float on the waterline with a pole and flag.
+            int32_t bx = (lm->x0 + lm->x1) / 2 - cam;
+            if(bx < -4 || bx > SCREEN_W + 4) break;
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_line(canvas, bx, WATER_Y - 4, bx, WATER_Y);
+            canvas_draw_box(canvas, bx + 1, WATER_Y - 4, 3, 2); // pennant
+            canvas_draw_box(canvas, bx - 3, WATER_Y + 1, 7, 4); // float
+            canvas_set_color(canvas, ColorWhite);
+            canvas_draw_dot(canvas, bx - 1, WATER_Y + 2);
+            canvas_draw_dot(canvas, bx + 1, WATER_Y + 3);
+            canvas_set_color(canvas, ColorBlack);
+            break;
+        }
+        case LandmarkDriftwood:
+        default: {
+            // A weathered log lying on the seabed with two branch stubs.
+            canvas_set_color(canvas, ColorBlack);
+            int32_t ax = lm->x0 + 3 - cam;
+            int32_t bx = lm->x1 - 4 - cam;
+            canvas_draw_line(canvas, ax, SEABED_Y - 3, bx, SEABED_Y - 2);
+            canvas_draw_line(canvas, ax, SEABED_Y - 2, bx, SEABED_Y - 1);
+            canvas_draw_line(canvas, ax + 6, SEABED_Y - 3, ax + 10, SEABED_Y - 7);
+            canvas_draw_line(canvas, ax + 14, SEABED_Y - 2, ax + 17, SEABED_Y - 4);
+            break;
+        }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -539,10 +647,11 @@ void draw_line_rope(
     int32_t end_x,
     int32_t end_y) {
     canvas_set_color(canvas, ColorBlack);
+    int32_t cam = scene_cam_x(state); // rope nodes are world x
     int32_t px = tip_x;
     int32_t py = tip_y;
     for(int32_t i = 1; i + 1 < (int32_t)LINE_NODES; i++) {
-        int32_t nx = (state->line_x_milli[i] + 500) / 1000;
+        int32_t nx = (state->line_x_milli[i] + 500) / 1000 - cam;
         int32_t ny = (state->line_y_milli[i] + 500) / 1000;
         canvas_draw_line(canvas, px, py, nx, ny);
         px = nx;
@@ -600,19 +709,23 @@ void draw_fish_population(
     const GameState* state,
     int32_t max_bottom_y,
     bool title_water) {
+    int32_t cam = title_water ? 0 : scene_cam_x(state);
     for(uint8_t i = 0; i < MAX_FISH; i++) {
         const Fish* f = &state->fish[i];
         if(!f->active || f->state == FishHooked) continue;
         const bool large = fish_is_large(f->species, f->cm);
         const bool frame_b = (((state->now_ms / 220u) + i) & 1u) != 0u;
         const Spr* spr = fish_sprite(f->species, large, frame_b);
+        int32_t cx = (f->x_milli + 500) / 1000 - cam;
+        // Cull fish whose sprite is completely outside the visible window.
+        if(cx + (int32_t)spr->w / 2 < 0 || cx - (int32_t)spr->w / 2 >= SCREEN_W) continue;
         int32_t cy = (f->y_milli + 500) / 1000;
         int32_t top = WATER_Y;
         if(title_water) {
             cy = 32 + ((cy - (WATER_Y + 2)) * 20) / 31;
             top = 32;
         }
-        int32_t tx = (f->x_milli + 500) / 1000 - (int32_t)spr->w / 2;
+        int32_t tx = cx - (int32_t)spr->w / 2;
         int32_t ty = cy - (int32_t)spr->h / 2;
         if(ty + (int32_t)spr->h - 1 > max_bottom_y) ty = max_bottom_y - (int32_t)spr->h + 1;
         if(ty < top) ty = top;

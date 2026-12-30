@@ -36,11 +36,34 @@ const uint32_t RARITY_WEIGHT[RarityCount] = {1000, 340, 110, 12};
 // Sweet spot per cast zone (shallow / mid / deep) on the 0..1000 power scale.
 const int32_t SWEET_SPOT[3] = {200, 500, 880};
 
+// Depth bands only: the lure's x is irrelevant now that the world scrolls.
+// The bands meet the three sweet-spot casts exactly: near hangs at y 32, mid
+// at y 49 and far bottoms out at y 51; Down pays the line out 32 -> 51.
 const Habitat HABITATS[3] = {
-    {30, 70, 22, 36}, // near: shallow, the swung lure hangs close to the boat (MINNOW, PERCH)
-    {30, 62, 34, 51}, // mid: mid-depth (PERCH, BREAM, PIKE)
-    {63, 122, 39, 51}, // far: deep / out from the boat (PIKE, CATFISH, CARP)
+    {22, 36}, // near: shallow (MINNOW, PERCH)
+    {37, 49}, // mid: (PERCH, BREAM, PIKE)
+    {50, 51}, // far: deepest (PIKE, CATFISH, GOLDEN CARP)
 };
+
+// World landmarks (fixed world x). The first three bias the species roll
+// while the lure is within their x-range (integer percent multipliers, 100 =
+// neutral); driftwood is decoration. Placed outside the home water 0..128 so
+// the starting stretch keeps the vanilla fish table (see fish.c).
+const Landmark LANDMARKS[LANDMARK_COUNT] = {
+    // x0, x1, kind, mult[MINNOW, PERCH, BREAM, PIKE, CATFISH, GOLDEN CARP]
+    {140, 168, LandmarkReeds, {300, 200, 100, 100, 100, 100}},
+    {204, 232, LandmarkRocks, {100, 100, 100, 200, 100, 100}},
+    {292, 316, LandmarkBuoy, {100, 100, 100, 100, 200, 200}},
+    {340, 376, LandmarkDriftwood, {100, 100, 100, 100, 100, 100}},
+};
+
+uint8_t game_landmark_count(void) {
+    return LANDMARK_COUNT;
+}
+
+const Landmark* game_landmark(uint8_t index) {
+    return &LANDMARKS[index < LANDMARK_COUNT ? index : 0];
+}
 
 // Depth bands (fish center y, px) that cruising fish of each zone swim in.
 const int16_t ZONE_CY_MIN[3] = {26, 36, 41};

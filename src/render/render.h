@@ -29,7 +29,7 @@
 #define HUD_H 12
 
 // Boat / rod geometry, relative to the waterline.
-#define BOAT_X 8 // left edge of the hull
+#define BOAT_X 8 // left edge of the hull at the world's left end (= game BOAT_X_MIN)
 #define ROD_ARC 4 // cast arc height (kept under the top bar)
 
 // Sprite blitter flags (draw_spr, render_scene.c)
@@ -45,6 +45,7 @@ void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y);
 void draw_sky_clouds(Canvas* canvas, const GameState* state);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
+void draw_landmarks(Canvas* canvas, const GameState* state);
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty);
 int32_t arc_offset(int32_t t);

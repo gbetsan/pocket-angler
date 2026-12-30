@@ -91,6 +91,12 @@ static uint64_t hash_state(uint64_t h, const GameState* s) {
     h = hash_i32(h, game_sweet_spot(1));
     h = hash_i32(h, game_sweet_spot(2));
     h = hash_i32(h, game_cast_x(s));
+    h = hash_i32(h, game_boat_x(s));
+    h = hash_i32(h, game_rod_tip_x(s));
+    h = hash_i32(h, game_cam_x(s));
+    h = hash_i32(h, game_cast_sweet_world_x(s, 0));
+    h = hash_i32(h, game_cast_sweet_world_x(s, 1));
+    h = hash_i32(h, game_cast_sweet_world_x(s, 2));
     h = hash_i32(h, game_cast_sweet_x(0));
     h = hash_i32(h, game_cast_sweet_x(1));
     h = hash_i32(h, game_cast_sweet_x(2));
