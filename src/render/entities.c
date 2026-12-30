@@ -98,7 +98,6 @@ static void draw_boat_pose(
     int32_t bend,
     int32_t pull) {
     RodPose rod = boat_pose(base_x, water_y, bend, pull);
-    canvas_set_color(canvas, ColorBlack);
 
     // Hull above the waterline: narrow gunwale, wide sheer, rounding in.
     canvas_draw_box(canvas, base_x + 4, water_y - 4, 13, 1);
@@ -114,12 +113,12 @@ static void draw_boat_pose(
     canvas_draw_disc(canvas, base_x + 8 - rod.lean, water_y - 8, 2);
 
     // Rod: two segments from the hand through the mid joint to the tip.
-    canvas_draw_line(canvas, rod.hx, rod.hy, rod.mx, rod.my);
-    canvas_draw_line(canvas, rod.mx, rod.my, rod.tx, rod.ty);
+    draw_line(canvas, rod.hx, rod.hy, rod.mx, rod.my);
+    draw_line(canvas, rod.mx, rod.my, rod.tx, rod.ty);
 
     // Wake ticks on the surface either side of the submerged hull.
-    canvas_draw_line(canvas, 1, water_y + 1, base_x + 2, water_y + 1);
-    canvas_draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
+    draw_line(canvas, 1, water_y + 1, base_x + 2, water_y + 1);
+    draw_line(canvas, base_x + 18, water_y + 1, base_x + 27, water_y + 1);
 }
 
 void draw_boat(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t bend) {
@@ -135,18 +134,16 @@ void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pul
 // ---------------------------------------------------------------------------
 
 void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, x - 4, water_y + 1, x - 2, water_y + 1);
-    canvas_draw_line(canvas, x + 3, water_y + 1, x + 5, water_y + 1);
+    draw_line(canvas, x - 4, water_y + 1, x - 2, water_y + 1);
+    draw_line(canvas, x + 3, water_y + 1, x + 5, water_y + 1);
     if(big) {
-        canvas_draw_line(canvas, x - 7, water_y + 2, x - 5, water_y + 2);
-        canvas_draw_line(canvas, x + 6, water_y + 2, x + 8, water_y + 2);
+        draw_line(canvas, x - 7, water_y + 2, x - 5, water_y + 2);
+        draw_line(canvas, x + 6, water_y + 2, x + 8, water_y + 2);
     }
 }
 
 // A small lure: dark body with a bright glint.
 void draw_lure(Canvas* canvas, int32_t x, int32_t y) {
-    canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, x - 1, y - 1, 3, 3);
     canvas_set_color(canvas, ColorWhite);
     canvas_draw_dot(canvas, x, y);
@@ -154,7 +151,6 @@ void draw_lure(Canvas* canvas, int32_t x, int32_t y) {
 }
 
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y) {
-    canvas_set_color(canvas, ColorBlack);
     canvas_draw_box(canvas, x, y, 9, 10);
     canvas_set_color(canvas, ColorWhite);
     canvas_set_font(canvas, FontPrimary);
@@ -171,17 +167,16 @@ void draw_line_rope(
     int32_t tip_y,
     int32_t end_x,
     int32_t end_y) {
-    canvas_set_color(canvas, ColorBlack);
     int32_t px = tip_x;
     int32_t py = tip_y;
     for(int32_t i = 1; i + 1 < (int32_t)LINE_NODES; i++) {
         int32_t nx = (int32_t)(((int64_t)state->line_x_milli[i] + 500) / 1000);
         int32_t ny = (int32_t)(((int64_t)state->line_y_milli[i] + 500) / 1000);
-        canvas_draw_line(canvas, px, py, nx, ny);
+        draw_line(canvas, px, py, nx, ny);
         px = nx;
         py = ny;
     }
-    canvas_draw_line(canvas, px, py, end_x, end_y);
+    draw_line(canvas, px, py, end_x, end_y);
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +200,18 @@ static const uint8_t* species_sprite(uint8_t index, bool flip) {
     }
 }
 
+// One 12x5 sprite cell: blank it, then paint only the ink pixels through a
+// transparent XBM (the caller enables transparent bitmap mode). This is
+// pixel-identical to the opaque XBM, which writes all 60 pixels including the
+// ~45 background ones, but lets u8g2 skip the blank pixels.
+static void draw_fish_1x(Canvas* canvas, int32_t x, int32_t y, const uint8_t* bmp) {
+    if(x + 12 <= 0 || x >= SCREEN_W || y + 5 <= 0 || y >= SCREEN_H) return;
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x, y, 12, 5);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_xbm(canvas, x, y, 12, 5, bmp);
+}
+
 // Fish sprites face left natively; flip draws the mirrored, right-facing one.
 void draw_fish(
     Canvas* canvas,
@@ -215,8 +222,10 @@ void draw_fish(
     bool flip) {
     const uint8_t* bmp = species_sprite(index, flip);
     if(scale <= 1) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_xbm(canvas, x, y, 12, 5, bmp);
+        if(x + 12 <= 0 || x >= SCREEN_W || y + 5 <= 0 || y >= SCREEN_H) return;
+        canvas_set_bitmap_mode(canvas, true);
+        draw_fish_1x(canvas, x, y, bmp);
+        canvas_set_bitmap_mode(canvas, false);
         return;
     }
     canvas_set_color(canvas, ColorBlack);
@@ -239,6 +248,7 @@ void draw_fish_population(
     const GameState* state,
     int32_t max_top_y,
     bool title_water) {
+    canvas_set_bitmap_mode(canvas, true);
     for(uint8_t i = 0; i < MAX_FISH; i++) {
         const Fish* f = &state->fish[i];
         if(!f->active || f->state == FishHooked) continue;
@@ -252,6 +262,7 @@ void draw_fish_population(
         if(ty > max_top_y) ty = max_top_y;
         if(ty < WATER_Y) ty = WATER_Y;
         if(f->state == FishBite && ((state->now_ms / 70u) % 2u) == 0) tx += 1; // worrying the lure
-        draw_fish(canvas, tx, ty, f->species, 1, f->dir > 0);
+        draw_fish_1x(canvas, tx, ty, species_sprite(f->species, f->dir > 0));
     }
+    canvas_set_bitmap_mode(canvas, false);
 }

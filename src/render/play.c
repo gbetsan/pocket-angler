@@ -30,10 +30,9 @@ void draw_cast(Canvas* canvas, const GameState* state) {
     boat_tip_pull(BOAT_X, WATER_Y, pull, &tip_x, &tip_y);
 
     // Weak sweet-spot posts on the waterline: one per zone (near/mid/far).
-    canvas_set_color(canvas, ColorBlack);
     for(uint8_t z = 0; z < 3; z++) {
         int32_t sx = game_cast_sweet_x(z);
-        canvas_draw_line(canvas, sx, WATER_Y - 2, sx, WATER_Y - 1);
+        draw_line(canvas, sx, WATER_Y - 2, sx, WATER_Y - 1);
     }
 
     if(state->cast_charging) {
@@ -64,10 +63,10 @@ void draw_cast(Canvas* canvas, const GameState* state) {
         } else {
             // Normal landing marker: a chevron pointing at the waterline and
             // a small ripple.
-            canvas_draw_line(canvas, px - 2, WATER_Y - 4, px, WATER_Y - 2);
-            canvas_draw_line(canvas, px + 2, WATER_Y - 4, px, WATER_Y - 2);
-            canvas_draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
-            canvas_draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
+            draw_line(canvas, px - 2, WATER_Y - 4, px, WATER_Y - 2);
+            draw_line(canvas, px + 2, WATER_Y - 4, px, WATER_Y - 2);
+            draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
+            draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
         }
     }
 }
@@ -108,7 +107,6 @@ void draw_wait(Canvas* canvas, const GameState* state) {
     int32_t lx = game_lure_x(state);
     int32_t ly = game_lure_y(state);
 
-    canvas_set_color(canvas, ColorBlack);
     if(flying) {
         draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
         draw_lure(canvas, lx, ly);
@@ -161,7 +159,6 @@ void draw_retrieve(Canvas* canvas, const GameState* state) {
     int32_t lx = game_lure_x(state);
     int32_t ly = game_lure_y(state);
 
-    canvas_set_color(canvas, ColorBlack);
     draw_line_rope(canvas, state, tip_x, tip_y, lx, ly);
     draw_lure(canvas, lx, ly);
 
@@ -250,17 +247,16 @@ void draw_fight(Canvas* canvas, const GameState* state) {
     if(running || warn_period) {
         bool show = running || (((state->now_ms / 150u) % 2u) == 0);
         if(show) {
-            canvas_set_color(canvas, ColorBlack);
             canvas_draw_box(canvas, 40, 8, 86, 10);
             canvas_set_color(canvas, ColorWhite);
             canvas_set_font(canvas, FontSecondary);
             canvas_draw_str_aligned(canvas, 83, 9, AlignCenter, AlignTop, "THRASH! LET GO");
-            canvas_set_color(canvas, ColorBlack);
         }
     }
 
-    // The gauge sits in a clean panel along the bottom of the screen.
-    canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 0, HUD_Y, SCREEN_W, HUD_H);
+    // The gauge sits in a clean panel along the bottom of the screen. Nothing
+    // above draws below row 51 (the water/fish/rope are all clamped above the
+    // HUD), so rows 52..63 are still white from game_draw()'s canvas clear and
+    // no white backing box is needed here.
     draw_tension_gauge(canvas, state);
 }
