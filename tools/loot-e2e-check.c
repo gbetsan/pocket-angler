@@ -217,7 +217,8 @@ static bool saves_equal(const SaveData* a, const SaveData* b) {
        a->lures_mask != b->lures_mask || a->lure_selected != b->lure_selected ||
        a->trinkets_mask != b->trinkets_mask ||
        a->trinket_equipped != b->trinket_equipped ||
-       a->snags_mask != b->snags_mask || a->trophies_mask != b->trophies_mask) {
+       a->snags_mask != b->snags_mask || a->trophies_mask != b->trophies_mask ||
+       a->loot_seed != b->loot_seed) {
         return false;
     }
     for(uint8_t i = 0; i < BaitCount; i++) {
@@ -279,10 +280,24 @@ static const char* loot_kind_name(uint8_t kind) {
 static GameState g_a; // the Part A session (rendered / saved at the end)
 static GameState g_b; // the Part B session (landing with a real drop)
 
+// Find a game seed whose per-save layout has the BOOT present at world x=78,
+// the natural landing x of the scripted row + 450 ms cast below.
+static uint32_t find_seed_boot_at(int32_t want_x) {
+    for(uint32_t k = 0; k < 65536u; k++) {
+        uint32_t seed = 12u + k * 256u;
+        GameState t;
+        game_init(&t, seed);
+        if(loot_snag_present(&t, SnagBoot) && loot_snag_x(&t, SnagBoot) == want_x) return seed;
+    }
+    return 0;
+}
+
 static void part_a_ui_and_snag(void) {
     printf("\n=== Part A: fresh save, real UI input path: gear / shop / cast / snag / log / save\n");
     GameState* s = &g_a;
-    game_init(s, 12);
+    uint32_t part_a_seed = find_seed_boot_at(78);
+    CHECK(part_a_seed != 0, "found a game seed with BOOT present at x=78");
+    game_init(s, part_a_seed ? part_a_seed : 12u);
     // Test grants (documented): coins to buy the shop lures/bait, one owned
     // trinket so GEAR has something to equip/toggle, one charged bait stack so
     // the GEAR bait-select write path changes the selection, one trophy bit so
@@ -300,7 +315,7 @@ static void part_a_ui_and_snag(void) {
            sizeof(GameState));
     CHECK(s->screen == ScreenTitle, "starts on title");
     CHECK(s->save.bait_count[BaitWorm] == 0, "fresh worm stack 0");
-    CHECK(sizeof(SaveData) == 68, "SaveData is 68 bytes in RAM (%zu)", sizeof(SaveData));
+    CHECK(sizeof(SaveData) == 72, "SaveData is 72 bytes in RAM (%zu)", sizeof(SaveData));
 
     // Title -> Mode -> Dock.
     tap(s, InputKeyOk);
@@ -545,7 +560,8 @@ static void part_a_ui_and_snag(void) {
     CHECK(s->casts_left == TRIP_CASTS, "trip starts with 6 casts");
     CHECK(s->trip_coins == 0 && s->trip_score == 0, "trip counters reset");
 
-    // Row right to put the boat so the cast lands over the OLD BOOT spot.
+    // Row right to put the boat so the cast lands on the save's BOOT snag
+    // (this seed places it at x=78; see find_seed_boot_at above).
     game_on_input(s, InputKeyRight, true);
     upd(s, 500);
     game_on_input(s, InputKeyRight, false);
@@ -562,8 +578,17 @@ static void part_a_ui_and_snag(void) {
     CHECK(s->screen == ScreenWait, "release OK casts -> wait (%d)", (int)s->screen);
     CHECK(s->casts_left == TRIP_CASTS - 1u, "cast spent at lock (6 -> %u)", (unsigned)s->casts_left);
     int32_t land_x = s->float_x;
-    printf("cast: power=%d landing_x=%d (boot spot 70..96)\n", (int)power_at_release, (int)land_x);
-    CHECK(land_x >= 70 && land_x <= 96, "cast lands over the OLD BOOT spot (x=%d)", (int)land_x);
+    int32_t boot_x = loot_snag_x(s, SnagBoot);
+    printf("cast: power=%d landing_x=%d (boot at x=%d, seed %u)\n",
+           (int)power_at_release,
+           (int)land_x,
+           (int)boot_x,
+           (unsigned)part_a_seed);
+    CHECK(loot_snag_present(s, SnagBoot), "BOOT present for this save");
+    CHECK(land_x >= boot_x - SNAG_HIT_HALF_W && land_x <= boot_x + SNAG_HIT_HALF_W,
+          "cast lands on the BOOT snag (x=%d, boot=%d)",
+          (int)land_x,
+          (int)boot_x);
 
     // Sink with Down: the press jigs, holding past 250 ms pays line out down to
     // the bottom (y >= 47).
@@ -580,7 +605,7 @@ static void part_a_ui_and_snag(void) {
            (unsigned)snag_hint);
     CHECK(s->screen == ScreenWait, "still waiting after the line payout");
     CHECK(game_lure_y(s) >= SNAG_MIN_LURE_Y, "lure bottomed (y>=47): y=%d", (int)game_lure_y(s));
-    CHECK(over_snag && snag_hint == SnagBoot, "lure bottomed over OLD BOOT (id=%u)", (unsigned)snag_hint);
+    CHECK(over_snag && snag_hint == SnagBoot, "lure bottomed over BOOT (id=%u)", (unsigned)snag_hint);
 
     // Down-tap tug hooks the snag (no jig hop, starts idle).
     game_on_input(s, InputKeyDown, true);
@@ -646,6 +671,7 @@ static void part_a_ui_and_snag(void) {
           (unsigned)s->result_coins);
     CHECK(s->save.coins == coins_before + s->result_coins, "boot coins paid into the save");
     CHECK((s->save.snags_mask & (1u << SnagBoot)) != 0, "boot snags_mask bit set");
+    CHECK(!loot_snag_present(s, SnagBoot), "boot disappears once hauled");
     CHECK(s->snag_hooked == 0, "snag_hooked cleared at resolve");
     CHECK(s->save.bait_count[BaitWorm] == bait_before,
           "snag haul spends no bait charge (%u -> %u)",
@@ -792,6 +818,14 @@ static void part_a_log_and_save(void) {
     CHECK(rt.trophies_mask == (uint8_t)(1u << 1), "v3 keeps trophies_mask=0x%02x",
           (unsigned)rt.trophies_mask);
     CHECK(rt.coins == s->save.coins, "v3 keeps coins (%lu)", (unsigned long)rt.coins);
+    CHECK(rt.loot_seed == s->save.loot_seed && rt.loot_seed != 0,
+          "v3 keeps loot_seed (0x%04x)", (unsigned)rt.loot_seed);
+    CHECK(rt.loot_seed_derived == 0, "v3 stored seed is not legacy-derived");
+    CHECK((uint16_t)(buf[70] | (buf[71] << 8)) == s->save.loot_seed,
+          "v3 loot_seed bytes 70..71");
+    for(uint8_t i = 72; i < 78; i++) {
+        CHECK(buf[i] == 0, "v3 reserved byte %u stays 0", (unsigned)i);
+    }
 
     // --- SAVE: v2 68-byte migration (base 5328d60 layout) ----------------
     uint8_t v2[68];
@@ -833,6 +867,9 @@ static void part_a_log_and_save(void) {
     CHECK(mig.trinkets_mask == 0 && mig.trinket_equipped == NO_TRINKET,
           "v2 trinkets default empty/none");
     CHECK(mig.snags_mask == 0 && mig.trophies_mask == 0, "v2 snags/trophies default 0");
+    CHECK(mig.loot_seed != 0, "v2 derives a nonzero loot_seed (%u)", (unsigned)mig.loot_seed);
+    CHECK(mig.loot_seed == save_loot_seed_derive(&mig), "v2 derived seed matches helper");
+    CHECK(mig.loot_seed_derived == 1, "v2 derived seed flagged for save_dirty");
 
     // Migrated save serializes as v3 and round-trips unchanged.
     uint8_t v2_reser[SAVE_BYTES];
@@ -841,6 +878,38 @@ static void part_a_log_and_save(void) {
     SaveData mig2;
     CHECK(save_parse(v2_reser, n2, &mig2, NULL), "migrated v3 parses");
     CHECK(saves_equal(&mig, &mig2), "migrated save v3 round-trips");
+    CHECK(mig2.loot_seed == mig.loot_seed && mig2.loot_seed_derived == 0,
+          "migrated seed persists and clears the derived flag");
+
+    // An old v3 file with a zero seed loads with 0 and derives on first
+    // game_update (save_dirty set so the seed persists), deterministically.
+    SaveData z3;
+    save_defaults(&z3);
+    z3.coins = 4321;
+    size_t n3 = save_serialize(&z3, 0, buf);
+    SaveData old3;
+    CHECK(save_parse(buf, n3, &old3, &gen_out), "old v3 zero-seed parses");
+    CHECK(old3.loot_seed == 0 && old3.loot_seed_derived == 0, "old v3 zero-seed reads 0");
+    GameState og;
+    game_init(&og, 1);
+    og.save = old3;
+    og.save_dirty = false;
+    game_update(&og, 5);
+    CHECK(og.save.loot_seed != 0, "old v3 zero-seed derives lazily (%u)",
+          (unsigned)og.save.loot_seed);
+    CHECK(og.save.loot_seed == save_loot_seed_derive(&og.save), "lazy seed matches helper");
+    CHECK(og.save_dirty, "old v3 lazy seed marks save_dirty");
+
+    // A parsed legacy save promoted into a GameState raises save_dirty on the
+    // first update so the derived seed is written back.
+    GameState mg;
+    game_init(&mg, 1);
+    mg.save = mig;
+    mg.save_dirty = false;
+    game_update(&mg, 5);
+    CHECK(mg.save_dirty, "legacy derived seed marks save_dirty on first update");
+    CHECK(mg.save.loot_seed == mig.loot_seed, "legacy seed kept");
+    CHECK(mg.save.loot_seed_derived == 0, "derived flag cleared after promotion");
     printf("v2 68-byte -> v3: coins=%lu best_trip=%lu bait_worm=%u lures=0x%02x selected=%u trinket=%u\n",
            (unsigned long)mig.coins,
            (unsigned long)mig.best_trip,
@@ -976,8 +1045,21 @@ static void part_b_landing_and_summary(void) {
     upd(s, 700);
     render_state("e2e_result_drop", s, 0);
 
-    // Result -> next cast; the remaining casts are burned by casting and
-    // holding OK through the early retrieve until the trip summary appears.
+    // Result -> next cast; a trinket landing drop shows the ResultTrinket
+    // rarity card first (cast not advanced until the second OK).
+    if(s->result_drop.kind == LootTrinket) {
+        CHECK(s->result_kind == ResultCaught, "trinket landing starts on ResultCaught");
+        CHECK(s->result_trinket_new, "trinket landing recorded NEW");
+        tap(s, InputKeyOk);
+        CHECK(s->screen == ScreenResult && s->result_kind == ResultTrinket,
+              "trinket landing OK -> ResultTrinket card (%d/%d)",
+              (int)s->screen,
+              (int)s->result_kind);
+        CHECK(s->result_trinket == s->result_drop.id, "trinket card id matches drop");
+        CHECK(s->casts_left == TRIP_CASTS - 1u, "trinket card keeps the cast unadvanced");
+        upd(s, 700);
+        render_state("e2e_trinket_card", s, 0);
+    }
     tap(s, InputKeyOk);
     CHECK(s->screen == ScreenCast, "landing result OK -> next cast (%d)", (int)s->screen);
     CHECK(s->casts_left == TRIP_CASTS - 1u, "landing cast consumed 6 -> 5 (casts_left=%u)",

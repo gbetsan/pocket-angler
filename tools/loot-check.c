@@ -67,7 +67,8 @@ static bool saves_equal(const SaveData* a, const SaveData* b) {
        a->snags_mask != b->snags_mask || a->trophies_mask != b->trophies_mask ||
        a->coins != b->coins || a->best_trip != b->best_trip ||
        a->best_cm != b->best_cm || a->total_casts != b->total_casts ||
-       a->total_catches != b->total_catches || a->seen_mask != b->seen_mask) {
+       a->total_catches != b->total_catches || a->seen_mask != b->seen_mask ||
+       a->loot_seed != b->loot_seed || a->loot_seed_derived != b->loot_seed_derived) {
         return false;
     }
     if(memcmp(a->bait_count, b->bait_count, sizeof(a->bait_count)) != 0) return false;
@@ -102,13 +103,21 @@ static void test_defaults(void) {
     CHECK(s.trinkets_mask == 0, "trinkets frozen empty");
     CHECK(s.snags_mask == 0, "no snags found");
     CHECK(s.trophies_mask == 0, "no trophies");
+    CHECK(s.loot_seed == 0, "save_defaults loot_seed is 0 (unset)");
     for(uint8_t i = 0; i < BaitCount; i++) {
         CHECK(s.bait_count[i] == 0, "bait_count[%u] starts 0", (unsigned)i);
     }
 
     GameState g;
     game_init(&g, 7);
+    // Fresh game_init derives a nonzero loot_seed from the game seed.
+    CHECK(g.save.loot_seed == (uint16_t)((7u >> 8) ^ 0x5A5Au), "game_init loot_seed formula");
+    CHECK(g.save.loot_seed != 0, "game_init loot_seed nonzero");
+    CHECK(g.save.loot_seed_derived == 0, "fresh seed is not legacy-derived");
+    uint16_t keep_seed = g.save.loot_seed;
+    g.save.loot_seed = 0;
     CHECK(saves_equal(&g.save, &s), "game_init uses save_defaults");
+    g.save.loot_seed = keep_seed;
     CHECK(game_lure_selected(&g) == LureFloat, "selected lure accessor");
     CHECK(game_bait_selected(&g) == BaitWorm, "selected bait accessor");
     CHECK(game_trinket_equipped(&g) == NO_TRINKET, "equipped trinket accessor");
@@ -152,6 +161,8 @@ static void test_v3_roundtrip(void) {
     in.trinket_equipped = TrinketTooth;
     in.snags_mask = (uint8_t)((1u << SnagBottle) | (1u << SnagCrate));
     in.trophies_mask = (uint8_t)((1u << 1) | (1u << 4));
+    in.loot_seed = 0x1234;
+    in.loot_seed_derived = 0;
 
     uint8_t buf[SAVE_BYTES + 4];
     memset(buf, 0xA5, sizeof(buf));
@@ -161,6 +172,10 @@ static void test_v3_roundtrip(void) {
     CHECK(buf[4] == SAVE_VERSION && buf[4] == 3u, "version byte 3");
     CHECK(get_u16(buf + 78) == crc16_ccitt(buf, 78), "CRC at 78..79");
     CHECK(get_u16(buf + 6) == 0x1234, "generation at 6..7");
+    CHECK(get_u16(buf + 70) == 0x1234, "loot_seed serialized at bytes 70..71");
+    for(uint8_t i = 72; i < 78; i++) {
+        CHECK(buf[i] == 0, "reserved byte %u stays 0", (unsigned)i);
+    }
 
     SaveData out;
     memset(&out, 0xEE, sizeof(out));
@@ -170,12 +185,45 @@ static void test_v3_roundtrip(void) {
     CHECK(saves_equal(&in, &out), "v3 round-trips every field");
     CHECK(out.bait_count[BaitWorm] == 5 && out.bait_count[BaitCheese] == 3, "bait counts");
 
-    // Fresh default round-trip too.
+    // Fresh default round-trip too (with a nonzero seed; a zero seed derives).
     SaveData d;
     save_defaults(&d);
+    d.loot_seed = 0xBEEF;
     n = save_serialize(&d, 0, buf);
     CHECK(save_parse(buf, n, &out, &gen), "default v3 parses");
     CHECK(saves_equal(&d, &out), "default v3 round-trips");
+
+    // An old v3 file with loot_seed == 0 (written before the seed existed)
+    // parses with 0; game_update / game_on_input derive the seed lazily from
+    // the counters and raise save_dirty so it persists.
+    SaveData z;
+    save_defaults(&z);
+    z.coins = 4321;
+    z.total_casts = 12;
+    z.total_catches = 3;
+    z.seen_mask = 0x0F;
+    n = save_serialize(&z, 0, buf);
+    CHECK(get_u16(buf + 70) == 0, "raw old-v3 seed is 0");
+    SaveData oz;
+    CHECK(save_parse(buf, n, &oz, &gen), "old v3 zero-seed parses");
+    CHECK(saves_equal(&z, &oz), "old v3 zero-seed round-trips untouched");
+    GameState lazy;
+    game_init(&lazy, 1);
+    lazy.save = oz;
+    lazy.save_dirty = false;
+    game_update(&lazy, 5);
+    CHECK(lazy.save.loot_seed != 0, "old v3 zero-seed derives nonzero lazily (%u)",
+          (unsigned)lazy.save.loot_seed);
+    CHECK(lazy.save.loot_seed == save_loot_seed_derive(&lazy.save),
+          "lazy derived seed matches helper");
+    CHECK(lazy.save_dirty, "lazy derived seed marks save_dirty");
+    SaveData oz2;
+    CHECK(save_parse(buf, n, &oz2, &gen), "old v3 zero-seed parses twice");
+    GameState lazy2;
+    game_init(&lazy2, 99);
+    lazy2.save = oz2;
+    game_update(&lazy2, 5);
+    CHECK(lazy2.save.loot_seed == lazy.save.loot_seed, "lazy derived seed deterministic");
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +278,13 @@ static void test_v2_migration(void) {
     CHECK(out.coins == 777 && out.best_trip == 1234 && out.best_cm == 55, "v2 counters");
     CHECK(out.total_casts == 99 && out.total_catches == 17 && out.seen_mask == 0x2A,
           "v2 totals/mask");
+    CHECK(out.loot_seed != 0, "v2 migration derives a nonzero loot_seed (%u)",
+          (unsigned)out.loot_seed);
+    CHECK(out.loot_seed == save_loot_seed_derive(&out), "v2 derived seed matches helper");
+    CHECK(out.loot_seed_derived == 1, "v2 derived seed flagged for save_dirty");
+    uint16_t v2_seed = out.loot_seed;
+    CHECK(save_parse(blob, n, &out, &gen) && out.loot_seed == v2_seed,
+          "v2 migration seed deterministic");
     for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
         CHECK(out.species_best_cm[i] == (uint16_t)(20 + i), "v2 best[%u]", (unsigned)i);
         CHECK(out.species_caught[i] == (uint16_t)(i + 1), "v2 caught[%u]", (unsigned)i);
@@ -593,89 +648,167 @@ static void test_drops(void) {
 // 7. Seafloor snag spots / apply
 // ---------------------------------------------------------------------------
 
-static void test_snag_at(void) {
+static bool seed_has(uint32_t seed, uint8_t id) {
     GameState g;
-    game_init(&g, 0x5A17u);
-    uint32_t rng0 = g.rng;
+    memset(&g, 0, sizeof(g));
+    g.save.loot_seed = (uint16_t)(seed ? seed : 1);
+    return loot_snag_present(&g, id);
+}
 
-    // Every spot is hittable at both edges and the middle while the lure is
-    // on the bottom; outside x or above the depth threshold it is not.
+// Find a seed whose layout has `id` present; returns 0 when none was found.
+static uint32_t find_seed_with(uint8_t id) {
+    for(uint32_t seed = 1; seed <= 20000; seed++) {
+        if(seed_has(seed, id)) return seed;
+    }
+    return 0;
+}
+
+static void test_snag_at(void) {
+    static const int16_t slot0[SnagCount] = {
+        SNAG_SLOT_BOOT_X0, SNAG_SLOT_CAN_X0, SNAG_SLOT_BOTTLE_X0, SNAG_SLOT_CRATE_X0};
+    static const int16_t slot1[SnagCount] = {
+        SNAG_SLOT_BOOT_X1, SNAG_SLOT_CAN_X1, SNAG_SLOT_BOTTLE_X1, SNAG_SLOT_CRATE_X1};
+
+    // Fresh per-save layout: every type appears in some seed, its x is inside
+    // its own slot, and the slots are ordered boot < can < bottle < crate.
     for(uint8_t i = 0; i < SnagCount; i++) {
-        int32_t x0 = SNAG_SPOTS[i].x0;
-        int32_t x1 = SNAG_SPOTS[i].x1;
-        uint8_t id = SNAG_SPOTS[i].id;
-        CHECK(id < SnagCount, "spot %u has a valid id %u", (unsigned)i, (unsigned)id);
-        CHECK(x1 > x0, "spot %u has a positive width", (unsigned)i);
-        CHECK(x1 < WORLD_W, "spot %u fits in the world", (unsigned)i);
+        uint32_t seed = find_seed_with(i);
+        CHECK(seed != 0, "snag %u is present in at least one seed", (unsigned)i);
+        if(seed == 0) continue;
+        GameState g;
+        memset(&g, 0, sizeof(g));
+        g.save.loot_seed = (uint16_t)seed;
+        CHECK(loot_snag_present(&g, i), "seed %u has snag %u", seed, (unsigned)i);
+        int16_t x = loot_snag_x(&g, i);
+        CHECK(x >= slot0[i] && x <= slot1[i], "snag %u x=%d inside slot %d..%d",
+              (unsigned)i, (int)x, (int)slot0[i], (int)slot1[i]);
+        if(i > 0) {
+            CHECK(x > slot1[i - 1], "snag %u x=%d stays right of slot %u",
+                  (unsigned)i, (int)x, (unsigned)(i - 1));
+        }
 
         SnagId out = (SnagId)99;
-        CHECK(loot_snag_at(&g, x0, SNAG_MIN_LURE_Y, &out), "spot %u left edge deep", (unsigned)i);
-        CHECK(out == (SnagId)id, "spot %u left edge id", (unsigned)i);
+        CHECK(loot_snag_at(&g, x, SNAG_MIN_LURE_Y, &out), "snag %u centre deep hit", (unsigned)i);
+        CHECK(out == (SnagId)i, "snag %u centre id", (unsigned)i);
         out = (SnagId)99;
-        CHECK(loot_snag_at(&g, x1, LURE_Y_MAX, &out), "spot %u right edge bottom", (unsigned)i);
-        CHECK(out == (SnagId)id, "spot %u right edge id", (unsigned)i);
+        CHECK(loot_snag_at(&g, x - SNAG_HIT_HALF_W, LURE_Y_MAX, &out) && out == (SnagId)i,
+              "snag %u left edge of hit window", (unsigned)i);
         out = (SnagId)99;
-        CHECK(loot_snag_at(&g, (x0 + x1) / 2, SNAG_MIN_LURE_Y + 1, &out),
-              "spot %u middle deep",
-              (unsigned)i);
-        CHECK(out == (SnagId)id, "spot %u middle id", (unsigned)i);
-        CHECK(loot_snag_at(&g, x0, SNAG_MIN_LURE_Y, NULL), "spot %u NULL out ok", (unsigned)i);
-
+        CHECK(loot_snag_at(&g, x + SNAG_HIT_HALF_W, SNAG_MIN_LURE_Y + 1, &out) &&
+                  out == (SnagId)i,
+              "snag %u right edge of hit window", (unsigned)i);
+        CHECK(loot_snag_at(&g, x, SNAG_MIN_LURE_Y, NULL), "snag %u NULL out ok", (unsigned)i);
         out = (SnagId)99;
-        CHECK(!loot_snag_at(&g, x0 - 1, SNAG_MIN_LURE_Y, &out),
-              "spot %u one px left misses",
-              (unsigned)i);
-        CHECK(!loot_snag_at(&g, x1 + 1, SNAG_MIN_LURE_Y, &out),
-              "spot %u one px right misses",
-              (unsigned)i);
-        CHECK(!loot_snag_at(&g, (x0 + x1) / 2, SNAG_MIN_LURE_Y - 1, &out),
-              "spot %u one px too shallow misses",
-              (unsigned)i);
-        CHECK(!loot_snag_at(&g, (x0 + x1) / 2, LURE_Y_MAX + 1, &out),
-              "spot %u below the seabed misses",
-              (unsigned)i);
+        CHECK(!loot_snag_at(&g, x - SNAG_HIT_HALF_W - 1, SNAG_MIN_LURE_Y, &out),
+              "snag %u one px left of window misses", (unsigned)i);
+        CHECK(!loot_snag_at(&g, x + SNAG_HIT_HALF_W + 1, SNAG_MIN_LURE_Y, &out),
+              "snag %u one px right of window misses", (unsigned)i);
+        CHECK(!loot_snag_at(&g, x, SNAG_MIN_LURE_Y - 1, &out),
+              "snag %u one px too shallow misses", (unsigned)i);
+        CHECK(!loot_snag_at(&g, x, LURE_Y_MAX + 1, &out),
+              "snag %u below the seabed misses", (unsigned)i);
         CHECK(out == (SnagId)99, "failed query leaves out untouched");
     }
 
-    // Gaps between the spots are not snaggable.
-    SnagId out;
-    CHECK(!loot_snag_at(&g, 0, SNAG_MIN_LURE_Y, &out), "x=0 not a snag");
-    CHECK(!loot_snag_at(&g, 48, SNAG_MIN_LURE_Y, &out), "x=48 not a snag");
-    CHECK(!loot_snag_at(&g, 110, SNAG_MIN_LURE_Y, &out), "x=110 not a snag");
-    CHECK(!loot_snag_at(&g, 130, SNAG_MIN_LURE_Y, &out), "x=130 not a snag");
-    CHECK(!loot_snag_at(&g, 216, SNAG_MIN_LURE_Y, &out), "x=216 not a snag");
-    CHECK(!loot_snag_at(&g, 380, SNAG_MIN_LURE_Y, &out), "x=380 not a snag");
-
-    // Spots do not overlap each other or the landmark x-ranges.
-    for(uint8_t i = 0; i < SnagCount; i++) {
-        const Landmark* lms[] = {
-            game_landmark(0), game_landmark(1), game_landmark(2), game_landmark(3)};
-        for(uint8_t j = 0; j < LANDMARK_COUNT; j++) {
-            CHECK(SNAG_SPOTS[i].x1 < lms[j]->x0 || SNAG_SPOTS[i].x0 > lms[j]->x1,
-                  "spot %u overlaps landmark %u",
-                  (unsigned)i,
-                  (unsigned)j);
+    // Same seed -> same present set and positions; rng never consumed.
+    {
+        GameState a;
+        GameState b;
+        memset(&a, 0, sizeof(a));
+        memset(&b, 0, sizeof(b));
+        a.save.loot_seed = 0x1357u;
+        b.save.loot_seed = 0x1357u;
+        a.rng = 123u;
+        b.rng = 123u;
+        for(uint8_t i = 0; i < SnagCount; i++) {
+            CHECK(loot_snag_present(&a, i) == loot_snag_present(&b, i),
+                  "same seed same presence %u", (unsigned)i);
+            CHECK(loot_snag_x(&a, i) == loot_snag_x(&b, i),
+                  "same seed same x %u", (unsigned)i);
         }
-        for(uint8_t j = (uint8_t)(i + 1); j < SnagCount; j++) {
-            CHECK(SNAG_SPOTS[i].x1 < SNAG_SPOTS[j].x0 || SNAG_SPOTS[j].x1 < SNAG_SPOTS[i].x0,
-                  "spots %u and %u overlap",
-                  (unsigned)i,
-                  (unsigned)j);
-        }
+        CHECK(a.rng == 123u && b.rng == 123u, "layout never draws rng");
+        CHECK(a.save.coins == 0 && a.save.snags_mask == 0, "layout mutates nothing");
     }
 
-    CHECK(g.rng == rng0, "loot_snag_at never draws rng");
-    CHECK(g.save.coins == 0 && g.save.snags_mask == 0, "loot_snag_at mutates nothing");
-    printf("snag spots: boot=%d..%d can=%d..%d bottle=%d..%d crate=%d..%d (deep y>=%d)\n",
-           (int)SNAG_SPOTS[0].x0,
-           (int)SNAG_SPOTS[0].x1,
-           (int)SNAG_SPOTS[1].x0,
-           (int)SNAG_SPOTS[1].x1,
-           (int)SNAG_SPOTS[2].x0,
-           (int)SNAG_SPOTS[2].x1,
-           (int)SNAG_SPOTS[3].x0,
-           (int)SNAG_SPOTS[3].x1,
-           (int)SNAG_MIN_LURE_Y);
+    // 1000 seeds: presence rates, at least one non-crate snag always, varied
+    // positions, and new seeds vary (not a fixed layout).
+    int n_boot = 0, n_can = 0, n_bottle = 0, n_crate = 0, n_both_any = 0;
+    int n_all4 = 0;
+    int16_t min_x[SnagCount], max_x[SnagCount];
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        min_x[i] = 32767;
+        max_x[i] = -32768;
+    }
+    for(uint32_t seed = 1; seed <= 1000; seed++) {
+        GameState g;
+        memset(&g, 0, sizeof(g));
+        g.save.loot_seed = (uint16_t)seed;
+        bool boot = loot_snag_present(&g, SnagBoot);
+        bool can = loot_snag_present(&g, SnagCan);
+        bool bottle = loot_snag_present(&g, SnagBottle);
+        bool crate = loot_snag_present(&g, SnagCrate);
+        if(boot) n_boot++;
+        if(can) n_can++;
+        if(bottle) n_bottle++;
+        if(crate) n_crate++;
+        if(boot || can || bottle) n_both_any++;
+        if(boot && can && bottle && crate) n_all4++;
+        CHECK(boot || can || bottle, "seed %u has at least one non-crate snag", seed);
+        CHECK(!loot_snag_present(&g, SnagCount), "invalid id never present");
+        for(uint8_t i = 0; i < SnagCount; i++) {
+            int16_t x = loot_snag_x(&g, i);
+            if(x < min_x[i]) min_x[i] = x;
+            if(x > max_x[i]) max_x[i] = x;
+            CHECK(x >= slot0[i] && x <= slot1[i], "seed %u snag %u x in slot", seed, (unsigned)i);
+        }
+    }
+    CHECK(n_both_any == 1000, "every seed has a non-crate snag (%d/1000)", n_both_any);
+    CHECK(n_crate >= 430 && n_crate <= 570, "crate present ~50%% (%d/1000)", n_crate);
+    CHECK(n_boot >= 780 && n_boot <= 920, "boot present ~85-86%% (%d/1000)", n_boot);
+    CHECK(n_can >= 720 && n_can <= 880, "can present ~80%% (%d/1000)", n_can);
+    CHECK(n_bottle >= 570 && n_bottle <= 730, "bottle present ~65%% (%d/1000)", n_bottle);
+    for(uint8_t i = 0; i < SnagCount; i++) {
+        CHECK(max_x[i] - min_x[i] > 20, "snag %u positions vary across seeds (%d..%d)",
+              (unsigned)i, (int)min_x[i], (int)max_x[i]);
+    }
+    printf("snag layout over 1000 seeds: boot=%d can=%d bottle=%d crate=%d all4=%d\n",
+           n_boot, n_can, n_bottle, n_crate, n_all4);
+    printf("snag slots: boot=%d..%d can=%d..%d bottle=%d..%d crate=%d..%d (hit +-%d, deep y>=%d)\n",
+           (int)SNAG_SLOT_BOOT_X0, (int)SNAG_SLOT_BOOT_X1,
+           (int)SNAG_SLOT_CAN_X0, (int)SNAG_SLOT_CAN_X1,
+           (int)SNAG_SLOT_BOTTLE_X0, (int)SNAG_SLOT_BOTTLE_X1,
+           (int)SNAG_SLOT_CRATE_X0, (int)SNAG_SLOT_CRATE_X1,
+           (int)SNAG_HIT_HALF_W, (int)SNAG_MIN_LURE_Y);
+
+    // Hauling a present snag sets its mask bit: it disappears forever and can
+    // never be hooked again, while other present types stay.
+    for(uint8_t id = 0; id < SnagCount; id++) {
+        uint32_t seed = find_seed_with(id);
+        if(seed == 0) continue;
+        GameState g;
+        memset(&g, 0, sizeof(g));
+        g.save.loot_seed = (uint16_t)seed;
+        int16_t x = loot_snag_x(&g, id);
+        uint8_t before_count = loot_snag_count(&g);
+        SnagId out;
+        CHECK(loot_snag_at(&g, x, SNAG_MIN_LURE_Y, &out) && out == (SnagId)id,
+              "pre-haul snag %u hittable", (unsigned)id);
+        LootDrop d;
+        loot_snag_apply(&g, (SnagId)id, &d);
+        CHECK((g.save.snags_mask & (1u << id)) != 0, "haul sets mask %u", (unsigned)id);
+        CHECK(!loot_snag_present(&g, id), "hauled snag %u no longer present", (unsigned)id);
+        CHECK(loot_snag_count(&g) == before_count - 1,
+              "hauled snag %u lowers count", (unsigned)id);
+        out = (SnagId)99;
+        CHECK(!loot_snag_at(&g, x, SNAG_MIN_LURE_Y, &out),
+              "hauled snag %u not hittable at its x", (unsigned)id);
+        CHECK(!loot_snag_at(&g, x + SNAG_HIT_HALF_W, LURE_Y_MAX, &out),
+              "hauled snag %u not hittable at window edge", (unsigned)id);
+        // Never comes back: same seed, mask bit stays set.
+        for(int k = 0; k < 3; k++) {
+            CHECK(!loot_snag_present(&g, id), "hauled snag %u stays gone", (unsigned)id);
+        }
+    }
 }
 
 static void test_snags(void) {
@@ -745,70 +878,60 @@ static void test_snags(void) {
               "snag apply state deterministic");
     }
 
-    // Non-bottle spots are refillable: a second haul pays again.
+    // Hauled snags are gone forever: a second apply of ANY type returns false,
+    // pays nothing, and leaves the card fields alone.
     for(uint8_t id = 0; id < SnagCount; id++) {
-        if(id == SnagBottle || id == SnagCrate) continue;
         GameState g;
-        game_init(&g, 77);
+        game_init(&g, 77 + id);
         LootDrop first;
         LootDrop second;
         loot_snag_apply(&g, (SnagId)id, &first);
         uint32_t after_first = g.save.coins;
-        loot_snag_apply(&g, (SnagId)id, &second);
-        CHECK(second.kind == LootSnag && second.id == id, "second haul still snags %u", (unsigned)id);
-        CHECK(g.save.coins == after_first + second.amount, "second haul pays again");
-    }
-
-    // Bottle: exactly one payout per save; later hauls pay nothing.
-    {
-        GameState g;
-        game_init(&g, 55);
-        g.save.coins = 10;
-        LootDrop first;
-        LootDrop second;
-        loot_snag_apply(&g, SnagBottle, &first);
-        CHECK(first.kind == LootSnag && first.id == SnagBottle, "bottle first haul");
-        uint32_t after = g.save.coins;
-        CHECK(after == 10u + first.amount, "bottle first payout");
-        CHECK((g.save.snags_mask & (1u << SnagBottle)) != 0, "bottle mask set");
         g.save_dirty = false;
         second.kind = 77;
         second.id = 77;
         second.amount = 77;
-        CHECK(!loot_snag_apply(&g, SnagBottle, &second), "bottle second haul returns false");
+        CHECK(!loot_snag_apply(&g, (SnagId)id, &second), "second haul of %u returns false",
+              (unsigned)id);
         CHECK(second.kind == LootNone && second.id == 0 && second.amount == 0,
-              "bottle repeat clears out");
-        CHECK(g.save.coins == after, "bottle repeat pays nothing");
-        CHECK(!g.save_dirty, "bottle repeat does not dirty the save");
-        g.save_dirty = false;
-        CHECK(!loot_snag_apply(&g, SnagBottle, &second), "bottle third haul returns false");
-        CHECK(g.save.coins == after, "bottle third haul pays nothing");
+              "second haul of %u clears out", (unsigned)id);
+        CHECK(g.save.coins == after_first, "second haul of %u pays nothing", (unsigned)id);
+        CHECK(!g.save_dirty, "second haul of %u does not dirty the save", (unsigned)id);
+        CHECK((g.save.snags_mask & (1u << id)) != 0, "mask %u stays set", (unsigned)id);
     }
 
-    // Crate bonus item frequency + each bonus kind reachable.
+    // Crate bonus distribution over 2000 fresh seeds: ~60% trinket, ~5% lure,
+    // ~20% bait, ~15% nothing (the none share is the total minus extras).
     int crate_extra = 0;
     int crate_trinket = 0;
     int crate_lure = 0;
     int crate_bait = 0;
-    for(uint32_t seed = 1; seed <= 600; seed++) {
+    int crate_none = 0;
+    for(uint32_t seed = 1; seed <= 2000; seed++) {
         GameState g;
         game_init(&g, seed);
         LootDrop out;
         if(loot_snag_apply(&g, SnagCrate, &out)) {
             crate_extra++;
             if(g.result_drop.kind == LootTrinket) crate_trinket++;
-            if(g.result_drop.kind == LootLure) crate_lure++;
-            if(g.result_drop.kind == LootBait) crate_bait++;
+            else if(g.result_drop.kind == LootLure) crate_lure++;
+            else if(g.result_drop.kind == LootBait) crate_bait++;
+        } else {
+            crate_none++;
         }
     }
-    printf("crate bonus: extras=%d/600 (trinket=%d lure=%d bait=%d)\n",
-           crate_extra,
+    printf("crate bonus over 2000 seeds: trinket=%d lure=%d bait=%d none=%d extras=%d\n",
            crate_trinket,
            crate_lure,
-           crate_bait);
-    CHECK(crate_extra > 0, "crate sometimes yields a bonus");
-    CHECK(crate_trinket > 0 && crate_lure > 0 && crate_bait > 0,
-          "crate reaches trinket/lure/bait bonuses");
+           crate_bait,
+           crate_none,
+           crate_extra);
+    CHECK(crate_trinket >= 1100 && crate_trinket <= 1320,
+          "crate trinket ~60%% (%d/2000)", crate_trinket);
+    CHECK(crate_lure >= 60 && crate_lure <= 170, "crate lure ~5%% (%d/2000)", crate_lure);
+    CHECK(crate_bait >= 330 && crate_bait <= 500, "crate bait ~20%% (%d/2000)", crate_bait);
+    CHECK(crate_none >= 240 && crate_none <= 400, "crate none ~15%% (%d/2000)", crate_none);
+    CHECK(crate_extra == crate_trinket + crate_lure + crate_bait, "crate extras add up");
 
     // Invalid id is a no-op.
     GameState g;
@@ -822,6 +945,24 @@ static void test_snags(void) {
     CHECK(out.kind == LootNone && g.save.coins == 50, "invalid snag pays nothing");
 }
 
+static void test_trinket_rarity(void) {
+    CHECK(TRINKETS[TrinketCompass].rarity == RarityRare, "COMPASS rare");
+    CHECK(TRINKETS[TrinketSpoon].rarity == RarityRare, "SPOON rare");
+    CHECK(TRINKETS[TrinketAnchor].rarity == RarityRare, "ANCHOR rare");
+    CHECK(TRINKETS[TrinketFloat].rarity == RarityRare, "FLOAT rare");
+    CHECK(TRINKETS[TrinketPenny].rarity == RarityRare, "PENNY rare");
+    CHECK(TRINKETS[TrinketTooth].rarity == RarityRare, "TOOTH rare");
+    CHECK(TRINKETS[TrinketFeather].rarity == RarityLegendary, "FEATHER legendary");
+    CHECK(TRINKETS[TrinketBloodHook].rarity == RarityLegendary, "BLOOD HOOK legendary");
+    for(uint8_t i = 0; i < TrinketCount; i++) {
+        CHECK(TRINKETS[i].rarity >= RarityRare, "trinket %u rarity starts at Rare (%d)",
+              (unsigned)i, (int)TRINKETS[i].rarity);
+        CHECK(game_trinket_info(i) == &TRINKETS[i], "trinket info accessor %u", (unsigned)i);
+    }
+    CHECK(game_trinket_info(TrinketCount) == NULL, "trinket info invalid id");
+    printf("trinket rarity: 6 Rare + FEATHER/BLOOD HOOK Legendary\n");
+}
+
 int main(void) {
     test_defaults();
     test_v3_roundtrip();
@@ -831,6 +972,7 @@ int main(void) {
     test_drops();
     test_snag_at();
     test_snags();
+    test_trinket_rarity();
 
     if(g_fails != 0) {
         printf("loot_check: %d FAILURE(S)\n", g_fails);
