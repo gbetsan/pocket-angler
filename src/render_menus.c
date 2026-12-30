@@ -1,253 +1,529 @@
-// Pocket Angler - the menu and card screens: title, mode selector, dock
-// (cast / shop / log), result card, trip summary and the pause overlay.
+// Pocket Angler - the menu and card screens: title, mode selector, dock hub,
+// fish log, shop, result card, trip summary and the pause overlay.
 
 #include "game.h"
+#include "render_fx.h"
 #include "render_internal.h"
 
 #include <stdio.h>
 
 // ---------------------------------------------------------------------------
-// Screen: title (boat bobbing, fish underneath)
+// Shared menu bits
 // ---------------------------------------------------------------------------
 
-void draw_title(Canvas* canvas, const GameState* state) {
-    char buf[32];
-
-    canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 2, AlignCenter, AlignTop, "POCKET ANGLER");
-
-    canvas_set_font(canvas, FontSecondary);
-    if(state->save.best_trip > 0) {
-        snprintf(buf, sizeof(buf), "BEST TRIP %lu", (unsigned long)state->save.best_trip);
-        canvas_draw_str_aligned(canvas, 64, 12, AlignCenter, AlignTop, buf);
+static uint8_t seen_count(const SaveData* save) {
+    uint8_t n = 0;
+    for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
+        if(save->seen_mask & (1u << i)) n++;
     }
-
-    int32_t water_y = 31;
-    draw_water(canvas, state, water_y, WATER_BOTTOM);
-    draw_seabed(canvas, state, SEABED_Y);
-    draw_fish_population(canvas, state, WATER_BOTTOM, true);
-    draw_boat(canvas, BOAT_X, water_y, 0);
-
-    int32_t tip_x = 0;
-    int32_t tip_y = 0;
-    boat_tip(BOAT_X, water_y, 0, &tip_x, &tip_y);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, tip_x, tip_y, 46, 46);
-    draw_lure(canvas, 46, 46);
-
-    if(((state->now_ms / 500u) % 2u) == 0) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_box(canvas, 40, 21, 62, 10);
-        canvas_set_color(canvas, ColorWhite);
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 71, 22, AlignCenter, AlignTop, "PRESS OK");
-        canvas_set_color(canvas, ColorBlack);
-    }
+    return n;
 }
 
-// ---------------------------------------------------------------------------
-// Screen: mode selector (multiple modes planned, one playable for now)
-// ---------------------------------------------------------------------------
-
-void draw_mode_select(Canvas* canvas, const GameState* state) {
-    const ModeInfo* mode = game_mode_info(state->mode_index);
-
-    canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 6, AlignCenter, AlignTop, "SELECT MODE");
-
-    // 4x7 chevron sprites replace the < > glyphs.
-    draw_spr(canvas, &SPR_CHEV_L, 6, 22, 1, 0);
-    canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 22, AlignCenter, AlignTop, mode->name);
-    draw_spr(canvas, &SPR_CHEV_R, SCREEN_W - 6 - 4, 22, 1, 0);
-
-    canvas_set_color(canvas, ColorBlack);
-    canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 64, 35, AlignCenter, AlignTop, mode->tagline);
-
-    // 3x3 pager dots with 3 px gaps (filled = current page).
-    int32_t pages = (int32_t)game_mode_count();
-    int32_t dots_w = pages * 3 + (pages - 1) * 3;
-    int32_t dx = (SCREEN_W - dots_w) / 2;
-    for(uint8_t i = 0; i < game_mode_count(); i++) {
-        int32_t x = dx + (int32_t)i * 6;
-        draw_spr(canvas, i == state->mode_index ? &SPR_PAGER_ON : &SPR_PAGER_OFF, x, 48, 1, 0);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Screen: dock (tabs: CAST / SHOP / LOG)
-// ---------------------------------------------------------------------------
-
-static void shop_row_text(const GameState* state, uint8_t item, char* buf, size_t size) {
-    const SaveData* save = &state->save;
-    switch((ShopItem)item) {
-    case ShopItemRod:
-        if(save->rod_level >= MAX_ROD_LEVEL) {
-            snprintf(buf, size, "ROD    LV%u  MAX", (unsigned)save->rod_level);
-        } else {
-            snprintf(
-                buf,
-                size,
-                "ROD    LV%u  %uc",
-                (unsigned)save->rod_level,
-                (unsigned)game_shop_price(state, ShopItemRod));
-        }
-        break;
-    case ShopItemLine:
-        if(save->line_level >= MAX_LINE_LEVEL) {
-            snprintf(buf, size, "LINE   LV%u  MAX", (unsigned)save->line_level);
-        } else {
-            snprintf(
-                buf,
-                size,
-                "LINE   LV%u  %uc",
-                (unsigned)save->line_level,
-                (unsigned)game_shop_price(state, ShopItemLine));
-        }
-        break;
-    case ShopItemBait:
-    default:
-        if(save->bait_charges >= BAIT_MAX) {
-            snprintf(buf, size, "BAIT  %u/%u  FULL", (unsigned)save->bait_charges, BAIT_MAX);
-        } else {
-            snprintf(
-                buf,
-                size,
-                "BAIT  %u/%u  %uc",
-                (unsigned)save->bait_charges,
-                BAIT_MAX,
-                BAIT_PRICE);
-        }
-        break;
-    }
-}
-
-static void draw_coins_row(Canvas* canvas, int32_t x, int32_t y, uint32_t coins) {
+// Coin glyph + number, right at 124, baseline 9 (top-right status datum).
+static void draw_coin_top_right(Canvas* canvas, uint32_t coins) {
     char buf[16];
     snprintf(buf, sizeof(buf), "%lu", (unsigned long)coins);
-    draw_spr(canvas, &SPR_COIN_O, x, y, 1, 0);
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, x + 9, y, AlignLeft, AlignTop, buf);
+    int32_t w = (int32_t)canvas_string_width(canvas, buf);
+    canvas_draw_str_aligned(canvas, 124, 9, AlignRight, AlignBottom, buf);
+    draw_coin(canvas, 124 - w - 7, 2);
 }
 
-static void draw_dock_tabs(Canvas* canvas, const GameState* state) {
-    static const char* const TABS[DockTabCount] = {"CAST", "SHOP", "LOG"};
-    static const Spr* const ICONS[DockTabCount] = {&SPR_TAB_CAST, &SPR_TAB_SHOP, &SPR_TAB_LOG};
-    for(uint8_t i = 0; i < DockTabCount; i++) {
-        int32_t x = 3 + i * 41;
-        int32_t w = 40;
-        bool selected = (i == state->dock_tab);
-        if(selected) {
-            canvas_set_color(canvas, ColorBlack);
-            canvas_draw_box(canvas, x, 1, w, 11);
-            canvas_set_color(canvas, ColorWhite);
-        } else {
-            canvas_set_color(canvas, ColorBlack);
-        }
-        // 8x8 tab icon at (x + 3, 2), inverted with the selected black bar.
-        draw_spr(canvas, ICONS[i], x + 3, 2, 1, selected ? SPR_INVERT : 0u);
-        if(selected) {
-            canvas_set_color(canvas, ColorWhite);
-        } else {
-            canvas_set_color(canvas, ColorBlack);
-        }
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, x + 26, 3, AlignCenter, AlignTop, TABS[i]);
+static void draw_arrow_chip(Canvas* canvas, int32_t x, bool right) {
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x, 26, 9, 13);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, x, 26, 9, 13);
+    icon_draw(canvas, x + 3, 30, right ? &ICON_CHEV_R : &ICON_CHEV_L, 1, ColorBlack);
+}
+
+// ---------------------------------------------------------------------------
+// Screen: title (Direction 6 A - Postcard)
+// ---------------------------------------------------------------------------
+
+static void draw_title_a(Canvas* canvas, const GameState* state) {
+    draw_coin_top_right(canvas, state->save.coins);
+
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str_aligned(canvas, 64, 18, AlignCenter, AlignBottom, "POCKET ANGLER");
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 64, 26, AlignCenter, AlignBottom, "a quiet fishing game");
+
+    // Postcard scene: waterline 39, seabed 58.
+    draw_water(canvas, state, 39, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+
+    draw_cloud(canvas, 46, 32);
+
+    // Sun pool behind the right-hand fish (r=12, strength 8).
+    draw_bayer_halo(canvas, 104, 34, 12, 8, ColorBlack, 92, 29, 124, 56);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_disc(canvas, 104, 34, 3);
+
+    draw_boat(canvas, BOAT_X, 39, 0);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_line(canvas, 32, 29, 62, 45);
+    draw_lure(canvas, 62, 45);
+
+    // Checker shadows, then the fish on top.
+    draw_fish_checker(canvas, 92, 44, 2, 1, ColorBlack);
+    draw_fish_checker(canvas, 102, 52, 0, 1, ColorBlack);
+    draw_fish_outlined(canvas, 84, 42, 1, 1, false);
+    draw_fish(canvas, 100, 43, 0, false, false, 1, false);
+    draw_fish(canvas, 68, 51, 2, false, false, 1, false);
+
+    if(((state->now_ms / 500u) & 1u) == 0u) {
         canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 37, 29, 54, 11);
+        canvas_set_color(canvas, ColorWhite);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 64, 38, AlignCenter, AlignBottom, "PRESS OK");
+        canvas_set_color(canvas, ColorBlack);
+    }
+}
+
+void draw_title(Canvas* canvas, const GameState* state) {
+    draw_title_a(canvas, state);
+}
+
+// ---------------------------------------------------------------------------
+// Screen: mode select (full-bleed biome cards)
+// ---------------------------------------------------------------------------
+
+static void draw_cattail(Canvas* canvas, int32_t x, int32_t head_y, int32_t head_h) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, x - 1, head_y, 3, (size_t)head_h);
+    canvas_draw_box(canvas, x, head_y, 1, 25 - (size_t)head_y);
+}
+
+static void draw_mode_scene(Canvas* canvas, const GameState* state, uint8_t mode) {
+    if(mode == 0) {
+        // OPEN WATER: boat, line, lure pool and an outlined bream.
+        draw_water(canvas, state, 25, 56);
+        draw_seabed(canvas, state, 57);
+        draw_boat(canvas, 10, 25, 0);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_line(canvas, 36, 15, 96, 40);
+        draw_bayer_halo(canvas, 96, 40, 16, 9, ColorBlack, 0, 25, 127, 56);
+        draw_lure(canvas, 96, 40);
+        draw_fish_outlined(canvas, 86, 41, 2, 1, false);
+    } else if(mode == 1) {
+        // DEEP SEA: high waterline, a dinghy and line, a 3x catfish and the
+        // trench steps on the right.
+        draw_water(canvas, state, 8, 63);
+        draw_seabed(canvas, state, 57);
+
+        // Dinghy on the surface near the top-left.
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 27, 5, 10, 1);
+        canvas_draw_box(canvas, 25, 6, 14, 2);
+        canvas_draw_box(canvas, 31, 4, 3, 1);
+        canvas_draw_box(canvas, 30, 3, 3, 1);
+        canvas_draw_line(canvas, 34, 3, 40, 1);
+        canvas_draw_line(canvas, 40, 1, 41, 1);
+
+        // Line to the lure and the bottom-right trench steps.
+        canvas_draw_line(canvas, 31, 8, 36, 40);
+        draw_bayer_halo(canvas, 36, 42, 14, 10, ColorBlack, 0, 9, 127, 63);
+        draw_lure(canvas, 36, 42);
+        draw_fish_outlined(canvas, 58, 20, 4, 3, false);
+
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 116, 40, 12, 6);
+        canvas_draw_box(canvas, 108, 46, 20, 6);
+        canvas_draw_box(canvas, 102, 52, 26, 12);
+    } else {
+        // RIVER: sun pool, treeline, cattails and an outlined pike.
+        draw_bayer_halo(canvas, 66, 12, 11, 8, ColorBlack, 36, 0, 100, 24);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_disc(canvas, 66, 12, 3);
+
+        // Treeline along the far bank on the right.
+        canvas_draw_box(canvas, 72, 20, 56, 5);
+        canvas_draw_box(canvas, 78, 17, 10, 3);
+        canvas_draw_box(canvas, 92, 15, 12, 5);
+        canvas_draw_box(canvas, 110, 17, 10, 3);
+
+        draw_water(canvas, state, 25, 56);
+        draw_seabed(canvas, state, 57);
+
+        // Cattails on the left bank.
+        draw_cattail(canvas, 14, 0, 5);
+        draw_cattail(canvas, 8, 3, 4);
+        draw_cattail(canvas, 21, 5, 4);
+        canvas_draw_line(canvas, 10, 14, 12, 9);
+        canvas_draw_line(canvas, 16, 18, 18, 12);
+        canvas_draw_line(canvas, 23, 13, 25, 8);
+
+        draw_fish_outlined(canvas, 74, 34, 3, 1, false);
+    }
+}
+
+static void draw_mode_bars(Canvas* canvas, const ModeInfo* mode, int32_t dx) {
+    canvas_set_color(canvas, ColorBlack);
+    for(uint8_t i = 0; i < mode->difficulty && i < 3; i++) {
+        int32_t h = 4 + (int32_t)i * 2;
+        canvas_draw_box(canvas, 4 + dx + (int32_t)i * 6, 14 - h, 4, (size_t)h);
+    }
+}
+
+static void draw_mode_dots(Canvas* canvas, uint8_t current, int32_t dx) {
+    uint8_t count = game_mode_count();
+    canvas_set_color(canvas, ColorBlack);
+    for(uint8_t i = 0; i < count; i++) {
+        if(i == current) {
+            canvas_draw_box(canvas, 55 + dx + (int32_t)i * 6, 4, 4, 4);
+        } else {
+            canvas_draw_box(canvas, 56 + dx + (int32_t)i * 6, 5, 2, 2);
+        }
+    }
+}
+
+static void draw_mode_record(Canvas* canvas, const SaveData* save, int32_t dx) {
+    int32_t best_idx = -1;
+    uint16_t best_cm = 0;
+    for(uint8_t i = 0; i < SPECIES_COUNT; i++) {
+        if(!(save->seen_mask & (1u << i))) continue;
+        if(best_idx < 0 || save->species_best_cm[i] > best_cm) {
+            best_idx = (int32_t)i;
+            best_cm = save->species_best_cm[i];
+        }
+    }
+
+    canvas_set_font(canvas, FontSecondary);
+    canvas_set_color(canvas, ColorBlack);
+
+    int32_t x = 81 + dx;
+    const int32_t y = 4;
+    const int32_t w = 43;
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x, y, (size_t)w, 11);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, x, y, (size_t)w, 11);
+    // Two 2x1 rivets on the top border.
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x + 2, y, 2, 1);
+    canvas_draw_box(canvas, x + w - 4, y, 2, 1);
+    canvas_set_color(canvas, ColorBlack);
+
+    if(best_idx >= 0) {
+        draw_fish(canvas, x + 3, y + 3, (uint8_t)best_idx, false, false, 1, false);
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%ucm", (unsigned)best_cm);
+        canvas_draw_str_aligned(canvas, x + 39, y + 8, AlignRight, AlignBottom, buf);
+    } else {
+        draw_fish_checker(canvas, x + 3, y + 3, 0, 1, ColorBlack);
+        canvas_draw_str_aligned(canvas, x + 39, y + 8, AlignRight, AlignBottom, "--");
+    }
+}
+
+static void draw_mode_lock_badge(Canvas* canvas, int32_t dx) {
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_box(canvas, 111 + dx, 3, 13, 13);
+    icon_draw(canvas, 115 + dx, 6, &ICON_LOCK, 1, ColorWhite);
+}
+
+static void draw_mode_nameplate(Canvas* canvas, const ModeInfo* mode, int32_t dx) {
+    bool locked = !mode->available;
+    canvas_set_font(canvas, FontPrimary);
+    int32_t tw = (int32_t)canvas_string_width(canvas, mode->name);
+    int32_t w = tw + 12 + (locked ? 8 : 0);
+    int32_t x = 4 + dx;
+    const int32_t y = 48;
+
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, x, y, (size_t)w, 13);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, x, y, (size_t)w, 13);
+
+    if(locked) {
+        icon_draw(canvas, x + 4, y + 4, &ICON_LOCK, 1, ColorBlack);
+        canvas_draw_str(canvas, x + 12, 58, mode->name);
+    } else {
+        canvas_draw_str(canvas, x + 6, 58, mode->name);
+    }
+}
+
+static void draw_mode_overlays(
+    Canvas* canvas,
+    const GameState* state,
+    uint8_t mode,
+    bool chevron,
+    int32_t dx) {
+    const ModeInfo* info = game_mode_info(mode);
+    draw_mode_bars(canvas, info, dx);
+    draw_mode_dots(canvas, mode, dx);
+    if(info->available) {
+        draw_mode_record(canvas, &state->save, dx);
+    } else {
+        draw_mode_lock_badge(canvas, dx);
+    }
+    draw_mode_nameplate(canvas, info, dx);
+    if(chevron) {
+        draw_arrow_chip(canvas, 1 + dx, false);
+        draw_arrow_chip(canvas, 118 + dx, true);
+    }
+}
+
+void draw_mode_select(Canvas* canvas, const GameState* state) {
+    uint8_t mode = state->mode_index;
+    draw_mode_scene(canvas, state, mode);
+
+    int32_t shake = 0;
+    if(state->mode_denied_ms > 0) {
+        shake = ((state->mode_denied_ms / 40u) & 1u) ? -1 : 1;
+    }
+    bool chevron = ((state->now_ms / 400u) & 1u) == 0u;
+    draw_mode_overlays(canvas, state, mode, chevron, shake);
+
+    // 120 ms mode-switch wipe bar (43 px per 60 ms).
+    if(state->mode_wipe_ms > 0) {
+        uint32_t elapsed = MODE_WIPE_MS - state->mode_wipe_ms;
+        int32_t bar_x = (int32_t)((elapsed * 43u) / 60u);
+        if(bar_x > 125) bar_x = 125;
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, bar_x, 0, 2, 64);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: dock hub (Direction 6 Option A - sprite tiles)
+// ---------------------------------------------------------------------------
+
+static const char* const DOCK_SPR_CAST[12] = {
+    "..........#.",
+    ".........##.",
+    "........#.#.",
+    ".......#..#.",
+    "......#.....",
+    ".....##.....",
+    "....#.#.....",
+    "...#..#.....",
+    "..#....#....",
+    ".#.....#....",
+    "##...###....",
+    "#...........",
+};
+
+static const char* const DOCK_SPR_SHOP[12] = {
+    "....######..",
+    "...#......#.",
+    "...#......#.",
+    "..##########",
+    "..#........#",
+    "..##########",
+    "#.#..#..#..#",
+    "..##########",
+    "..#..#..#..#",
+    "..##########",
+    "..#........#",
+    "..##########",
+};
+
+static const char* const DOCK_SPR_LOG[12] = {
+    ".##########.",
+    ".#........#.",
+    ".#.##..##.#.",
+    ".#.##..##.#.",
+    ".#........#.",
+    ".#........#.",
+    ".#.##..##.#.",
+    ".#.##..##.#.",
+    ".#........#.",
+    ".#........#.",
+    ".##########.",
+    "............",
+};
+
+static const char* const* dock_sprite_rows(uint8_t action) {
+    switch(action) {
+    case DockActionCast:
+        return DOCK_SPR_CAST;
+    case DockActionShop:
+        return DOCK_SPR_SHOP;
+    case DockActionLog:
+    default:
+        return DOCK_SPR_LOG;
+    }
+}
+
+static const char* dock_action_label(uint8_t action) {
+    switch(action) {
+    case DockActionCast:
+        return "CAST";
+    case DockActionShop:
+        return "SHOP";
+    case DockActionLog:
+    default:
+        return "LOG";
+    }
+}
+
+static void dock_action_counter(uint8_t action, const SaveData* save, char* buf, size_t size) {
+    switch(action) {
+    case DockActionCast:
+        snprintf(buf, size, "%u", (unsigned)TRIP_CASTS);
+        break;
+    case DockActionShop:
+        snprintf(buf, size, "%u/%u", (unsigned)save->bait_charges, (unsigned)BAIT_MAX);
+        break;
+    case DockActionLog:
+    default:
+        snprintf(buf, size, "%u/%u", (unsigned)seen_count(save), (unsigned)SPECIES_COUNT);
+        break;
+    }
+}
+
+static void draw_dock_tile(
+    Canvas* canvas,
+    const GameState* state,
+    uint8_t action,
+    int32_t x,
+    bool selected) {
+    const char* label = dock_action_label(action);
+    char counter[12];
+    dock_action_counter(action, &state->save, counter, sizeof(counter));
+    bool phase1 = ((state->now_ms / 400u) & 1u) != 0u;
+    const char* const* art = dock_sprite_rows(action);
+
+    if(selected) {
+        if(!phase1) {
+            draw_round_fill(canvas, x, 12, 38, 47, ColorBlack);
+        } else {
+            canvas_set_color(canvas, ColorBlack);
+            canvas_draw_box(canvas, x, 12, 38, 47);
+            canvas_set_color(canvas, ColorWhite);
+            canvas_draw_box(canvas, x + 1, 13, 36, 45);
+            draw_round_fill(canvas, x + 2, 14, 34, 43, ColorBlack);
+        }
+        draw_bayer_halo(canvas, x + 19, 28, 13, 8, ColorWhite, x + 1, 13, x + 36, 41);
+        draw_spr3(canvas, art, 12, 12, x + 7, 16, 2, false, true, ColorWhite);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_set_color(canvas, ColorWhite);
+        canvas_draw_str_aligned(canvas, x + 19, 50, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 19, 52, counter, 1, ColorWhite, false);
+    } else {
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_frame(canvas, x, 12, 38, 47);
+        draw_spr3(canvas, art, 12, 12, x + 7, 16, 2, true, false, ColorBlack);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_str_aligned(canvas, x + 19, 50, AlignCenter, AlignBottom, label);
+        pix_draw_centered(canvas, x + 19, 52, counter, 1, ColorBlack, false);
     }
 }
 
 void draw_dock(Canvas* canvas, const GameState* state) {
-    char buf[32];
+    draw_coin_top_right(canvas, state->save.coins);
+    icon_draw(canvas, 4, 2, &ICON_ANCHOR, 1, ColorBlack);
+    for(uint8_t i = 0; i < DockActionCount; i++) {
+        draw_dock_tile(canvas, state, i, 4 + (int32_t)i * 41, i == state->dock_cursor);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Screen: fish log (two 2x sprite cards per page, three pages)
+// ---------------------------------------------------------------------------
+
+static void draw_log_header(Canvas* canvas, const GameState* state, bool show_dots) {
+    icon_draw(canvas, 4, 2, &ICON_BOOK, 1, ColorBlack);
     canvas_set_color(canvas, ColorBlack);
-    draw_dock_tabs(canvas, state);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 12, 9, "FISH LOG");
 
-    if(state->dock_tab == DockTabCast) {
-        canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 64, 14, AlignCenter, AlignTop, "OLD DOCK");
-
-        draw_coins_row(canvas, 4, 26, state->save.coins);
-        canvas_set_color(canvas, ColorBlack);
-        canvas_set_font(canvas, FontSecondary);
-        snprintf(buf, sizeof(buf), "BEST %ucm", (unsigned)state->save.best_cm);
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 26, AlignRight, AlignTop, buf);
-
-        snprintf(buf, sizeof(buf), "%u CASTS / TRIP", TRIP_CASTS);
-        canvas_draw_str_aligned(canvas, 64, 35, AlignCenter, AlignTop, buf);
-
-        draw_water(canvas, state, 46, 63);
-    } else if(state->dock_tab == DockTabShop) {
-        draw_coins_row(canvas, 4, 14, state->save.coins);
-        canvas_set_color(canvas, ColorBlack);
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 14, AlignRight, AlignTop, "UPGRADES");
-
-        static const Spr* const ITEM_ICONS[ShopItemCount] = {
-            &SPR_ITEM_ROD,
-            &SPR_ITEM_LINE,
-            &SPR_ITEM_BAIT,
-        };
-        for(uint8_t i = 0; i < ShopItemCount; i++) {
-            int32_t top = 26 + i * 11;
-            bool selected = (i == state->shop_cursor);
-            if(selected) {
-                canvas_set_color(canvas, ColorBlack);
-                canvas_draw_box(canvas, 0, top - 1, SCREEN_W, 10);
-            }
-            // 8x8 item icon, inverted with the selection bar.
-            draw_spr(canvas, ITEM_ICONS[i], 4, top, 1, selected ? SPR_INVERT : 0u);
-            if(selected) {
-                canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
-            }
-            canvas_set_font(canvas, FontSecondary);
-            shop_row_text(state, i, buf, sizeof(buf));
-            canvas_draw_str_aligned(canvas, 16, top, AlignLeft, AlignTop, buf);
-            canvas_set_color(canvas, ColorBlack);
+    if(!show_dots) return;
+    uint8_t page = (uint8_t)(state->log_cursor / 2u);
+    uint8_t pages = (uint8_t)((SPECIES_COUNT + 1u) / 2u);
+    bool phase1 = ((state->now_ms / 400u) & 1u) != 0u;
+    for(uint8_t i = 0; i < pages; i++) {
+        int32_t x = 108 + (int32_t)i * 6;
+        if(i == page) {
+            int32_t size = phase1 ? 5 : 4;
+            canvas_draw_box(canvas, x, 3, (size_t)size, (size_t)size);
+        } else {
+            canvas_draw_box(canvas, x + 1, 4, 2, 2);
         }
+    }
+}
+
+static void draw_log_card(
+    Canvas* canvas,
+    const GameState* state,
+    uint8_t index,
+    bool selected,
+    bool phase1) {
+    uint8_t row = (uint8_t)(index % 2u);
+    int32_t t = 10 + (int32_t)row * 26;
+    const SpeciesInfo* sp = game_species(index);
+    bool seen = (state->save.seen_mask & (1u << index)) != 0;
+    Color fg = selected ? ColorWhite : ColorBlack;
+
+    if(selected) {
+        draw_round_fill(canvas, 4, t, 120, 25, ColorBlack);
+        if(phase1) {
+            draw_brackets(canvas, 4, t, 120, 25, 4, ColorWhite, 1);
+        }
+    }
+
+    if(seen) {
+        draw_fish_color(canvas, 8, t + 8, index, 2, false, fg);
     } else {
-        const uint8_t visible = 5;
-        uint8_t top = state->log_cursor < visible ? 0 : (uint8_t)(state->log_cursor - visible + 1);
-        for(uint8_t row = 0; row < visible && (uint8_t)(top + row) < SPECIES_COUNT; row++) {
-            uint8_t idx = (uint8_t)(top + row);
-            int32_t y = 10 + row * 10;
-            bool selected = (idx == state->log_cursor);
-            if(selected) {
-                canvas_set_color(canvas, ColorBlack);
-                canvas_draw_box(canvas, 0, y - 1, SCREEN_W, 10);
-                canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
-            }
-            const SpeciesInfo* sp = game_species(idx);
-            bool seen = (state->save.seen_mask & (1u << idx)) != 0;
-            // 5x5-style normal frame A thumbnail at (6, y + 3); unseen species
-            // are the same silhouette drawn as a 50% checker.
-            uint8_t flags = seen ? 0u : SPR_CHECKER;
-            if(selected) flags |= SPR_INVERT;
-            draw_spr(canvas, fish_sprite(idx, false, false), 6, y + 3, 1, flags);
-            if(selected) {
-                canvas_set_color(canvas, ColorWhite);
-            } else {
-                canvas_set_color(canvas, ColorBlack);
-            }
-            canvas_set_font(canvas, FontSecondary);
-            if(seen) {
-                canvas_draw_str_aligned(canvas, 24, y, AlignLeft, AlignTop, sp->name);
-                snprintf(buf, sizeof(buf), "%ucm", (unsigned)state->save.species_best_cm[idx]);
-                canvas_draw_str_aligned(canvas, SCREEN_W - 6, y, AlignRight, AlignTop, buf);
-            } else {
-                canvas_draw_str_aligned(canvas, 24, y, AlignLeft, AlignTop, "?????");
-                canvas_draw_str_aligned(canvas, SCREEN_W - 6, y, AlignRight, AlignTop, "???");
-            }
-            canvas_set_color(canvas, ColorBlack);
+        draw_fish_checker(canvas, 8, t + 8, index, 2, fg);
+    }
+
+    canvas_set_font(canvas, FontPrimary);
+    canvas_set_color(canvas, fg);
+    canvas_draw_str(canvas, 38, t + 12, seen ? sp->name : "?????");
+
+    if(seen) {
+        int32_t stars = (int32_t)sp->rarity + 1;
+        if(stars > 4) stars = 4;
+        for(int32_t i = 0; i < stars; i++) {
+            icon_draw(canvas, 38 + i * 7, t + 14, &ICON_STAR, 1, fg);
         }
+
+        // 3-level count token: minnow with an inverted eye pixel.
+        draw_fish_color(canvas, 68, t + 14, 0, 1, false, fg);
+        canvas_set_color(canvas, fg == ColorWhite ? ColorBlack : ColorWhite);
+        canvas_draw_dot(canvas, 68 + 3, t + 14 + 2);
+
+        char buf[16];
+        canvas_set_color(canvas, fg);
+        canvas_set_font(canvas, FontSecondary);
+        snprintf(buf, sizeof(buf), "%u", (unsigned)state->save.species_caught[index]);
+        canvas_draw_str(canvas, 82, t + 21, buf);
+        snprintf(buf, sizeof(buf), "%ucm", (unsigned)state->save.species_best_cm[index]);
+        canvas_draw_str_aligned(canvas, 120, t + 21, AlignRight, AlignBottom, buf);
+    } else {
+        canvas_set_color(canvas, fg);
+        canvas_set_font(canvas, FontSecondary);
+        canvas_draw_str_aligned(canvas, 120, t + 21, AlignRight, AlignBottom, "???");
+    }
+}
+
+void draw_log(Canvas* canvas, const GameState* state) {
+    canvas_set_color(canvas, ColorBlack);
+    if(state->save.seen_mask == 0) {
+        draw_log_header(canvas, state, false);
+        draw_fish_checker(canvas, 14, 22, 0, 2, ColorBlack);
+        draw_fish_checker(canvas, 52, 28, 1, 2, ColorBlack);
+        draw_fish_checker(canvas, 88, 22, 3, 2, ColorBlack);
+        canvas_set_font(canvas, FontPrimary);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_str_aligned(canvas, 64, 54, AlignCenter, AlignBottom, "NO FISH YET");
+        return;
+    }
+
+    draw_log_header(canvas, state, true);
+    bool phase1 = ((state->now_ms / 400u) & 1u) != 0u;
+    uint8_t page = (uint8_t)(state->log_cursor / 2u);
+    for(uint8_t row = 0; row < 2; row++) {
+        uint8_t index = (uint8_t)(page * 2u + row);
+        if(index >= SPECIES_COUNT) break;
+        draw_log_card(canvas, state, index, index == state->log_cursor, phase1);
     }
 }
 
@@ -910,47 +1186,70 @@ void draw_result(Canvas* canvas, const GameState* state) {
 // Screen: trip summary
 // ---------------------------------------------------------------------------
 
+static void format_summary_score(uint32_t value, char* out, size_t size) {
+    if(value < 1000u) {
+        snprintf(out, size, "%lu", (unsigned long)value);
+    } else if(value < 1000000u) {
+        snprintf(
+            out,
+            size,
+            "%lu,%03lu",
+            (unsigned long)(value / 1000u),
+            (unsigned long)(value % 1000u));
+    } else {
+        snprintf(
+            out,
+            size,
+            "%lu,%03lu,%03lu",
+            (unsigned long)(value / 1000000u),
+            (unsigned long)((value / 1000u) % 1000u),
+            (unsigned long)(value % 1000u));
+    }
+}
+
 void draw_summary(Canvas* canvas, const GameState* state) {
     char buf[32];
     canvas_set_color(canvas, ColorBlack);
 
-    canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 6, 6, AlignLeft, AlignTop, "TRIP DONE");
-
-    if(state->trip_new_best) {
-        canvas_set_color(canvas, ColorBlack);
-        canvas_draw_box(canvas, 90, 4, 34, 11);
-        canvas_set_color(canvas, ColorWhite);
-        canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, 107, 6, AlignCenter, AlignTop, "BEST!");
-        canvas_set_color(canvas, ColorBlack);
-    }
-
-    snprintf(buf, sizeof(buf), "%lu", (unsigned long)state->trip_score);
-    canvas_set_font(canvas, FontBigNumbers);
-    canvas_draw_str_aligned(canvas, 64, 18, AlignCenter, AlignTop, buf);
-
-    canvas_set_font(canvas, FontSecondary);
+    // Top strip: check glyph left, casts used right.
+    icon_draw(canvas, 4, 2, &ICON_CHECK, 1, ColorBlack);
     snprintf(
         buf,
         sizeof(buf),
-        "CATCHES %u/%u",
-        (unsigned)state->trip_catches,
+        "%u/%u",
+        (unsigned)game_cast_number(state),
         (unsigned)TRIP_CASTS);
-    canvas_draw_str_aligned(canvas, 4, 38, AlignLeft, AlignTop, buf);
-    snprintf(buf, sizeof(buf), "+%luc", (unsigned long)state->trip_coins);
-    canvas_draw_str_aligned(canvas, SCREEN_W - 4, 38, AlignRight, AlignTop, buf);
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str_aligned(canvas, 124, 9, AlignRight, AlignBottom, buf);
 
-    if(state->trip_best_cm > 0) {
-        snprintf(buf, sizeof(buf), "BEST %ucm", (unsigned)state->trip_best_cm);
-    } else {
-        snprintf(buf, sizeof(buf), "BEST --");
-    }
-    canvas_draw_str_aligned(canvas, 4, 49, AlignLeft, AlignTop, buf);
-    if(state->trip_new_species > 0) {
-        snprintf(buf, sizeof(buf), "NEW x%u", (unsigned)state->trip_new_species);
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 49, AlignRight, AlignTop, buf);
-    }
+    // Quiet score plate: white panel, 1 px frame, four corner rivets.
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_box(canvas, 8, 10, 112, 43);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_frame(canvas, 8, 10, 112, 43);
+    canvas_draw_box(canvas, 17, 11, 2, 1);
+    canvas_draw_box(canvas, 109, 11, 2, 1);
+    canvas_draw_box(canvas, 17, 51, 2, 1);
+    canvas_draw_box(canvas, 109, 51, 2, 1);
+
+    // SCORE stamp in the 3x5 pixel font at scale 2.
+    pix_draw_centered(canvas, 64, 16, "SCORE", 2, ColorBlack, false);
+
+    // Hero score in FontBigNumbers, baseline 44.
+    format_summary_score(state->trip_score, buf, sizeof(buf));
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontBigNumbers);
+    canvas_draw_str_aligned(canvas, 64, 44, AlignCenter, AlignBottom, buf);
+
+    // Coin glyph + coins earned, centred as one group on baseline 59.
+    char coins[24];
+    snprintf(coins, sizeof(coins), "+%lu", (unsigned long)state->trip_coins);
+    canvas_set_font(canvas, FontSecondary);
+    int32_t tw = (int32_t)canvas_string_width(canvas, coins);
+    int32_t gx = 64 - (5 + 2 + tw) / 2;
+    draw_coin(canvas, gx, 55);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_draw_str(canvas, gx + 7, 59, coins);
 }
 
 // ---------------------------------------------------------------------------

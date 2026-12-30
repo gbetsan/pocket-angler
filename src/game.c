@@ -40,7 +40,7 @@ void game_init(GameState* state, uint32_t seed) {
     state->rng = seed != 0 ? seed : 0x9E3779B9u;
     state->screen = ScreenTitle;
     state->mode_index = 0;
-    state->dock_tab = DockTabCast;
+    state->dock_cursor = DockActionCast;
     state->casts_left = TRIP_CASTS;
     state->cast_charging = false;
     fish_populate(state);
@@ -187,45 +187,45 @@ uint32_t game_shop_price(const GameState* state, ShopItem item) {
     }
 }
 
-static void shop_buy(GameState* state) {
+static ShopFeedback shop_buy(GameState* state) {
     SaveData* save = &state->save;
     ShopItem item = (ShopItem)state->shop_cursor;
 
     switch(item) {
     case ShopItemRod:
-        if(save->rod_level >= MAX_ROD_LEVEL) return;
+        if(save->rod_level >= MAX_ROD_LEVEL) return ShopFeedbackNone;
         if(save->coins >= game_shop_price(state, item)) {
             save->coins -= game_shop_price(state, item);
             save->rod_level++;
             state->save_dirty = true;
             queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
+            return ShopFeedbackBought;
         }
-        break;
+        queue_sfx(state, GameSfxDenied);
+        return ShopFeedbackDenied;
     case ShopItemLine:
-        if(save->line_level >= MAX_LINE_LEVEL) return;
+        if(save->line_level >= MAX_LINE_LEVEL) return ShopFeedbackNone;
         if(save->coins >= game_shop_price(state, item)) {
             save->coins -= game_shop_price(state, item);
             save->line_level++;
             state->save_dirty = true;
             queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
+            return ShopFeedbackBought;
         }
-        break;
+        queue_sfx(state, GameSfxDenied);
+        return ShopFeedbackDenied;
     case ShopItemBait:
     default:
-        if(save->bait_charges >= BAIT_MAX) return;
+        if(save->bait_charges >= BAIT_MAX) return ShopFeedbackNone;
         if(save->coins >= BAIT_PRICE) {
             save->coins -= BAIT_PRICE;
             save->bait_charges = BAIT_MAX;
             state->save_dirty = true;
             queue_sfx(state, GameSfxBuy);
-        } else {
-            queue_sfx(state, GameSfxDenied);
+            return ShopFeedbackBought;
         }
-        break;
+        queue_sfx(state, GameSfxDenied);
+        return ShopFeedbackDenied;
     }
 }
 
@@ -289,6 +289,25 @@ void game_update(GameState* state, uint32_t dt_ms) {
     if(dt_ms > MAX_STEP_MS) dt_ms = MAX_STEP_MS;
     state->now_ms += dt_ms;
 
+    if(state->mode_wipe_ms > 0) {
+        state->mode_wipe_ms =
+            (uint16_t)(state->mode_wipe_ms > dt_ms ? state->mode_wipe_ms - dt_ms : 0);
+    }
+    if(state->mode_denied_ms > 0) {
+        state->mode_denied_ms =
+            (uint16_t)(state->mode_denied_ms > dt_ms ? state->mode_denied_ms - dt_ms : 0);
+    }
+    if(state->shop_feedback != ShopFeedbackNone) {
+        uint32_t elapsed = (uint32_t)state->shop_feedback_ms + dt_ms;
+        uint32_t limit = state->shop_feedback == ShopFeedbackBought ? SHOP_BOUGHT_MS : SHOP_DENIED_MS;
+        if(elapsed >= limit) {
+            state->shop_feedback = ShopFeedbackNone;
+            state->shop_feedback_ms = 0;
+        } else {
+            state->shop_feedback_ms = (uint16_t)elapsed;
+        }
+    }
+
     if(state->paused) return;
     state->step_accum_ms += (int32_t)dt_ms;
     while(state->step_accum_ms >= SIM_STEP_MS) {
@@ -307,42 +326,105 @@ uint32_t game_take_sfx(GameState* state) {
 // Input
 // ---------------------------------------------------------------------------
 
+static void shop_clear_feedback(GameState* state) {
+    state->shop_feedback = ShopFeedbackNone;
+    state->shop_feedback_ms = 0;
+}
+
 static void dock_on_key(GameState* state, InputKey key) {
     switch(key) {
     case InputKeyLeft:
-        state->dock_tab = (uint8_t)((state->dock_tab + DockTabCount - 1) % DockTabCount);
+        state->dock_cursor =
+            (uint8_t)((state->dock_cursor + DockActionCount - 1) % DockActionCount);
         break;
     case InputKeyRight:
-        state->dock_tab = (uint8_t)((state->dock_tab + 1) % DockTabCount);
-        break;
-    case InputKeyUp:
-        if(state->dock_tab == DockTabShop && state->shop_cursor > 0) {
-            state->shop_cursor--;
-        } else if(state->dock_tab == DockTabLog && state->log_cursor > 0) {
-            state->log_cursor--;
-        }
-        break;
-    case InputKeyDown:
-        if(state->dock_tab == DockTabShop && state->shop_cursor + 1 < ShopItemCount) {
-            state->shop_cursor++;
-        } else if(state->dock_tab == DockTabLog && (int32_t)state->log_cursor + 1 < (int32_t)SPECIES_COUNT) {
-            state->log_cursor++;
-        }
+        state->dock_cursor = (uint8_t)((state->dock_cursor + 1) % DockActionCount);
         break;
     case InputKeyOk:
-        if(state->dock_tab == DockTabCast) {
+        if(state->dock_cursor == DockActionCast) {
             start_trip(state);
-        } else if(state->dock_tab == DockTabShop) {
-            shop_buy(state);
-        } else if(state->dock_tab == DockTabLog) {
-            uint8_t idx = state->log_cursor < SPECIES_COUNT ? state->log_cursor : 0;
-            if(state->save.seen_mask & (1u << idx)) {
-                state->screen = ScreenLogDetail;
-            }
+        } else if(state->dock_cursor == DockActionShop) {
+            shop_clear_feedback(state);
+            state->screen = ScreenShop;
+            queue_sfx(state, GameSfxUi);
+        } else if(state->dock_cursor == DockActionLog) {
+            if(state->log_cursor >= SPECIES_COUNT) state->log_cursor = 0;
+            state->screen = ScreenLog;
+            queue_sfx(state, GameSfxUi);
         }
         break;
     case InputKeyBack:
         state->screen = ScreenModeSelect;
+        break;
+    default:
+        break;
+    }
+}
+
+static void log_on_key(GameState* state, InputKey key) {
+    if(state->log_cursor >= SPECIES_COUNT) state->log_cursor = 0;
+    uint8_t page = (uint8_t)(state->log_cursor / 2u);
+    uint8_t row = (uint8_t)(state->log_cursor % 2u);
+    switch(key) {
+    case InputKeyUp:
+        if(state->log_cursor > 0) state->log_cursor--;
+        break;
+    case InputKeyDown:
+        if((uint32_t)state->log_cursor + 1u < SPECIES_COUNT) state->log_cursor++;
+        break;
+    case InputKeyLeft:
+        if(page > 0) state->log_cursor = (uint8_t)((page - 1u) * 2u + row);
+        break;
+    case InputKeyRight:
+        if(page + 1u < (SPECIES_COUNT + 1u) / 2u) {
+            state->log_cursor = (uint8_t)((page + 1u) * 2u + row);
+        }
+        break;
+    case InputKeyOk:
+        if(state->save.seen_mask & (1u << state->log_cursor)) {
+            state->screen = ScreenLogDetail;
+            queue_sfx(state, GameSfxUi);
+        }
+        break;
+    case InputKeyBack:
+        state->screen = ScreenDock;
+        state->dock_cursor = DockActionLog;
+        break;
+    default:
+        break;
+    }
+}
+
+static void shop_on_key(GameState* state, InputKey key) {
+    switch(key) {
+    case InputKeyLeft:
+        state->shop_cursor =
+            (uint8_t)((state->shop_cursor + ShopItemCount - 1) % ShopItemCount);
+        shop_clear_feedback(state);
+        break;
+    case InputKeyRight:
+        state->shop_cursor = (uint8_t)((state->shop_cursor + 1) % ShopItemCount);
+        shop_clear_feedback(state);
+        break;
+    case InputKeyOk: {
+        if(state->shop_feedback == ShopFeedbackBought &&
+           state->shop_feedback_ms < SHOP_BOUGHT_LOCKOUT_MS) {
+            break;
+        }
+        ShopFeedback result = shop_buy(state);
+        if(result == ShopFeedbackBought) {
+            state->shop_feedback = ShopFeedbackBought;
+            state->shop_feedback_ms = 0;
+        } else if(result == ShopFeedbackDenied) {
+            state->shop_feedback = ShopFeedbackDenied;
+            state->shop_feedback_ms = 0;
+        }
+        break;
+    }
+    case InputKeyBack:
+        shop_clear_feedback(state);
+        state->screen = ScreenDock;
+        state->dock_cursor = DockActionShop;
         break;
     default:
         break;
@@ -371,7 +453,7 @@ static void pause_on_key(GameState* state, InputKey key) {
             state->cast_charging = false;
             state->power_milli = 0;
             fish_calm_down(state);
-            state->dock_tab = DockTabCast;
+            state->dock_cursor = DockActionCast;
             state->screen = ScreenDock;
         }
         break;
@@ -445,17 +527,29 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
         if(pressed) {
             if(key == InputKeyBack) {
                 state->screen = ScreenTitle;
-            } else if(key == InputKeyLeft) {
+                state->mode_wipe_ms = 0;
+            } else if(key == InputKeyLeft || key == InputKeyRight) {
                 uint8_t modes = game_mode_count();
-                state->mode_index = (uint8_t)((state->mode_index + modes - 1) % modes);
-            } else if(key == InputKeyRight) {
-                state->mode_index = (uint8_t)((state->mode_index + 1) % game_mode_count());
+                uint8_t old = state->mode_index;
+                if(key == InputKeyLeft) {
+                    state->mode_index = (uint8_t)((old + modes - 1) % modes);
+                } else {
+                    state->mode_index = (uint8_t)((old + 1) % modes);
+                }
+                if(state->mode_index != old) {
+                    state->mode_wipe_from = old;
+                    state->mode_wipe_ms = MODE_WIPE_MS;
+                    state->mode_denied_ms = 0;
+                }
             } else if(key == InputKeyOk) {
                 if(MODES[state->mode_index].available) {
+                    state->mode_wipe_ms = 0;
+                    state->mode_denied_ms = 0;
+                    state->dock_cursor = DockActionCast;
                     state->screen = ScreenDock;
-                    state->dock_tab = DockTabCast;
                     queue_sfx(state, GameSfxUi);
                 } else {
+                    state->mode_denied_ms = MODE_DENIED_MS;
                     queue_sfx(state, GameSfxDenied);
                 }
             }
@@ -466,10 +560,17 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
         if(pressed) dock_on_key(state, key);
         return false;
 
+    case ScreenLog:
+        if(pressed) log_on_key(state, key);
+        return false;
+
+    case ScreenShop:
+        if(pressed) shop_on_key(state, key);
+        return false;
+
     case ScreenLogDetail:
         if(pressed && (key == InputKeyOk || key == InputKeyBack)) {
-            state->screen = ScreenDock;
-            state->dock_tab = DockTabLog;
+            state->screen = ScreenLog;
         }
         return false;
 
@@ -505,7 +606,7 @@ bool game_on_input(GameState* state, InputKey key, bool pressed) {
         if(pressed && key == InputKeyOk && state->summary_age_ms >= SUMMARY_MIN_AGE_MS) {
             start_trip(state);
         } else if(pressed && key == InputKeyBack) {
-            state->dock_tab = DockTabCast;
+            state->dock_cursor = DockActionCast;
             state->screen = ScreenDock;
         }
         return false;

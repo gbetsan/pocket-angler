@@ -93,6 +93,8 @@ void draw_fight(Canvas* canvas, const GameState* state);
 void draw_title(Canvas* canvas, const GameState* state);
 void draw_mode_select(Canvas* canvas, const GameState* state);
 void draw_dock(Canvas* canvas, const GameState* state);
+void draw_log(Canvas* canvas, const GameState* state);
+void draw_shop(Canvas* canvas, const GameState* state);
 void draw_result(Canvas* canvas, const GameState* state);
 void draw_log_detail(Canvas* canvas, const GameState* state);
 void draw_summary(Canvas* canvas, const GameState* state);

@@ -5,9 +5,9 @@
 
 // Mode selector entries (only the first one is playable for now).
 const ModeInfo MODES[] = {
-    {"OPEN WATER", "CAST SINK STRIKE REEL", true},
-    {"DEEP SEA", "COMING SOON", false},
-    {"RIVER", "COMING SOON", false},
+    {"OPEN WATER", 1, true},
+    {"DEEP SEA", 3, false},
+    {"RIVER", 2, false},
 };
 #define MODE_COUNT ((uint8_t)(sizeof(MODES) / sizeof(MODES[0])))
 

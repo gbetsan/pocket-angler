@@ -45,9 +45,17 @@
 
 #define SPECIES_COUNT 6u
 
+// Menu / shop animation timings (ms).
+#define SHOP_BOUGHT_MS 1200u
+#define SHOP_DENIED_MS 400u
+#define SHOP_FLASH_MS 100u
+#define SHOP_BOUGHT_LOCKOUT_MS 250u
+#define MODE_WIPE_MS 120u
+#define MODE_DENIED_MS 120u
+
 typedef struct {
     const char* name;
-    const char* tagline;
+    uint8_t difficulty; // 1..3 solid bars on the mode card
     bool available;
 } ModeInfo;
 
@@ -104,6 +112,8 @@ typedef enum {
     ScreenTitle,
     ScreenModeSelect,
     ScreenDock,
+    ScreenLog,
+    ScreenShop,
     ScreenLogDetail,
     ScreenCast,
     ScreenWait,
@@ -154,11 +164,17 @@ typedef enum {
 } ResultKind;
 
 typedef enum {
-    DockTabCast = 0,
-    DockTabShop,
-    DockTabLog,
-    DockTabCount,
-} DockTab;
+    DockActionCast = 0,
+    DockActionShop,
+    DockActionLog,
+    DockActionCount,
+} DockAction;
+
+typedef enum {
+    ShopFeedbackNone = 0,
+    ShopFeedbackBought,
+    ShopFeedbackDenied,
+} ShopFeedback;
 
 typedef enum {
     ShopItemRod = 0,
@@ -205,9 +221,14 @@ typedef struct {
     uint8_t pause_cursor;
 
     uint8_t mode_index; // selected game mode on ScreenModeSelect
-    uint8_t dock_tab;
+    uint8_t mode_wipe_from; // previous mode while the 120 ms wipe runs
+    uint16_t mode_wipe_ms; // >0 while the mode-select wipe bar is active
+    uint16_t mode_denied_ms; // >0 while the locked-mode overlay jitter runs
+    uint8_t dock_cursor; // DockAction on the hub
     uint8_t shop_cursor;
     uint8_t log_cursor;
+    ShopFeedback shop_feedback;
+    uint16_t shop_feedback_ms; // ms since the last Bought / Denied cue
 
     // Trip
     uint8_t casts_left; // casts still to resolve in this trip
