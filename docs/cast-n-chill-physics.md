@@ -452,75 +452,74 @@ stretch magnitude, water drag on lures, or lure mass/density.
 
 ## 3. Implications / notes for Pocket Angler
 
-### 3.1 What Pocket Angler currently does (for comparison)
+### 3.1 What Pocket Angler does now (for comparison)
 
-Current code (read-only review of `src/`):
+As of `main` at `91386a7` (branches `agent/lure-swing` and `agent/reel-physics`),
+the fixed-line pendulum model of §2.2 is implemented:
 
-- **Cast** (`src/game_cast.c`): hold OK charges `power_milli` at `POWER_SPEED_PER_S`
-  (0→1000 in ~1.1 s). `cast_lock` sets **both** `float_x` (44–104 px) and
-  `lure_depth_y` (30–44 px) from the same power value (`CAST_X_MIN`, `CAST_X_SPAN`,
-  `LURE_DEPTH_MIN`, `LURE_DEPTH_SPAN`). The lure flies a ballistic arc of fixed
-  `CAST_FLIGHT_MS` (320 ms) from `ROD_TIP_X/ROD_TIP_Y` to `float_x`.
-- **After landing** (`lure_update`): the lure is pinned at `lure_x = float_x` and sinks
-  vertically under `WATER_GRAVITY` + `WATER_DRAG` to `lure_depth_y`; holding
-  "release line" raises the floor to `LURE_Y_MAX` (51), so it drops to the seabed.
-  There is no horizontal pull toward the boat and no line-length constraint on depth.
-- **Retrieve** (`retrieve_update`): holding OK moves the lure straight toward the rod
-  tip at the waterline at `RETRIEVE_REEL_PX_PER_S`; release line moves it back toward
-  `float_x`/`ret_y0_milli`. Lure x and y are independent of line length.
-- **Line** (`src/game_line.c`): a 1D rope is simulated with gravity, water drag and
-  segment constraints, but it is pinned to the lure/fish; it is a visual rope, not a
-  constraint/force on the lure. Rest length is `straight span + slack`
-  (`WAIT_SLACK_MILLI = 2500`, i.e. 2.5 px), not a spooled-out line length.
-- **Casting upgrade**: `save.line_level` currently affects fight snap threshold
-  (`SNAP_BASE + SNAP_PER_LINE * (line_level-1)`), not line length/depth.
+- **Cast** (`src/game_cast.c`): hold OK charges `power_milli` (`POWER_SPEED_PER_S`
+  900, 0→1000 in ~1.1 s). `cast_lock` sets `float_x` (44–104 px) from power and lays
+  out a **fixed line length** `lure_line_len_milli`, the straight distance from the
+  rod tip `(34, 8)` to the landing point `(float_x, 18)` (about 13–71 px). The lure
+  flies a 320 ms ballistic arc (`AIR_GRAVITY` 240).
+- **After landing** (`lure_update`): the lure is a point mass in water
+  (`WATER_GRAVITY` 180 px/s², `WATER_DRAG` 10/s, terminal ~18 px/s) constrained by
+  `lure_follow_line` to the circle of radius `lure_line_len_milli` around the rod
+  tip; outward radial velocity is removed when the line goes taut. The lure sinks,
+  the line tightens, and it swings toward the boat as a damped pendulum, settling
+  almost directly below the rod tip: a near cast rests near (36, 31), mid (39, 49),
+  far (80, 51). `HABITATS` in `src/game_data.c` are shaped around those rest points.
+- **Letting line out** (hold Down in Wait): `lure_line_len_milli` grows at
+  `PAYOUT_LINE_PX_PER_S` 34 px/s (capped 150 px) while `PAYOUT_GRAVITY` 360 px/s²
+  pulls the lure deeper along the arc; released, the lure hangs on the longer fixed
+  line.
+- **Reeling** (hold OK in Wait → Retrieve): `retrieve_update` shrinks
+  `lure_line_len_milli` continuously at `REEL_LINE_PX_PER_S` 42 px/s while the lure
+  stays under the same gravity and fixed-line constraint; releasing OK leaves it
+  swinging on the shorter line. The cast completes only once the line is shorter
+  than the rod-tip height (`REEL_DONE_LINE_MILLI` = `(WATER_Y − ROD_TIP_Y) × 1000`),
+  at which point the lure is at the surface under the rod tip and
+  `advance_after_cast` resets the cast. Down in Retrieve returns to Wait with
+  `pay_line`. Catching a fish still resets the cast immediately.
+- **Line** (`src/game_line.c`): 12-node rope for rendering; rest length in
+  Wait/Retrieve is the taut span plus `max(0, lure_line_len_milli − dist)` slack once
+  the lure is wet. It does not feed force back to the lure.
+- **Fight / fish**: `hook_fish` records `fight_x` from the live lure x; fish track
+  `lure_x_milli`. The fight itself still uses Pocket Angler's separate tension/burst
+  model, and `save.line_level` still only raises the snap threshold — line length is
+  not yet a rod or upgrade stat.
 
-So the reported expectation ("should drop by itself; pulls toward the boat without
-shortening the line") matches what Cast n Chill does and is exactly what Pocket Angler
-does **not** currently do: Pocket Angler's lure moves only vertically and stops at a
-depth chosen by cast power.
+Remaining differences from Cast n Chill:
 
-### 3.2 Smallest change that reproduces the Cast n Chill feel
+- Cast power still sets both landing distance and line length, so a farther cast
+  also means a longer line and therefore a deeper rest position under the rod. Cast
+  n Chill's rule that depth comes from the rod's spool distance (line-length
+  upgrades), not cast power, is not adopted; that is a gameplay/balance decision
+  (see 3.3).
+- The line is rigid: no spring stretch, no drag slip, no break while waiting. The
+  rope is visual only and the fight model does not use `lure_line_len_milli`.
+- One generic lure: no buoyancy/topwater exception, no per-lure sink rate or
+  retrieve speed.
+- Fight pacing and `line_level` semantics remain Pocket Angler's own.
 
-A bounded change (purely in `game_cast.c`/state, without touching the rope renderer):
+### 3.2 Implementation notes (implemented)
 
-1. Add a line-length state, e.g. `lure_line_len_milli` (or reuse `ret_y0_milli`),
-   separate from cast power. On cast, set `line_len` to the rod's line length or the
-   cast distance (design choice; see 3.3). Keep the existing ballistic flight to
-   `float_x`.
-2. On landing, convert the landing point into a polar angle around the rod tip:
-   `theta ≈ asin(clamp((float_x - ROD_TIP_X) / line_len))` (angle from vertical).
-   Keep `line_len` fixed unless reeling, letting line out, or drag slip.
-3. Each tick, integrate an angular pendulum (semi-implicit Euler is enough at 30–60
-   FPS, or use a small fixed-point LUT for sin/cos):
-   `theta'' = -(g / line_len) * sin(theta) - drag * theta'`
-   and derive `lure_x = ROD_TIP_X + line_len * sin(theta)`,
-   `lure_y = ROD_TIP_Y + line_len * cos(theta)` (clamp to water/seabed).
-   This gives the fall-and-swing toward the boat automatically.
-4. While the lure is above water during the cast arc, keep the existing ballistic
-   code; switch to the pendulum when it enters the water (the initial angular velocity
-   can come from the cast's horizontal velocity).
-5. During `ScreenWait`, `ScreenRetrieve`, and optionally `ScreenFight`:
-   - reel (`holding`) decreases `line_len` (so the lure climbs the arc toward the rod);
-   - `pay_line` increases `line_len` (so it drops along the arc, not just in y), and
-     should not snap instantly to `LURE_Y_MAX`;
-   - remove/limit the current `lure_depth_y` floor; depth is now `line_len` minus the
-     rod-tip height when `theta ≈ 0`;
-   - clamp `lure_y` at `WATER_Y` and `LURE_Y_MAX`.
-6. The existing rope renderer can stay as-is (it pins endpoints to the moved lure);
-   its rest length will follow the new lure position. If you want a visible taut line
-   like Cast n Chill, set the rope rest length from `line_len` instead of
-   `span + 2.5 px`.
+The first pass shipped in `agent/lure-swing` + `agent/reel-physics` uses:
+`lure_line_len_milli` as the single line-length state; the existing ballistic
+flight to `float_x`; on wet, integrate gravity/drag and project the lure onto the
+circle of radius `line_len` around the rod tip (removing outward radial velocity —
+equivalent to the angular pendulum of §2.2 and avoids sin/cos in fixed point);
+reel decreases `line_len`, let-out increases it; x clamped to 0..127 and y to
+`LURE_Y_MAX`; the rope follows the moved lure and uses `max(0, line_len − dist)`
+slack when taut. Taking the cast distance as the line length keeps casts within the
+line's reach on the 128×64 screen, and the habitats were reshaped around the
+settled positions.
 
-On a 128×64 screen there is little room for large arcs: rod tip is at (34, 8), the
-seabed at 51. If you use a single fixed `line_len`, a lure dropped straight down can
-reach at most 43 px of depth (8→51); a horizontal cast of 60–70 px would require a
-line of 70+ px, so the lure would hit the bottom before the line is taut. You will
-probably need either (a) a line length that is clamped/scaled to the water column
-(e.g. `line_len ≈ 43–50 px`), with `float_x` clamped so `|float_x - ROD_TIP_X| ≤
-line_len`, or (b) to keep cast power setting a "target depth band" for fish targeting
-while the pendulum only adds the visible swing within that band. Option (a) is closer
-to Cast n Chill; option (b) preserves the current cast-depth gameplay.
+The original screen-size caveat still applies to any future change: rod tip is at
+(34, 8), seabed at 51, so a vertical drop reaches at most 43 px of depth while a
+horizontal cast of 60–70 px needs a line of 70+ px. Option (a) above is what is
+implemented (line length = cast distance); option (b) (cast power setting a target
+depth band, pendulum only adding visible swing) was not used.
 
 ### 3.3 Design choices / trade-offs
 
@@ -561,8 +560,10 @@ to Cast n Chill; option (b) preserves the current cast-depth gameplay.
 ### 3.4 Suggested verification once implemented
 
 - Cast to the same power at shallow/deep spots; confirm the lure lands at the same
-  horizontal distance and that the final depth is set by line length/let-out, not by
-  cast power.
+  horizontal distance and that its rest depth is set by the fixed line length. (In
+  the current build that line length is the cast distance, so a farther cast rests
+  deeper; confirming true Cast n Chill independence of depth would require making
+  line length a rod/upgrade stat.)
 - With no reel/let-out input, confirm the lure falls, goes taut, and ends directly
   under the rod tip; check the time and whether it overshoots (pendulum) versus stops
   dead.
