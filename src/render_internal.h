@@ -44,6 +44,8 @@ void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big);
 void draw_lure(Canvas* canvas, int32_t x, int32_t y);
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y);
 void draw_fish(Canvas* canvas, int32_t x, int32_t y, uint8_t index, uint8_t scale, bool flip);
+// Raw 12x5 XBM rows for a species (10 bytes: 2 bytes per row, LSB first).
+const uint8_t* fish_sprite_bits(uint8_t index, bool flip);
 void draw_fish_population(
     Canvas* canvas,
     const GameState* state,

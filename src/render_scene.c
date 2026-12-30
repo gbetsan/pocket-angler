@@ -244,7 +244,7 @@ void draw_line_rope(
 // Fish sprites and the simulated fish population
 // ---------------------------------------------------------------------------
 
-static const uint8_t* species_sprite(uint8_t index, bool flip) {
+const uint8_t* fish_sprite_bits(uint8_t index, bool flip) {
     switch(index) {
     case 0:
         return flip ? SPR_MINNOW_R : SPR_MINNOW;
@@ -269,7 +269,7 @@ void draw_fish(
     uint8_t index,
     uint8_t scale,
     bool flip) {
-    const uint8_t* bmp = species_sprite(index, flip);
+    const uint8_t* bmp = fish_sprite_bits(index, flip);
     if(scale <= 1) {
         canvas_set_color(canvas, ColorBlack);
         canvas_draw_xbm(canvas, x, y, 12, 5, bmp);
