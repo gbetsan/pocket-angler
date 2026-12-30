@@ -255,7 +255,10 @@ void snag_resolve(GameState* state) {
     state->trip_score += coins;
 
     state->result_kind = ResultLoot;
-    state->result_fish = 0;
+    // Carry the snag id in result_fish: loot_snag_apply() overwrites
+    // result_drop with a crate's bonus item, so the card needs the primary
+    // snag identity here (draw_snag_card falls back to result_fish).
+    state->result_fish = id;
     state->result_cm = 0;
     state->result_coins = coins;
     state->result_new_species = false;
