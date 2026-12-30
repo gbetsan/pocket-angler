@@ -699,7 +699,9 @@ static void part_a_ui_and_snag(void) {
     tap(s, InputKeyBack);
     CHECK(s->paused, "Back on cast opens pause");
     tap(s, InputKeyDown); // Resume -> Sound
-    tap(s, InputKeyDown); // Sound -> Quit
+    tap(s, InputKeyDown); // Sound -> Haptics
+    CHECK(s->pause_cursor == PauseHaptics, "pause cursor at Haptics");
+    tap(s, InputKeyDown); // Haptics -> Quit
     CHECK(s->pause_cursor == PauseQuit, "pause cursor at Quit");
     tap(s, InputKeyOk);
     CHECK(s->screen == ScreenDock && !s->paused, "pause Quit -> dock (%d)", (int)s->screen);

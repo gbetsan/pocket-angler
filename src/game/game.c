@@ -238,6 +238,7 @@ void advance_after_cast(GameState* state) {
         state->save_dirty = true;
         state->summary_age_ms = 0;
         state->screen = ScreenSummary;
+        queue_sfx(state, GameSfxTripEnd);
     } else {
         enter_cast(state);
     }
@@ -256,6 +257,7 @@ static void result_continue(GameState* state) {
         state->holding = false;
         state->pay_line = false;
         state->screen = ScreenResult;
+        queue_sfx(state, GameSfxTrinket);
         return;
     }
     if(state->result_kind == ResultCaught || state->result_kind == ResultLoot ||
@@ -294,7 +296,7 @@ static bool snag_try_hook(GameState* state, bool holding_ok) {
     state->quiet_ms = 0;
     fish_cancel_focus(state);
     fish_calm_down(state);
-    queue_sfx(state, GameSfxHook);
+    queue_sfx(state, GameSfxSnag);
     enter_retrieve(state);
     state->holding = holding_ok; // Down-tap snag starts idle; OK press is held
     return true;
@@ -328,6 +330,7 @@ void snag_resolve(GameState* state) {
         state->result_trinket = state->result_drop.id;
         // result_trinket_new was set by loot_snag_apply's trinket grant.
         state->result_drop.amount = 1; // {LootTrinket, id, 1} per the contract
+        queue_sfx(state, GameSfxTrinket);
     } else {
         state->result_kind = ResultLoot;
         state->result_trinket_new = false;
@@ -767,7 +770,7 @@ static void gear_on_ok(GameState* state) {
             if(save->trinket_equipped != NO_TRINKET) {
                 save->trinket_equipped = NO_TRINKET;
                 state->save_dirty = true;
-                queue_sfx(state, GameSfxUi);
+                queue_sfx(state, GameSfxEquip);
             }
             return;
         }
@@ -779,7 +782,7 @@ static void gear_on_ok(GameState* state) {
         // OK on the equipped trinket takes it off (same as NONE).
         save->trinket_equipped = (save->trinket_equipped == id) ? (uint8_t)NO_TRINKET : id;
         state->save_dirty = true;
-        queue_sfx(state, GameSfxUi);
+        queue_sfx(state, GameSfxEquip);
         return;
     }
     if(section == GEAR_SECTION_LURES) {
@@ -791,7 +794,7 @@ static void gear_on_ok(GameState* state) {
         if(save->lure_selected != row) {
             save->lure_selected = row;
             state->save_dirty = true;
-            queue_sfx(state, GameSfxUi);
+            queue_sfx(state, GameSfxEquip);
         }
         return;
     }
@@ -804,7 +807,7 @@ static void gear_on_ok(GameState* state) {
     if(save->bait_selected != row) {
         save->bait_selected = row;
         state->save_dirty = true;
-        queue_sfx(state, GameSfxUi);
+        queue_sfx(state, GameSfxEquip);
     }
 }
 
@@ -897,6 +900,10 @@ static void pause_on_key(GameState* state, InputKey key) {
             state->save.sound_on = state->save.sound_on ? 0 : 1;
             state->save_dirty = true;
             if(state->save.sound_on) queue_sfx(state, GameSfxUi);
+        } else if(state->pause_cursor == PauseHaptics) {
+            state->save.haptics_on = state->save.haptics_on ? 0 : 1;
+            state->save_dirty = true;
+            if(state->save.haptics_on) queue_sfx(state, GameSfxUi);
         } else if(state->pause_cursor == PauseQuit) {
             state->paused = false;
             state->holding = false;

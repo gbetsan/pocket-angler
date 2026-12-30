@@ -254,6 +254,11 @@ typedef struct {
     uint16_t loot_seed; // nonzero seed; placement is a pure function of it
     uint8_t loot_seed_derived; // RAM only: save_parse derived it from 0 (needs save_dirty)
     // -------------------------------------------------------------------------
+    // --- haptics (agent/haptics): SaveData byte 5 flags bit 0 inverted ------
+    // File byte 5 bit0 = 0 means haptics ON (default, so old saves stay on);
+    // bit0 = 1 means OFF.  Other bits stay 0.
+    uint8_t haptics_on; // 1 = vibrator cues enabled (default)
+    // -------------------------------------------------------------------------
 } SaveData;
 
 // ---------------------------------------------------------------------------
@@ -344,6 +349,7 @@ typedef enum {
 typedef enum {
     PauseResume = 0,
     PauseSound,
+    PauseHaptics, // vibrator ON/OFF toggle beside SOUND
     PauseQuit,
     PauseCount,
 } PauseItem;
@@ -364,6 +370,10 @@ typedef enum {
     GameSfxUi = 1u << 10,
     GameSfxBuy = 1u << 11,
     GameSfxDenied = 1u << 12,
+    GameSfxEquip = 1u << 13, // equip / select confirm in GEAR
+    GameSfxTrinket = 1u << 14, // trinket rarity card shimmer
+    GameSfxSnag = 1u << 15, // seafloor snag hooked / hauled (low thud)
+    GameSfxTripEnd = 1u << 16, // trip summary gentle double
 } GameSfx;
 
 // ---------------------------------------------------------------------------
