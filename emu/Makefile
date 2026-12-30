@@ -7,8 +7,8 @@
 #
 # Overrides (e.g. to test against a mock game kept outside the repo):
 #   make sim GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock
-# Defaults: every module in ../src except main.c (the Flipper glue), with headers
-# from ../src: game*.c (logic), render*.c (drawing), save.c (persistence).
+# Defaults: every module in ../src (and its game/, render/ subfolders) except
+# main.c (the Flipper glue): game/*.c (logic + persistence), render/*.c (drawing).
 
 ifeq ($(origin CC),default)
 CC := clang
@@ -20,7 +20,7 @@ GAME_INC ?= $(GAME_DIR)
 ifdef GAME_SRC
 GAME_SRCS := $(GAME_SRC)
 else
-GAME_SRCS := $(sort $(filter-out $(GAME_DIR)/main.c,$(wildcard $(GAME_DIR)/*.c)))
+GAME_SRCS := $(sort $(filter-out $(GAME_DIR)/main.c,$(wildcard $(GAME_DIR)/*.c $(GAME_DIR)/*/*.c)))
 endif
 BUILD_DIR ?= build
 
@@ -28,7 +28,7 @@ SIM := $(BUILD_DIR)/sim
 OBJ_DIR := $(BUILD_DIR)/u8g2
 LIBU8G2 := $(BUILD_DIR)/libu8g2.a
 
-INCLUDES := -I$(GAME_INC) -Iinclude -Ishim -Ishim/u8g2
+INCLUDES := -I$(GAME_INC) -I$(GAME_INC)/game -I$(GAME_INC)/render -Iinclude -Ishim -Ishim/u8g2
 CFLAGS ?= -std=c11 -O2 -g -Wall -Wextra $(INCLUDES)
 U8G2_CFLAGS := $(CFLAGS) -w
 LDFLAGS ?=
@@ -42,7 +42,7 @@ U8G2_OBJS := $(patsubst shim/u8g2/%.c,$(OBJ_DIR)/%.o,$(U8G2_SRCS))
 SIM_SRCS := sim_main.c $(sort $(wildcard shim/*.c))
 SIM_HDRS := include/gui/canvas.h include/input/input.h shim/canvas_host.h \
             $(wildcard shim/u8g2/*.h) $(sort $(wildcard shim/*.h)) \
-            $(sort $(wildcard $(GAME_INC)/*.h))
+            $(sort $(wildcard $(GAME_INC)/*.h $(GAME_INC)/*/*.h))
 
 # Tracks which GAME_SRC / GAME_INC the current build used, so switching between
 # the real game and a mock (or editing any game header) always forces a relink.

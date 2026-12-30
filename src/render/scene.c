@@ -2,8 +2,8 @@
 // seabed, boat + rod pose, lure / ripple / badge, fish sprites and the fish
 // population, line sag and the tension gauge.
 
-#include "game.h"
-#include "render_internal.h"
+#include "../game/game.h"
+#include "render.h"
 #include "sprites.h"
 
 void draw_status(Canvas* canvas, const char* left, const char* right) {

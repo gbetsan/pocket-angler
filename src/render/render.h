@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "game.h"
+#include "../game/game.h"
 
 #include <stdbool.h>
 #include <stdint.h>

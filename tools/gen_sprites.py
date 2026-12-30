@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate src/sprites.h from the ASCII fish art below.
+"""Generate src/render/sprites.h from the ASCII fish art below.
 
 Run from the repo root:  python3 tools/gen_sprites.py
 Each sprite is 12x5 pixels, exported as an XBM-style byte array
@@ -102,7 +102,7 @@ def main() -> None:
         lines.append(f"// {name} (faces right)")
         emit_array(lines, name + "_R", [flip_row(row) for row in rows])
 
-    out = Path(__file__).resolve().parent.parent / "src" / "sprites.h"
+    out = Path(__file__).resolve().parent.parent / "src" / "render" / "sprites.h"
     out.write_text("\n".join(lines) + "\n")
     print(f"wrote {out.relative_to(Path.cwd())}")
 

@@ -1,9 +1,9 @@
 // Deterministic checks for the core bug-hunt fixes. Build with the emulator
 // include paths and the pure game modules, e.g.:
-//   clang -std=c11 -O1 -g -Wall -Wextra -I src -I emu/include \
-//     tools/hunt-core-checks.c src/game.c src/game_cast.c src/game_data.c \
-//     src/game_fight.c src/game_fish.c src/game_line.c src/game_util.c \
-//     src/save.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks
+//   clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include \
+//     tools/hunt-core-checks.c src/game/game.c src/game/cast.c src/game/data.c \
+//     src/game/fight.c src/game/fish.c src/game/line.c src/game/util.c \
+//     src/game/save.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks
 #include "game.h"
 
 #include <stdio.h>

@@ -6,7 +6,7 @@
 //   - persistent save data on the SD card (Storage API)
 //   - sounds and backlight control (Notification API)
 
-#include "game.h"
+#include "game/game.h"
 
 #include <furi.h>
 #include <gui/gui.h>
