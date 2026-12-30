@@ -3,7 +3,10 @@
 A tiny fishing game for the **Flipper Zero** (128×64, 1-bit), inspired by *Cast & Chill*.
 
 You sit in a boat on the surface and watch a transparent water column: a real
-population of fish swims underneath at different depths. You cast a lure, watch
+population of fish swims underneath at different depths. The fishing ground is
+three screens wide (384 px) — row the boat with **Left/Right** past a reed bed,
+a rock pile, a marker buoy and a driftwood log; the camera scrolls with the
+boat and the landmarks bias what bites. You cast a lure, watch
 it fly out, splash in and swing down toward the boat on its fixed length of
 line under gravity, present it where a fish's habitat is — releasing line
 (**Down**) spools more out so it drops deeper — wait for one of the swimming
@@ -31,12 +34,15 @@ it and resets the rod for the next cast.
 2. **Cast** — hold **OK** to pull the rod back; the further it is pulled, the
    more power is loaded. Release **OK** to cast. The dotted arc and waterline
    marker preview where the lure will land; the three posts on the waterline
-   mark the near / mid / far sweet spots. Releasing inside a sweet-spot window
+   mark the near / mid / far sweet spots. The cast is always measured from the
+   boat's rod tip, so it goes wherever the boat is (clamped at the world's
+   right edge). Releasing inside a sweet-spot window
    (marker turns into a solid target) gives +1 luck and +10% coins.
-3. **Wait — lure & fish** — the water holds 5 real fish at a time, each with a
-   species, size, depth band and swimming direction. They swim in from the
-   screen edges, cruise their habitat depth, and leave off the other edge
-   (nothing spawns at the lure). The lure is a little simulated weight: it
+3. **Wait — lure & fish** — the water around the camera holds 5 real fish at a
+   time, each with a species, size, depth band and swimming direction. They
+   swim in from the camera edges, cruise their habitat depth, and leave off
+   the other edge (nothing spawns at the lure; rowing replaces the fish that
+   fall out of view). The lure is a little simulated weight: it
    leaves the rod tip on a ballistic arc and drops into the water with a
    splash. The cast lays out a fixed length of line (the straight rod-tip to
    landing distance); once in the water the lure hangs on that line (the
@@ -65,18 +71,22 @@ it and resets the rod for the next cast.
    toward the boat on the same rope/line physics (letting go just stops
    reeling; the lure keeps hanging and swinging on the shorter line), and the
    cast only resets once the line is fully reeled in to the rod tip. Where it
-   is presented matters: the water column has three habitat boxes —
-   **near/shallow** (close to the boat, e.g. MINNOW/PERCH), **mid-depth**
-   (PERCH/BREAM/PIKE) and **far/deep** (PIKE/CATFISH/GOLDEN CARP) — shaped
-   so a sweet-spot near cast settles in the near box, a mid cast swings into
-   the mid box and a far cast bottoms out in the far box. Only a fish whose
-   habitat contains the lure and that is swimming close by (within ~60 px
-   horizontally / 16 px vertically) becomes interested: it turns, swims over
+   is presented matters: the water column has three depth bands —
+   **near/shallow** (y 22..36, MINNOW/PERCH), **mid-depth** (y 37..49,
+   PERCH/BREAM/PIKE) and **far/deep** (y 50..51, PIKE/CATFISH/GOLDEN CARP) —
+   shaped so a sweet-spot near cast settles at y 32 in the near band, a mid
+   cast swings down to y 49 in the mid band and a far cast bottoms out at
+   y 51 in the far band; holding **Down** pays the line out from near down to
+   far. Only a fish whose habitat contains the lure and that is swimming close
+   by (within ~60 px horizontally / 16 px vertically) becomes interested:
+   it turns, swims over
    (26 px/s — no teleporting), settles beside the lure, nibbles 0–2 times and
    then commits to the bite (`!` badge). If no fish is interested, nothing
    bites. **OK** on the bite hooks that exact fish. Striking a nibble spooks it
    (it bolts, the spot goes quiet for 2.5 s, loses a bait charge); pulling the
-   lure out of a fish's habitat makes it lose interest. Bait and perfect casts
+   lure out of a fish's habitat makes it lose interest. Rowing with the lure
+   out drags it behind the boat on the line (trolling): it rises through the
+   bands as the boat pulls it and settles back when you stop. Bait and perfect casts
    shorten interest/settle times; the legendary GOLDEN CARP only shows
    interest after a perfect cast; the first catch of a fresh save is always a
    common fish with no runs.
@@ -88,7 +98,8 @@ it and resets the rod for the next cast.
    slack threshold (<120 for 1.5 s pops the hook) and the snap threshold (line
    breaks if tension stays at/above it for 350 ms). The hooked fish is the one
    from the population that bit; it runs, dives, turns and flips as it fights,
-   the rod bends under load.
+   the rod bends under load. The boat is anchored (Left/Right do nothing)
+   while a fish is on, so the fight geometry stays put.
 5. **Result → next cast / Summary (or Retrieve on a loss).** Catches auto-sell
    for coins (`base + cm × mult`, +10% perfect cast); trip score adds bonuses
    for perfect casts, new species and personal-best sizes. **Big fish**: every
@@ -124,10 +135,33 @@ it and resets the rod for the next cast.
    counters, never from the RNG, so the fish simulation stays bit-identical
    and the 68-byte save format is untouched.
 
+### World & landmarks
+
+The play field is 384 px wide (3 screens); the camera follows the boat and
+clamps at the world ends, so at the left/right ends the boat rides across the
+screen. **Left/Right** row at 22 px/s with a short ramp — on the cast, wait
+and retrieve screens (not in a fight: the boat is anchored). Rowing with the
+lure out drags it behind the boat on the line.
+
+Four static landmarks sit at fixed world x and scroll with the camera; while
+the lure is in the water inside a landmark's x-range the species weight roll
+is biased (integer percent, no extra RNG draws):
+
+| landmark | x | effect |
+|---|---|---|
+| reed bed | 140..168 | MINNOW ×3, PERCH ×2 (more bait fish) |
+| rock pile | 204..232 | PIKE ×2 |
+| marker buoy (deep) | 292..316 | CATFISH ×2, GOLDEN CARP ×2 |
+| driftwood log | 340..376 | decoration only |
+
+The home water (x 0..128) has no landmarks and keeps the plain fish table; the
+landmarks (and the depth-band habitats) only come into play as you row out.
+
 Controls: **OK** = hold & release to cast, strike, hold to reel / retrieve;
 **Down** = release the line (hold it to sink the lure deeper while waiting,
 tap it for a jig hop that calls fish in, give the fish line during a fight,
-pay the line back out during the retrieve); **Back** =
+pay the line back out during the retrieve); **Left/Right** = row the boat on
+the play screens (cast / wait / retrieve); **Back** =
 pause overlay (Resume, Sound on/off, Quit to dock) during play, exit on the
 title. Left/Right switch dock tabs and modes; Up/Down browse shop and log.
 
@@ -215,7 +249,8 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/bigfish-check.c` | big-fish proof: >=20k spawns/species distribution (large share, mean cm), coins/catch before vs after, big-fish fight deltas + catchability at 16/33 ms, `result_big`/cue/bonus checks, and save v2 68-byte round-trip | `clang -std=c11 -O2 -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/bigfish-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/bigfish-check && /tmp/bigfish-check` |
 | `tools/perf-game-trace.c` | deterministic simulation trace: hashes the whole `GameState` + accessors after every update (proves the sim perf pass is bit-exact) and benchmarks a long session | `cc -std=c11 -O2 -w -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/perf-game-trace.c src/game/*.c -o /tmp/g && /tmp/g trace 400` |
 | `tools/jig-check.c` | Down-tap jigging: tap = lure hop >= 1 px and back with no line release, hold >= 300 ms still sinks; 50-seed attractor numbers (notice box 60 -> 72 px, interest timer -16.6%); jig on a hovering/nibbling fish = the early-strike spook; a tap burns no `rng_next()` | `clang -std=c11 -O1 -g -Wall -Wextra -DJIG_WRAP -I src/game -I emu/include tools/jig-check.c src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-check && /tmp/jig-check` |
-| `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
+| `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical (no longer applicable after map-boat: the world moved positions to world x / changed the cast accessors; the RNG counts still match the branch base `f75220d`) | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
+| `tools/map-boat-check.c` | scrollable map + rowing proof: Left/Right row at 22 px/s and clamp at the world ends, fight anchors the boat, camera follows/clamps, casts land relative to the boat, trolling drags the lure on the rope without breaking bounds, habitats are depth bands matching the sweet-spot casts + Down payout + species interest, landmarks bias the species roll deterministically with no extra `rng_next()` draws, fish never despawn inside the visible window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/map-boat-check.c src/game/*.c -o /tmp/map-boat-check && /tmp/map-boat-check` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
@@ -229,6 +264,8 @@ make -s -C emu clean
 make -s -C emu sim
 make -s -C emu smoke
 # expect "1525 ink pixels" (Direction 06 UI) and a 1034-byte emu/build/smoke.pbm
+# (the title is unchanged by map-boat; the play screens stay pixel-identical to
+#  the pre-map-boat build while the camera is at world x 0)
 
 make build        # or .venv/bin/ufbt
 # expect INSTALL dist/pocket_angler.fap and "APPCHK ... Target: 7, API: 88.2";
