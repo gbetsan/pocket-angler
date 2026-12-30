@@ -3,12 +3,12 @@
 // Pure drawing code: reads GameState and public game accessors, never
 // mutates state and never touches furi/storage.
 //
-// Playfield (cross-section, 128x64):
+// Playfield (cross-section, 128x64, no bottom hint bar):
 //   rows 0..6   status line (CAST n/6, COINS)
 //   rows 7..17  sky with the boat on the waterline (WATER_Y = 18)
-//   rows 19..45 transparent water column with fish swimming underneath
-//   rows 46..52 seabed
-//   rows 53..63 inverted hint bar
+//   rows 19..57 transparent water column with fish swimming underneath
+//   rows 58..63 seabed
+//   rows 52..63 white HUD panel (tension gauge / cast meter) over the bottom
 
 #include "game.h"
 #include "sprites.h"
@@ -22,14 +22,11 @@
 
 #define SCREEN_W 128
 
-#define HINT_Y 53 // top of the inverted bottom hint bar
-#define HINT_H 11
+#define WATER_BOTTOM 57 // last row of the water column (seabed starts below it)
+#define SEABED_Y 58 // first row of the seabed strip
 
-#define WATER_BOTTOM 45 // last row of the water column (seabed starts below it)
-#define SEABED_Y 46 // first row of the seabed strip
-
-// White HUD panel used by the cast meter and the tension gauge (rows 41..52).
-#define HUD_Y 41
+// White HUD panel used by the cast meter and the tension gauge (rows 52..63).
+#define HUD_Y 52
 #define HUD_H 12
 
 // Boat / rod geometry, relative to the waterline.
@@ -45,20 +42,6 @@ static const int32_t ZONE_BOX_END[3] = {ZONE_NEAR_END, ZONE_MID_END, POWER_MAX};
 // ---------------------------------------------------------------------------
 // Drawing helpers
 // ---------------------------------------------------------------------------
-
-static void draw_hint_bar(Canvas* canvas, const char* left, const char* right) {
-    canvas_set_color(canvas, ColorBlack);
-    canvas_draw_box(canvas, 0, HINT_Y, SCREEN_W, HINT_H);
-    canvas_set_color(canvas, ColorWhite);
-    canvas_set_font(canvas, FontSecondary);
-    if(left && left[0]) {
-        canvas_draw_str_aligned(canvas, 3, HINT_Y + 1, AlignLeft, AlignTop, left);
-    }
-    if(right && right[0]) {
-        canvas_draw_str_aligned(canvas, SCREEN_W - 3, HINT_Y + 1, AlignRight, AlignTop, right);
-    }
-    canvas_set_color(canvas, ColorBlack);
-}
 
 static void draw_status(Canvas* canvas, const char* left, const char* right) {
     canvas_set_color(canvas, ColorBlack);
@@ -84,7 +67,7 @@ static void draw_cloud(Canvas* canvas, int32_t x, int32_t y) {
 static void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y) {
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_line(canvas, 0, water_y, SCREEN_W - 1, water_y);
-    for(int32_t row = 0; row < 3; row++) {
+    for(int32_t row = 0; row < 4; row++) {
         int32_t y = water_y + 8 + row * 7;
         if(y > max_y) break;
         int32_t phase = (int32_t)((state->now_ms / (uint32_t)(170 + row * 80)) % 36u);
@@ -228,6 +211,36 @@ static void draw_fish(
     }
 }
 
+// Generic "unknown fish" silhouette: what swims in toward the lure. Its
+// species is only rolled and revealed when it commits to the bite.
+static void unknown_box(
+    Canvas* canvas,
+    int32_t x,
+    int32_t y,
+    int32_t rx,
+    int32_t ry,
+    int32_t w,
+    int32_t h,
+    bool flip) {
+    if(flip) rx = 12 - rx - w;
+    canvas_draw_box(canvas, x + rx, y + ry, (size_t)w, (size_t)h);
+}
+
+static void draw_unknown_fish(Canvas* canvas, int32_t x, int32_t y, bool flip) {
+    canvas_set_color(canvas, ColorBlack);
+    unknown_box(canvas, x, y, 3, 0, 5, 1, flip);
+    unknown_box(canvas, x, y, 1, 1, 9, 1, flip);
+    unknown_box(canvas, x, y, 10, 1, 1, 1, flip);
+    unknown_box(canvas, x, y, 0, 2, 11, 1, flip);
+    unknown_box(canvas, x, y, 1, 3, 9, 1, flip);
+    unknown_box(canvas, x, y, 10, 3, 1, 1, flip);
+    unknown_box(canvas, x, y, 3, 4, 5, 1, flip);
+    int32_t ex = flip ? 9 : 2;
+    canvas_set_color(canvas, ColorWhite);
+    canvas_draw_dot(canvas, x + ex, y + 2);
+    canvas_set_color(canvas, ColorBlack);
+}
+
 // Ambient fish living in the water column: always swimming underneath the
 // boat, at two depths (kept clear of the lure/hooked fish so the one on the
 // line stays readable).
@@ -292,33 +305,30 @@ static void draw_title(Canvas* canvas, const GameState* state) {
     canvas_set_font(canvas, FontSecondary);
     if(state->save.best_trip > 0) {
         snprintf(buf, sizeof(buf), "BEST TRIP %lu", (unsigned long)state->save.best_trip);
-        canvas_draw_str_aligned(canvas, 64, 13, AlignCenter, AlignTop, buf);
+        canvas_draw_str_aligned(canvas, 64, 12, AlignCenter, AlignTop, buf);
     }
 
     int32_t water_y = 31;
-    draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 90u), 20);
-    draw_water(canvas, state, water_y, 47);
-    draw_seabed(canvas, state, 48);
-    draw_ambient_fish(canvas, state, 36, 42, 47);
+    draw_water(canvas, state, water_y, WATER_BOTTOM);
+    draw_seabed(canvas, state, SEABED_Y);
+    draw_ambient_fish(canvas, state, 36, 50, WATER_BOTTOM);
     draw_boat(canvas, BOAT_X, water_y, 0);
 
     int32_t tip_x = 0;
     int32_t tip_y = 0;
     boat_tip(BOAT_X, water_y, 0, &tip_x, &tip_y);
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_line(canvas, tip_x, tip_y, 44, 41);
-    draw_lure(canvas, 44, 41);
+    canvas_draw_line(canvas, tip_x, tip_y, 46, 46);
+    draw_lure(canvas, 46, 46);
 
     if(((state->now_ms / 500u) % 2u) == 0) {
         canvas_set_color(canvas, ColorBlack);
-        canvas_draw_box(canvas, 40, 20, 62, 10);
+        canvas_draw_box(canvas, 40, 21, 62, 10);
         canvas_set_color(canvas, ColorWhite);
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 71, 21, AlignCenter, AlignTop, "PRESS OK");
+        canvas_draw_str_aligned(canvas, 71, 22, AlignCenter, AlignTop, "PRESS OK");
         canvas_set_color(canvas, ColorBlack);
     }
-
-    draw_hint_bar(canvas, "OK: START", "BACK: EXIT");
 }
 
 // ---------------------------------------------------------------------------
@@ -330,27 +340,25 @@ static void draw_mode_select(Canvas* canvas, const GameState* state) {
 
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 4, AlignCenter, AlignTop, "SELECT MODE");
+    canvas_draw_str_aligned(canvas, 64, 6, AlignCenter, AlignTop, "SELECT MODE");
 
-    canvas_draw_str_aligned(canvas, 6, 19, AlignLeft, AlignTop, "<");
-    canvas_draw_str_aligned(canvas, 64, 19, AlignCenter, AlignTop, mode->name);
-    canvas_draw_str_aligned(canvas, SCREEN_W - 6, 19, AlignRight, AlignTop, ">");
+    canvas_draw_str_aligned(canvas, 6, 22, AlignLeft, AlignTop, "<");
+    canvas_draw_str_aligned(canvas, 64, 22, AlignCenter, AlignTop, mode->name);
+    canvas_draw_str_aligned(canvas, SCREEN_W - 6, 22, AlignRight, AlignTop, ">");
 
     canvas_set_font(canvas, FontSecondary);
-    canvas_draw_str_aligned(canvas, 64, 32, AlignCenter, AlignTop, mode->tagline);
+    canvas_draw_str_aligned(canvas, 64, 35, AlignCenter, AlignTop, mode->tagline);
 
     int32_t dots_w = (int32_t)game_mode_count() * 5 + ((int32_t)game_mode_count() - 1) * 4;
     int32_t dx = (SCREEN_W - dots_w) / 2;
     for(uint8_t i = 0; i < game_mode_count(); i++) {
         int32_t x = dx + (int32_t)i * 9;
         if(i == state->mode_index) {
-            canvas_draw_box(canvas, x, 43, 5, 5);
+            canvas_draw_box(canvas, x, 47, 5, 5);
         } else {
-            canvas_draw_frame(canvas, x, 43, 5, 5);
+            canvas_draw_frame(canvas, x, 47, 5, 5);
         }
     }
-
-    draw_hint_bar(canvas, mode->available ? "OK: PLAY" : "LOCKED", "BACK: TITLE");
 }
 
 // ---------------------------------------------------------------------------
@@ -439,8 +447,7 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
         snprintf(buf, sizeof(buf), "%u CASTS / TRIP", TRIP_CASTS);
         canvas_draw_str_aligned(canvas, 64, 35, AlignCenter, AlignTop, buf);
 
-        draw_water(canvas, state, 44, HINT_Y - 2);
-        draw_hint_bar(canvas, "OK: START", "BACK: MENU");
+        draw_water(canvas, state, 46, 63);
     } else if(state->dock_tab == DockTabShop) {
         canvas_set_font(canvas, FontSecondary);
         snprintf(buf, sizeof(buf), "COINS %lu", (unsigned long)state->save.coins);
@@ -448,7 +455,7 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
         canvas_draw_str_aligned(canvas, SCREEN_W - 4, 14, AlignRight, AlignTop, "UPGRADES");
 
         for(uint8_t i = 0; i < ShopItemCount; i++) {
-            int32_t top = 25 + i * 9;
+            int32_t top = 26 + i * 11;
             bool selected = (i == state->shop_cursor);
             if(selected) {
                 canvas_set_color(canvas, ColorBlack);
@@ -462,13 +469,12 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
             canvas_draw_str_aligned(canvas, 10, top, AlignLeft, AlignTop, buf);
             canvas_set_color(canvas, ColorBlack);
         }
-        draw_hint_bar(canvas, "OK: BUY", "BACK: TITLE");
     } else {
-        const uint8_t visible = 4;
+        const uint8_t visible = 5;
         uint8_t top = state->log_cursor < visible ? 0 : (uint8_t)(state->log_cursor - visible + 1);
         for(uint8_t row = 0; row < visible && (uint8_t)(top + row) < SPECIES_COUNT; row++) {
             uint8_t idx = (uint8_t)(top + row);
-            int32_t y = 14 + row * 9;
+            int32_t y = 10 + row * 10;
             bool selected = (idx == state->log_cursor);
             if(selected) {
                 canvas_set_color(canvas, ColorBlack);
@@ -490,7 +496,6 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
             }
             canvas_set_color(canvas, ColorBlack);
         }
-        draw_hint_bar(canvas, "UP/DN: BROWSE", "BACK");
     }
 }
 
@@ -499,18 +504,18 @@ static void draw_dock(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 static void draw_power_meter(Canvas* canvas, const GameState* state) {
-    int32_t p = state->power;
+    int32_t p = game_power(state);
     canvas_set_color(canvas, ColorBlack);
 
     for(int32_t z = 0; z < 3; z++) {
-        canvas_draw_frame(canvas, ZONE_BOX_X[z], 45, (size_t)ZONE_BOX_W[z], 7);
+        canvas_draw_frame(canvas, ZONE_BOX_X[z], 56, (size_t)ZONE_BOX_W[z], 7);
         int32_t span = ZONE_BOX_END[z] - ZONE_BOX_START[z];
         int32_t fill = p - ZONE_BOX_START[z];
         if(fill < 0) fill = 0;
         if(fill > span) fill = span;
         int32_t inner = (ZONE_BOX_W[z] - 4) * fill / span;
         if(inner > 0) {
-            canvas_draw_box(canvas, ZONE_BOX_X[z] + 2, 47, (size_t)inner, 3);
+            canvas_draw_box(canvas, ZONE_BOX_X[z] + 2, 58, (size_t)inner, 3);
         }
     }
 
@@ -519,7 +524,7 @@ static void draw_power_meter(Canvas* canvas, const GameState* state) {
     int32_t span = ZONE_BOX_END[zone] - ZONE_BOX_START[zone];
     int32_t sweet_x = ZONE_BOX_X[zone] + 2 +
                       (game_sweet_spot(zone) - ZONE_BOX_START[zone]) * (ZONE_BOX_W[zone] - 4) / span;
-    canvas_draw_line(canvas, sweet_x, 42, sweet_x, 44);
+    canvas_draw_line(canvas, sweet_x, 53, sweet_x, 55);
 }
 
 static void draw_cast(Canvas* canvas, const GameState* state) {
@@ -530,9 +535,8 @@ static void draw_cast(Canvas* canvas, const GameState* state) {
     draw_status(canvas, left, right);
 
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
-    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
-    draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 22, 41, HUD_Y - 1);
+    draw_water(canvas, state, WATER_Y, HUD_Y - 1);
+    draw_ambient_fish(canvas, state, 22, 48, HUD_Y - 1);
     draw_boat(canvas, BOAT_X, WATER_Y, 0);
 
     // Landing preview: dotted arc from the rod tip to the waterline marker.
@@ -550,11 +554,10 @@ static void draw_cast(Canvas* canvas, const GameState* state) {
     canvas_draw_line(canvas, px - 3, WATER_Y + 1, px - 1, WATER_Y + 1);
     canvas_draw_line(canvas, px + 1, WATER_Y + 1, px + 3, WATER_Y + 1);
 
-    // Clean HUD panel above the hint bar so the meter reads over the scene.
+    // Clean HUD panel along the bottom so the meter reads over the scene.
     canvas_set_color(canvas, ColorWhite);
     canvas_draw_box(canvas, 0, HUD_Y, SCREEN_W, HUD_H);
     draw_power_meter(canvas, state);
-    draw_hint_bar(canvas, "OK: CAST", "BACK: PAUSE");
 }
 
 // ---------------------------------------------------------------------------
@@ -571,7 +574,7 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
     draw_cloud(canvas, 44 + (int32_t)((state->now_ms / 180u) % 120u), 9);
     draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
     draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 22, 41, WATER_BOTTOM);
+    draw_ambient_fish(canvas, state, 22, 48, WATER_BOTTOM);
     draw_boat(canvas, BOAT_X, WATER_Y, 0);
 
     int32_t tip_x = 0;
@@ -629,7 +632,12 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
 
         int32_t fy = ly - 2;
         if(fy < WATER_Y - 1) fy = WATER_Y - 1;
-        draw_fish(canvas, fx, fy, state->wait_fish_index, 1, false);
+        if(state->biting) {
+            draw_fish(canvas, fx, fy, state->wait_fish_index, 1, false);
+        } else {
+            // Anonymous silhouette until the bite commits to a species.
+            draw_unknown_fish(canvas, fx, fy, false);
+        }
 
         if(state->biting) {
             bool show = state->bite_age_ms < 700 || ((state->now_ms / 150u) % 2u) == 0;
@@ -642,8 +650,6 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
             }
         }
     }
-
-    draw_hint_bar(canvas, "OK: STRIKE", "BACK: PAUSE");
 }
 
 // ---------------------------------------------------------------------------
@@ -652,11 +658,12 @@ static void draw_wait(Canvas* canvas, const GameState* state) {
 
 static void draw_tension_gauge(Canvas* canvas, const GameState* state) {
     const int32_t gx = 8;
-    const int32_t gy = 45;
+    const int32_t gy = 56;
     const int32_t gw = 112;
     const int32_t gh = 7;
     int32_t snap_at = game_snap_at(state);
-    bool danger = state->tension >= snap_at;
+    int32_t tension = game_tension(state);
+    bool danger = tension >= snap_at;
 
     canvas_set_color(canvas, ColorBlack);
     canvas_draw_frame(canvas, gx, gy, gw, gh);
@@ -664,10 +671,10 @@ static void draw_tension_gauge(Canvas* canvas, const GameState* state) {
     // Danger thresholds above the gauge: slack (<120) and snap.
     int32_t slack_x = gx + SLACK_TENSION * gw / 1000;
     int32_t snap_x = gx + snap_at * gw / 1000;
-    canvas_draw_line(canvas, slack_x, 42, slack_x, 44);
-    canvas_draw_line(canvas, snap_x, 42, snap_x, 44);
+    canvas_draw_line(canvas, slack_x, 53, slack_x, 55);
+    canvas_draw_line(canvas, snap_x, 53, snap_x, 55);
 
-    int32_t fill = state->tension * (gw - 4) / 1000;
+    int32_t fill = tension * (gw - 4) / 1000;
     if(fill > 0) {
         if(danger && ((state->now_ms / 150u) % 2u) == 0) {
             canvas_draw_frame(canvas, gx + 2, gy + 2, (size_t)fill, 3);
@@ -682,16 +689,16 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
     snprintf(right, sizeof(right), "CAST %u/%u", (unsigned)game_cast_number(state), TRIP_CASTS);
     draw_status(canvas, "FIGHT", right);
 
-    draw_water(canvas, state, WATER_Y, WATER_BOTTOM);
-    draw_seabed(canvas, state, SEABED_Y);
-    draw_ambient_fish(canvas, state, 22, 41, HUD_Y - 1);
+    draw_water(canvas, state, WATER_Y, HUD_Y - 1);
+    draw_ambient_fish(canvas, state, 22, 48, HUD_Y - 1);
 
     bool warn_period = state->bursts_left > 0 && !state->bursting &&
                        state->burst_period_ms - state->burst_phase_ms <= THRASH_WARN_MS;
     bool running = state->bursting;
     bool flip = running || warn_period;
 
-    int32_t bend = (state->tension * 6) / 1000;
+    int32_t tension = game_tension(state);
+    int32_t bend = (tension * 6) / 1000;
     if(running) bend += 1;
     if(bend > 7) bend = 7;
     draw_boat(canvas, BOAT_X, WATER_Y, bend);
@@ -701,9 +708,7 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
 
     // Fish position follows the line out (distance) between the hook spot
     // and the boat; runs and turns add darts, dives and jitter on top.
-    int32_t d = state->distance;
-    if(d < 0) d = 0;
-    if(d > 1000) d = 1000;
+    int32_t d = game_distance(state);
     int32_t cx = tip_x + ((state->float_x - tip_x) * d) / 1000;
     int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
     int32_t jx = 0;
@@ -724,14 +729,14 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
     int32_t fx = cx - 6 + jx;
     int32_t fy = cy - 2 + dive;
     if(!running) fy += (int32_t)((state->now_ms / 300u) % 2u); // hover bob
-    if(fy > 36) fy = 36; // stay above the HUD panel (top row 41)
+    if(fy > 47) fy = 47; // stay above the HUD panel (top row 52)
     if(fy < WATER_Y - 1) fy = WATER_Y - 1;
     if(fx < 0) fx = 0;
     if(fx > SCREEN_W - 12) fx = SCREEN_W - 12;
 
     int32_t mouth_x = flip ? fx + 10 : fx + 1;
     int32_t mouth_y = fy + 2;
-    int32_t sag = ((1000 - state->tension) * 4) / 1000;
+    int32_t sag = ((1000 - tension) * 4) / 1000;
     if(sag < 0) sag = 0;
     draw_line_sag(canvas, tip_x, tip_y, mouth_x, mouth_y, sag);
 
@@ -759,11 +764,10 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
         }
     }
 
-    // The gauge sits in a clean panel above the hint bar.
+    // The gauge sits in a clean panel along the bottom of the screen.
     canvas_set_color(canvas, ColorWhite);
     canvas_draw_box(canvas, 0, HUD_Y, SCREEN_W, HUD_H);
     draw_tension_gauge(canvas, state);
-    draw_hint_bar(canvas, "OK: HOLD", "BACK: PAUSE");
 }
 
 // ---------------------------------------------------------------------------
@@ -771,7 +775,6 @@ static void draw_fight(Canvas* canvas, const GameState* state) {
 // ---------------------------------------------------------------------------
 
 static void draw_result(Canvas* canvas, const GameState* state) {
-    const char* hint_left = state->casts_left == 0 ? "OK: SUMMARY" : "OK: NEXT";
     char buf[32];
 
     canvas_set_color(canvas, ColorBlack);
@@ -783,15 +786,15 @@ static void draw_result(Canvas* canvas, const GameState* state) {
         canvas_draw_str_aligned(
             canvas,
             64,
-            4,
+            8,
             AlignCenter,
             AlignTop,
             state->result_perfect ? "PERFECT CATCH!" : "CAUGHT!");
 
-        draw_fish(canvas, 10, 28, state->result_fish, 2, false);
+        draw_fish(canvas, 12, 34, state->result_fish, 2, false);
 
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 40, 17, AlignLeft, AlignTop, sp->name);
+        canvas_draw_str_aligned(canvas, 40, 18, AlignLeft, AlignTop, sp->name);
 
         canvas_set_font(canvas, FontSecondary);
         if(state->result_new_species) {
@@ -799,7 +802,7 @@ static void draw_result(Canvas* canvas, const GameState* state) {
         } else {
             snprintf(buf, sizeof(buf), "%s", game_rarity_name(sp->rarity));
         }
-        canvas_draw_str_aligned(canvas, 40, 28, AlignLeft, AlignTop, buf);
+        canvas_draw_str_aligned(canvas, 40, 30, AlignLeft, AlignTop, buf);
 
         snprintf(
             buf,
@@ -807,25 +810,21 @@ static void draw_result(Canvas* canvas, const GameState* state) {
             "%ucm  +%luc",
             (unsigned)state->result_cm,
             (unsigned long)state->result_coins);
-        canvas_draw_str_aligned(canvas, 40, 39, AlignLeft, AlignTop, buf);
-
-        draw_hint_bar(canvas, hint_left, "");
+        canvas_draw_str_aligned(canvas, 40, 42, AlignLeft, AlignTop, buf);
     } else {
         const char* title = state->result_kind == ResultSnap ? "SNAP!" : "GOT AWAY";
         const char* msg = state->result_kind == ResultSnap ? "THE LINE BROKE" : "TOO MUCH SLACK";
 
         canvas_set_font(canvas, FontPrimary);
-        canvas_draw_str_aligned(canvas, 64, 8, AlignCenter, AlignTop, title);
+        canvas_draw_str_aligned(canvas, 64, 14, AlignCenter, AlignTop, title);
 
         canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, 64, 23, AlignCenter, AlignTop, msg);
+        canvas_draw_str_aligned(canvas, 64, 30, AlignCenter, AlignTop, msg);
 
         // The one that got away swims off to the right.
         int32_t drift = (int32_t)((state->now_ms / 50u) % 16u);
-        draw_fish(canvas, 88 + drift, 38, state->result_fish, 1, true);
-        draw_ripple(canvas, 88 + drift, 38, false);
-
-        draw_hint_bar(canvas, hint_left, "");
+        draw_fish(canvas, 88 + drift, 46, state->result_fish, 1, true);
+        draw_ripple(canvas, 88 + drift, 46, false);
     }
 }
 
@@ -838,19 +837,20 @@ static void draw_summary(Canvas* canvas, const GameState* state) {
     canvas_set_color(canvas, ColorBlack);
 
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 3, AlignCenter, AlignTop, "TRIP DONE");
+    canvas_draw_str_aligned(canvas, 6, 6, AlignLeft, AlignTop, "TRIP DONE");
 
     if(state->trip_new_best) {
-        canvas_draw_box(canvas, 91, 2, 34, 11);
+        canvas_set_color(canvas, ColorBlack);
+        canvas_draw_box(canvas, 90, 4, 34, 11);
         canvas_set_color(canvas, ColorWhite);
         canvas_set_font(canvas, FontSecondary);
-        canvas_draw_str_aligned(canvas, 108, 4, AlignCenter, AlignTop, "BEST!");
+        canvas_draw_str_aligned(canvas, 107, 6, AlignCenter, AlignTop, "BEST!");
         canvas_set_color(canvas, ColorBlack);
     }
 
     snprintf(buf, sizeof(buf), "%lu", (unsigned long)state->trip_score);
     canvas_set_font(canvas, FontBigNumbers);
-    canvas_draw_str_aligned(canvas, 64, 15, AlignCenter, AlignTop, buf);
+    canvas_draw_str_aligned(canvas, 64, 18, AlignCenter, AlignTop, buf);
 
     canvas_set_font(canvas, FontSecondary);
     snprintf(
@@ -859,22 +859,20 @@ static void draw_summary(Canvas* canvas, const GameState* state) {
         "CATCHES %u/%u",
         (unsigned)state->trip_catches,
         (unsigned)TRIP_CASTS);
-    canvas_draw_str_aligned(canvas, 4, 34, AlignLeft, AlignTop, buf);
+    canvas_draw_str_aligned(canvas, 4, 38, AlignLeft, AlignTop, buf);
     snprintf(buf, sizeof(buf), "+%luc", (unsigned long)state->trip_coins);
-    canvas_draw_str_aligned(canvas, SCREEN_W - 4, 34, AlignRight, AlignTop, buf);
+    canvas_draw_str_aligned(canvas, SCREEN_W - 4, 38, AlignRight, AlignTop, buf);
 
     if(state->trip_best_cm > 0) {
         snprintf(buf, sizeof(buf), "BEST %ucm", (unsigned)state->trip_best_cm);
     } else {
         snprintf(buf, sizeof(buf), "BEST --");
     }
-    canvas_draw_str_aligned(canvas, 4, 44, AlignLeft, AlignTop, buf);
+    canvas_draw_str_aligned(canvas, 4, 49, AlignLeft, AlignTop, buf);
     if(state->trip_new_species > 0) {
         snprintf(buf, sizeof(buf), "NEW x%u", (unsigned)state->trip_new_species);
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 44, AlignRight, AlignTop, buf);
+        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 49, AlignRight, AlignTop, buf);
     }
-
-    draw_hint_bar(canvas, "OK: AGAIN", "BACK: DOCK");
 }
 
 // ---------------------------------------------------------------------------
@@ -885,19 +883,19 @@ static void draw_pause(Canvas* canvas, const GameState* state) {
     static const char* const ITEMS[PauseCount] = {"RESUME", "SOUND", "QUIT TO DOCK"};
 
     canvas_set_color(canvas, ColorWhite);
-    canvas_draw_box(canvas, 22, 8, 84, 44);
+    canvas_draw_box(canvas, 20, 8, 88, 48);
     canvas_set_color(canvas, ColorBlack);
-    canvas_draw_frame(canvas, 22, 8, 84, 44);
+    canvas_draw_frame(canvas, 20, 8, 88, 48);
 
     canvas_set_font(canvas, FontPrimary);
-    canvas_draw_str_aligned(canvas, 64, 11, AlignCenter, AlignTop, "PAUSED");
+    canvas_draw_str_aligned(canvas, 64, 12, AlignCenter, AlignTop, "PAUSED");
 
     canvas_set_font(canvas, FontSecondary);
     for(uint8_t i = 0; i < PauseCount; i++) {
-        int32_t top = 23 + i * 9;
+        int32_t top = 26 + i * 9;
         if(i == state->pause_cursor) {
             canvas_set_color(canvas, ColorBlack);
-            canvas_draw_box(canvas, 26, top - 1, 76, 10);
+            canvas_draw_box(canvas, 24, top - 1, 80, 10);
             canvas_set_color(canvas, ColorWhite);
         } else {
             canvas_set_color(canvas, ColorBlack);
@@ -911,7 +909,6 @@ static void draw_pause(Canvas* canvas, const GameState* state) {
         }
     }
     canvas_set_color(canvas, ColorBlack);
-    draw_hint_bar(canvas, "OK: SELECT", "BACK: RESUME");
 }
 
 // ---------------------------------------------------------------------------

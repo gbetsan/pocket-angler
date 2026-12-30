@@ -12,6 +12,8 @@
 // ---------------------------------------------------------------------------
 
 #define MAX_STEP_MS 100
+#define SIM_STEP_MS 5 // fixed simulation step; all rates are milli-units per step
+#define MILLI 1000 // display unit -> fixed-point multiplier
 
 // Mode selector entries (only the first one is playable for now).
 static const ModeInfo MODES[] = {
@@ -119,8 +121,31 @@ int32_t game_sweet_spot(uint8_t zone) {
 }
 
 int32_t game_cast_x(const GameState* state) {
-    int32_t p = state->power < 0 ? 0 : (state->power > POWER_MAX ? POWER_MAX : state->power);
-    return CAST_X_MIN + (p * CAST_X_SPAN) / POWER_MAX;
+    int32_t p = state->power_milli;
+    if(p < 0) p = 0;
+    if(p > POWER_MAX * MILLI) p = POWER_MAX * MILLI;
+    return CAST_X_MIN + (p * CAST_X_SPAN) / (POWER_MAX * MILLI);
+}
+
+int32_t game_power(const GameState* state) {
+    int32_t p = state->power_milli / MILLI;
+    if(p < 0) p = 0;
+    if(p > POWER_MAX) p = POWER_MAX;
+    return p;
+}
+
+int32_t game_tension(const GameState* state) {
+    int32_t t = state->tension_milli / MILLI;
+    if(t < 0) t = 0;
+    if(t > 1000) t = 1000;
+    return t;
+}
+
+int32_t game_distance(const GameState* state) {
+    int32_t d = state->distance_milli / MILLI;
+    if(d < 0) d = 0;
+    if(d > 1000) d = 1000;
+    return d;
 }
 
 // Current lure depth: it flies for CAST_FLIGHT_MS, then sinks at SINK_PX_PER_S
@@ -175,7 +200,7 @@ static void start_trip(GameState* state) {
 
 static void enter_cast(GameState* state) {
     state->screen = ScreenCast;
-    state->power = 0;
+    state->power_milli = 0;
     state->power_dir = 1;
     state->paused = false;
     state->holding = false;
@@ -193,14 +218,15 @@ static void enter_wait(GameState* state) {
 }
 
 static void lock_cast(GameState* state) {
-    int32_t p = state->power;
+    int32_t p = game_power(state);
     uint8_t zone = (uint8_t)(p < ZONE_NEAR_END ? 0 : (p < ZONE_MID_END ? 1 : 2));
     state->cast_zone = zone;
     state->cast_perfect =
         (p >= SWEET_SPOT[zone] - SWEET_TOLERANCE && p <= SWEET_SPOT[zone] + SWEET_TOLERANCE);
     state->easy_first = (state->save.total_catches == 0);
+    // Counted in memory; persisted with the next real save point (catch, shop,
+    // trip end, exit) instead of writing to SD as the lure flies.
     state->save.total_casts++;
-    state->save_dirty = true;
     state->float_x = game_cast_x(state);
     state->lure_depth_y = LURE_DEPTH_MIN + (p * LURE_DEPTH_SPAN) / POWER_MAX;
     state->sink_ms =
@@ -213,6 +239,8 @@ static void lock_cast(GameState* state) {
 
 // Fill the wait timeline: the lure lands and sinks first, a fish swims in to
 // inspect it (nibbles in the last stretch before the bite), then the bite.
+// The species is only rolled when the bite actually happens, so the fish
+// swimming in stays anonymous and cannot be used to cherry-pick re-rolls.
 static void schedule_bite(GameState* state, bool quiet) {
     state->wait_ms = 0;
     state->biting = false;
@@ -224,10 +252,6 @@ static void schedule_bite(GameState* state, bool quiet) {
     state->nibbles_left = 0;
     state->nibble_gap_ms = 0;
     state->quiet_mode = quiet;
-
-    // The fish that will take the lure is rolled now so it can be seen
-    // swimming in toward the bait during the whole wait.
-    state->wait_fish_index = select_fish(state);
 
     if(quiet) {
         state->wait_delay_ms = SPOOK_QUIET_MS;
@@ -310,8 +334,8 @@ static void hook_fish(GameState* state) {
     state->fish_cm = (uint16_t)(fish->min_cm +
                                 (rng_next(state) %
                                  (uint32_t)(fish->max_cm - fish->min_cm + 1)));
-    state->tension = FIGHT_START_TENSION;
-    state->distance = 1000;
+    state->tension_milli = FIGHT_START_TENSION * MILLI;
+    state->distance_milli = 1000 * MILLI;
     state->snap_hold_ms = 0;
     state->slack_ms = 0;
     state->bursting = false;
@@ -400,7 +424,7 @@ static void land_fish(GameState* state) {
     finish_cast(state);
 }
 
-static void result_continue(GameState* state) {
+static void advance_after_cast(GameState* state) {
     if(state->casts_left == 0) {
         state->trip_new_best = state->trip_score > state->save.best_trip;
         if(state->trip_new_best) {
@@ -414,6 +438,10 @@ static void result_continue(GameState* state) {
     }
 }
 
+static void result_continue(GameState* state) {
+    advance_after_cast(state);
+}
+
 // --- Wait input -------------------------------------------------------------
 
 static void wait_on_ok(GameState* state) {
@@ -424,16 +452,21 @@ static void wait_on_ok(GameState* state) {
         return;
     }
     if(state->nibble_window_ms > 0) {
-        // Struck too early: the fish is spooked, bait is lost, the spot goes quiet.
+        // Struck too early: the fish is spooked, the spot goes quiet. The bait
+        // charge is deducted now and persisted at the next save point.
         if(state->save.bait_charges > 0) {
             state->save.bait_charges--;
-            state->save_dirty = true;
         }
         schedule_bite(state, true);
         return;
     }
-    // Reeling in early: back to the cast meter, no cast spent.
-    enter_cast(state);
+    // Reeling in early does not cost a cast: this would let the player fish
+    // for rare bites and re-cast for free. The cast is spent either way.
+    if(state->casts_left > 0) state->casts_left--;
+    state->holding = false;
+    state->biting = false;
+    queue_sfx(state, GameSfxUi);
+    advance_after_cast(state);
 }
 
 // --- Shop -------------------------------------------------------------------
@@ -495,12 +528,13 @@ static void shop_buy(GameState* state) {
 // --- Updates ----------------------------------------------------------------
 
 static void cast_update(GameState* state, int32_t dt) {
-    state->power += (int32_t)state->power_dir * ((POWER_SPEED_PER_S * dt) / 1000);
-    if(state->power >= POWER_MAX) {
-        state->power = POWER_MAX;
+    // power_milli is milli-units: rate (units/s) * dt (ms) is exact.
+    state->power_milli += (int32_t)state->power_dir * POWER_SPEED_PER_S * dt;
+    if(state->power_milli >= POWER_MAX * MILLI) {
+        state->power_milli = POWER_MAX * MILLI;
         state->power_dir = -1;
-    } else if(state->power <= 0) {
-        state->power = 0;
+    } else if(state->power_milli <= 0) {
+        state->power_milli = 0;
         state->power_dir = 1;
     }
 }
@@ -551,6 +585,9 @@ static void wait_update(GameState* state, int32_t dt) {
 
     if(state->wait_ms >= state->wait_delay_ms) {
         state->biting = true;
+        // The species is decided at the bite: the fish that swims in is
+        // anonymous, so there is nothing to cherry-pick before it commits.
+        state->wait_fish_index = select_fish(state);
         state->bite_age_ms = 0;
         state->bite_window_ms = 1100 + 150 * ((int32_t)state->save.rod_level - 1);
         state->nibble_anim_ms = 0;
@@ -580,12 +617,11 @@ static void fight_update(GameState* state, int32_t dt) {
         // line; letting go lets it run but keeps the line intact.
         state->burst_phase_ms += dt;
         if(state->holding) {
-            state->tension += ((hold_rate + state->burst_strength) * dt) / 1000;
-            state->distance +=
-                ((RUN_HOLD_PULL_BASE + state->burst_strength / 10) * dt) / 1000;
+            state->tension_milli += (hold_rate + state->burst_strength) * dt;
+            state->distance_milli += (RUN_HOLD_PULL_BASE + state->burst_strength / 10) * dt;
         } else {
-            state->tension -= (RELEASE_TENSION_DECAY * dt) / 1000;
-            state->distance += (RUN_FREE_DISTANCE_RATE * dt) / 1000;
+            state->tension_milli -= RELEASE_TENSION_DECAY * dt;
+            state->distance_milli += RUN_FREE_DISTANCE_RATE * dt;
         }
         if(state->burst_phase_ms >= state->burst_len_ms) {
             state->bursting = false;
@@ -601,11 +637,11 @@ static void fight_update(GameState* state, int32_t dt) {
     } else {
         state->burst_phase_ms += dt;
         if(state->holding) {
-            state->tension += (hold_rate * dt) / 1000;
-            state->distance -= (current_reel_speed(state) * dt) / 1000;
+            state->tension_milli += hold_rate * dt;
+            state->distance_milli -= current_reel_speed(state) * dt;
         } else {
-            state->tension -= (RELEASE_TENSION_DECAY * dt) / 1000;
-            state->distance += (CALM_RELEASE_DISTANCE_RATE * dt) / 1000;
+            state->tension_milli -= RELEASE_TENSION_DECAY * dt;
+            state->distance_milli += CALM_RELEASE_DISTANCE_RATE * dt;
         }
         if(state->bursts_left > 0 && state->burst_phase_ms >= state->burst_period_ms) {
             state->bursting = true;
@@ -613,17 +649,17 @@ static void fight_update(GameState* state, int32_t dt) {
         }
     }
 
-    if(state->tension < 0) state->tension = 0;
-    if(state->tension > 1000) state->tension = 1000;
-    if(state->distance < 0) state->distance = 0;
-    if(state->distance > 1000) state->distance = 1000;
+    if(state->tension_milli < 0) state->tension_milli = 0;
+    if(state->tension_milli > 1000 * MILLI) state->tension_milli = 1000 * MILLI;
+    if(state->distance_milli < 0) state->distance_milli = 0;
+    if(state->distance_milli > 1000 * MILLI) state->distance_milli = 1000 * MILLI;
 
-    if(state->distance <= 0) {
+    if(state->distance_milli <= 0) {
         land_fish(state);
         return;
     }
 
-    if(state->tension >= game_snap_at(state)) {
+    if(state->tension_milli >= game_snap_at(state) * MILLI) {
         state->snap_hold_ms += dt;
         if(state->snap_hold_ms >= SNAP_HOLD_MS) {
             lose_fish(state, ResultSnap);
@@ -633,7 +669,7 @@ static void fight_update(GameState* state, int32_t dt) {
         state->snap_hold_ms = 0;
     }
 
-    if(state->tension < SLACK_TENSION) {
+    if(state->tension_milli < SLACK_TENSION * MILLI) {
         state->slack_ms += dt;
         if(state->slack_ms >= SLACK_MS) {
             lose_fish(state, ResultSlack);
@@ -644,14 +680,9 @@ static void fight_update(GameState* state, int32_t dt) {
     }
 }
 
-void game_update(GameState* state, uint32_t dt_ms) {
-    if(dt_ms == 0) return;
-    if(dt_ms > MAX_STEP_MS) dt_ms = MAX_STEP_MS;
-    state->now_ms += dt_ms;
-
-    if(state->paused) return;
-    int32_t dt = (int32_t)dt_ms;
-
+// One fixed 5 ms simulation step. Rates are applied in milli-units so nothing
+// is rounded away regardless of the frame dt the caller delivers.
+static void sim_step(GameState* state, int32_t dt) {
     switch(state->screen) {
     case ScreenCast:
         cast_update(state, dt);
@@ -670,6 +701,19 @@ void game_update(GameState* state, uint32_t dt_ms) {
         break;
     default:
         break;
+    }
+}
+
+void game_update(GameState* state, uint32_t dt_ms) {
+    if(dt_ms == 0) return;
+    if(dt_ms > MAX_STEP_MS) dt_ms = MAX_STEP_MS;
+    state->now_ms += dt_ms;
+
+    if(state->paused) return;
+    state->step_accum_ms += (int32_t)dt_ms;
+    while(state->step_accum_ms >= SIM_STEP_MS) {
+        state->step_accum_ms -= SIM_STEP_MS;
+        sim_step(state, SIM_STEP_MS);
     }
 }
 

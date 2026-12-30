@@ -12,7 +12,8 @@
 // ---------------------------------------------------------------------------
 
 #define SAVE_VERSION 1u
-#define SAVE_BYTES 46u
+#define SAVE_BYTES 68u
+#define SAVE_SPECIES_MAX 16u // fixed species slots in the file (table can grow freely)
 
 #define TRIP_CASTS 6u
 #define MAX_ROD_LEVEL 3u
@@ -34,8 +35,8 @@
 
 // Playfield anchors shared by the logic and the renderer (pixels).
 #define WATER_Y 18 // waterline row (boat floats on it)
-#define LURE_DEPTH_MIN 29 // shallowest settled lure depth
-#define LURE_DEPTH_SPAN 8 // extra depth for a full-power cast (29..37)
+#define LURE_DEPTH_MIN 30 // shallowest settled lure depth
+#define LURE_DEPTH_SPAN 14 // extra depth for a full-power cast (30..44)
 #define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
 
 #define SPECIES_COUNT 6u
@@ -176,8 +177,8 @@ typedef struct {
     uint16_t trip_best_cm;
     bool trip_new_best;
 
-    // Cast
-    int32_t power; // 0..1000
+    // Cast (power/rates are fixed-point: milli-units so dt never loses a remainder)
+    int32_t power_milli; // 0..POWER_MAX*1000
     int8_t power_dir; // +1 / -1
     uint8_t cast_zone; // 0 near, 1 mid, 2 far
     bool cast_perfect;
@@ -186,7 +187,7 @@ typedef struct {
     int32_t lure_depth_y; // settled lure depth (px)
     int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
     int32_t sink_ms; // cast lock -> lure settled at depth
-    uint8_t wait_fish_index; // species swimming in toward the lure
+    uint8_t wait_fish_index; // species taking the lure (rolled at bite time)
 
     // Wait
     int32_t wait_ms;
@@ -205,8 +206,8 @@ typedef struct {
     uint8_t fish_index;
     uint16_t fish_cm;
     bool holding; // OK is currently held
-    int32_t tension; // 0..1000
-    int32_t distance; // 0..1000, 0 = landed
+    int32_t tension_milli; // 0..1000*1000
+    int32_t distance_milli; // 1000*1000..0, 0 = landed
     int32_t stamina; // 0..1000
     int32_t snap_hold_ms;
     int32_t slack_ms;
@@ -233,8 +234,9 @@ typedef struct {
     int32_t summary_age_ms;
 
     // Timing / animation / rng
+    int32_t step_accum_ms; // leftover time not yet simulated (fixed-step loop)
     uint32_t rng;
-    uint32_t now_ms; // total simulated time
+    uint32_t now_ms; // total simulated time (wall dt, drives animation)
     uint32_t pending_sfx;
 } GameState;
 
@@ -274,9 +276,15 @@ int32_t game_snap_at(const GameState* state); // tension that breaks the line
 int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
 int32_t game_cast_x(const GameState* state); // landing x for the current power
 int32_t game_lure_y(const GameState* state); // current lure depth in px
+int32_t game_power(const GameState* state); // 0..POWER_MAX display units
+int32_t game_tension(const GameState* state); // 0..1000 display units
+int32_t game_distance(const GameState* state); // 0..1000 display units
 uint8_t game_cast_number(const GameState* state); // 1..TRIP_CASTS for the HUD
 uint32_t game_shop_price(const GameState* state, ShopItem item);
 
+// Save file payload. `generation` orders the two on-disk slots (A/B): a write
+// always targets the slot that is not the newest valid one, so losing power
+// mid-write leaves the previous save intact.
 void save_defaults(SaveData* save);
-size_t save_serialize(const SaveData* save, uint8_t* out);
-bool save_parse(const uint8_t* in, size_t len, SaveData* out);
+size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out);
+bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generation);

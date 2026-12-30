@@ -22,7 +22,8 @@
 #define MAX_FRAME_DT_MS 100u
 #define INPUT_QUEUE_SIZE 8u
 
-#define SAVE_PATH APP_DATA_PATH("save.bin")
+#define SAVE_PATH_A APP_DATA_PATH("save_a.bin")
+#define SAVE_PATH_B APP_DATA_PATH("save_b.bin")
 
 // ---------------------------------------------------------------------------
 // Sound cues (piezo speaker via Notification API)
@@ -175,19 +176,28 @@ static void play_sfx(NotificationApp* notifications, uint32_t sfx) {
 }
 
 // ---------------------------------------------------------------------------
-// Save data on the SD card (46 bytes, checksummed)
+// Save data on the SD card (68 bytes, checksummed, two alternating slots)
+//
+// Every write goes to the slot that is NOT the newest valid one, tagged with
+// generation + 1. If power is lost mid-write, the other slot still holds the
+// previous complete save and wins on the next load.
 // ---------------------------------------------------------------------------
 
-static bool load_save(SaveData* out) {
+typedef struct {
+    uint8_t slot; // 0 = save_a.bin, 1 = save_b.bin (newest valid slot)
+    uint16_t generation;
+} SaveSlot;
+
+static bool read_save_file(const char* path, SaveData* out, uint16_t* generation) {
     Storage* storage = furi_record_open(RECORD_STORAGE);
     File* file = storage_file_alloc(storage);
 
     uint8_t buffer[SAVE_BYTES];
     bool ok = false;
-    if(storage_file_open(file, SAVE_PATH, FSAM_READ, FSOM_OPEN_EXISTING)) {
+    if(storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
         size_t read = storage_file_read(file, buffer, SAVE_BYTES);
         if(read == SAVE_BYTES) {
-            ok = save_parse(buffer, SAVE_BYTES, out);
+            ok = save_parse(buffer, SAVE_BYTES, out, generation);
         }
         storage_file_close(file);
     }
@@ -197,19 +207,54 @@ static bool load_save(SaveData* out) {
     return ok;
 }
 
-static void write_save(const SaveData* save) {
-    Storage* storage = furi_record_open(RECORD_STORAGE);
-    File* file = storage_file_alloc(storage);
+static bool load_save(SaveData* out, SaveSlot* slot) {
+    SaveData a;
+    SaveData b;
+    uint16_t gen_a = 0;
+    uint16_t gen_b = 0;
+    bool ok_a = read_save_file(SAVE_PATH_A, &a, &gen_a);
+    bool ok_b = read_save_file(SAVE_PATH_B, &b, &gen_b);
+
+    // Wrap-safe comparison: the newer generation wins.
+    if(ok_a && (!ok_b || (int16_t)(gen_a - gen_b) >= 0)) {
+        *out = a;
+        slot->slot = 0;
+        slot->generation = gen_a;
+        return true;
+    }
+    if(ok_b) {
+        *out = b;
+        slot->slot = 1;
+        slot->generation = gen_b;
+        return true;
+    }
+    return false;
+}
+
+static bool write_save(const SaveData* save, SaveSlot* slot) {
+    uint8_t target = slot->slot ? 0 : 1; // overwrite the older slot
+    const char* path = target ? SAVE_PATH_B : SAVE_PATH_A;
+    uint16_t generation = (uint16_t)(slot->generation + 1u);
 
     uint8_t buffer[SAVE_BYTES];
-    size_t length = save_serialize(save, buffer);
-    if(storage_file_open(file, SAVE_PATH, FSAM_WRITE, FSOM_CREATE_ALWAYS)) {
-        storage_file_write(file, buffer, length);
-        storage_file_close(file);
-    }
+    size_t length = save_serialize(save, generation, buffer);
 
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    File* file = storage_file_alloc(storage);
+    bool ok = false;
+    if(storage_file_open(file, path, FSAM_WRITE, FSOM_CREATE_ALWAYS)) {
+        size_t written = storage_file_write(file, buffer, length);
+        storage_file_close(file);
+        ok = (written == length);
+    }
     storage_file_free(file);
     furi_record_close(RECORD_STORAGE);
+
+    if(ok) {
+        slot->slot = target;
+        slot->generation = generation;
+    }
+    return ok;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,8 +294,9 @@ int32_t pocket_angler_app(void* p) {
     app->game_mutex = furi_mutex_alloc(FuriMutexTypeNormal);
 
     game_init(&app->game, furi_get_tick());
+    SaveSlot save_slot = {.slot = 1, .generation = 0}; // first write lands in slot A
     SaveData loaded;
-    if(load_save(&loaded)) {
+    if(load_save(&loaded, &save_slot)) {
         app->game.save = loaded;
         app->game.save_dirty = false;
     }
@@ -311,7 +357,7 @@ int32_t pocket_angler_app(void* p) {
                 play_sfx(app->notifications, sfx);
             }
             if(save_dirty) {
-                write_save(&save_snapshot);
+                write_save(&save_snapshot, &save_slot);
             }
             view_port_update(view_port);
 
@@ -331,7 +377,7 @@ int32_t pocket_angler_app(void* p) {
     furi_check(furi_mutex_acquire(app->game_mutex, FuriWaitForever) == FuriStatusOk);
     SaveData final_save = app->game.save;
     furi_mutex_release(app->game_mutex);
-    write_save(&final_save);
+    write_save(&final_save, &save_slot);
 
     notification_message(app->notifications, &sequence_display_backlight_enforce_auto);
     furi_record_close(RECORD_NOTIFICATION);

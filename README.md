@@ -11,9 +11,9 @@ line tension so the line neither snaps nor goes slack.
 ```
   rows  0..6   status line (CAST n/6, COINS)
   rows  7..17  sky + boat on the waterline
-  rows 19..45  transparent water column, fish swimming underneath
-  rows 46..52  seabed
-  rows 53..63  inverted hint bar
+  rows 19..57  transparent water column, fish swimming underneath
+  rows 58..63  seabed
+  rows 52..63  white HUD panel (cast power meter / tension gauge)
 ```
 
 ## Gameplay loop
@@ -57,7 +57,7 @@ src/
   game.h            public state, tunables, species/mode tables, API
   game.c            pure game logic: state machine, cast/sink/wait/fight rules
   render.c          all Canvas drawing (boat, water column, fish, HUD, menus)
-  save.c            save format (46 bytes: 'PANG', version, fields, CRC16)
+  save.c            save format (68 bytes: 'PANG', version, generation, CRC16)
   sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
 tools/gen_sprites.py  regenerate src/sprites.h from ASCII art
 emu/                host simulator + browser hot-reload dev loop (dev only)
@@ -100,8 +100,17 @@ Enter/Space/Z = OK, Esc/Backspace/X = Back.
 
 ## Save data
 
-Stored at `APP_DATA_PATH("save.bin")` (i.e. `/data/pocket_angler/save.bin`):
-46 bytes, magic `PANG`, version, coins, rod/line/bait state, best trip, best
-size, totals, seen-species bitmask, per-species best sizes, CRC16-CCITT.
-Bad magic/version/CRC falls back to defaults. Written on changes (coalesced
-outside the draw/input callbacks) and on exit.
+Stored as two alternating slots, `save_a.bin` and `save_b.bin`, in
+`APP_DATA_PATH` (i.e. `/data/pocket_angler/`). Each 68-byte file holds magic
+`PANG`, version, a `generation` counter, coins, rod/line/bait state, best
+trip, best size, totals, seen-species bitmask, 16 preallocated per-species
+best-size slots and a CRC16-CCITT. A write always overwrites the older slot
+with `generation + 1`, so losing power mid-write leaves the previous save
+intact; on load the newest valid slot wins. The fixed species-slot table means
+adding species to the game never invalidates existing saves, and older file
+versions are migrated rather than rejected.
+
+The simulation uses a fixed 5 ms step with milli-unit accumulators, so fight
+and cast speeds are identical at any frame rate. Saves are written at real
+save points (catch result, shop purchase, sound toggle, trip end, exit), not
+while a cast is in flight.
