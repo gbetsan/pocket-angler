@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pocket Angler · Flipper Zero simulator</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="conn-dot" id="conn-dot" aria-hidden="true"></span>
+        <span class="brand-name">POCKET ANGLER</span>
+        <span class="brand-sub">Flipper Zero · host simulator</span>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite">connecting…</div>
+    </header>
+
+    <section class="stage" aria-label="Flipper Zero display">
+      <div class="bezel">
+        <canvas id="lcd" width="128" height="64" aria-label="Flipper Zero 128x64 monochrome display"></canvas>
+      </div>
+      <div class="overlay" id="overlay" hidden>
+        <div class="overlay-card" role="alert">
+          <h2>Build failed</h2>
+          <pre id="overlay-text"></pre>
+          <p class="overlay-hint">The last good build is still shown. Save a fix to rebuild.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls" aria-label="Controls">
+      <div class="dpad" role="group" aria-label="Flipper buttons">
+        <button class="pbtn up" data-key="up" aria-label="Up">▲</button>
+        <button class="pbtn left" data-key="left" aria-label="Left">◀</button>
+        <button class="pbtn ok" data-key="ok" aria-label="OK">OK</button>
+        <button class="pbtn right" data-key="right" aria-label="Right">▶</button>
+        <button class="pbtn down" data-key="down" aria-label="Down">▼</button>
+      </div>
+      <div class="side-buttons">
+        <button class="pbtn back" data-key="back" aria-label="Back">BACK</button>
+        <div class="actions">
+          <button class="abtn" id="btn-reset" type="button">Restart game</button>
+          <button class="abtn" id="btn-quit" type="button">Stop sim</button>
+          <button class="abtn primary" id="btn-launch" type="button">Run on Flipper</button>
+        </div>
+      </div>
+    </section>
+
+    <pre id="log" class="log" hidden aria-label="ufbt launch output"></pre>
+
+    <footer class="help">
+      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+      <span><kbd>Enter</kbd> / <kbd>Space</kbd> / <kbd>Z</kbd> = OK</span>
+      <span><kbd>Esc</kbd> / <kbd>Backspace</kbd> / <kbd>X</kbd> = Back</span>
+      <span>save a file in <code>src/</code> → auto rebuild &amp; restart</span>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

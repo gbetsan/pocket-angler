@@ -1,0 +1,282 @@
+#pragma once
+
+#include <gui/canvas.h>
+#include <input/input.h>
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// ---------------------------------------------------------------------------
+// Tunables
+// ---------------------------------------------------------------------------
+
+#define SAVE_VERSION 1u
+#define SAVE_BYTES 46u
+
+#define TRIP_CASTS 6u
+#define MAX_ROD_LEVEL 3u
+#define MAX_LINE_LEVEL 3u
+#define BAIT_MAX 5u
+#define BAIT_PRICE 30u
+#define ROD_COST_2 120u
+#define ROD_COST_3 400u
+#define LINE_COST_2 100u
+#define LINE_COST_3 350u
+
+#define POWER_MAX 1000
+#define ZONE_NEAR_END 334
+#define ZONE_MID_END 667
+
+// Fight rules the renderer visualises (tension gauge thresholds, telegraph).
+#define SLACK_TENSION 120
+#define THRASH_WARN_MS 400
+
+// Playfield anchors shared by the logic and the renderer (pixels).
+#define WATER_Y 18 // waterline row (boat floats on it)
+#define LURE_DEPTH_MIN 29 // shallowest settled lure depth
+#define LURE_DEPTH_SPAN 8 // extra depth for a full-power cast (29..37)
+#define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
+
+#define SPECIES_COUNT 6u
+
+typedef struct {
+    const char* name;
+    const char* tagline;
+    bool available;
+} ModeInfo;
+
+// ---------------------------------------------------------------------------
+// Fish species
+// ---------------------------------------------------------------------------
+
+typedef enum {
+    RarityCommon = 0,
+    RarityUncommon,
+    RarityRare,
+    RarityLegendary,
+    RarityCount,
+} Rarity;
+
+typedef struct {
+    const char* name;
+    Rarity rarity;
+    uint16_t base_price; // coins before the size bonus
+    uint16_t cm_mult; // coins per cm
+    uint8_t zone_mask; // bit 0 = near, bit 1 = mid, bit 2 = far
+    uint16_t burst_period_ms; // calm time between bursts
+    uint16_t burst_len_ms; // length of one burst
+    uint16_t burst_strength; // extra tension per second while holding during a burst
+    uint8_t bursts_to_tire; // bursts until the fish stops fighting
+    uint16_t min_cm;
+    uint16_t max_cm;
+} SpeciesInfo;
+
+// ---------------------------------------------------------------------------
+// Persistent save data (serialized with save_serialize / save_parse)
+// ---------------------------------------------------------------------------
+
+typedef struct {
+    uint8_t sound_on;
+    uint8_t rod_level; // 1..MAX_ROD_LEVEL
+    uint8_t line_level; // 1..MAX_LINE_LEVEL
+    uint8_t bait_charges; // 0..BAIT_MAX
+    uint32_t coins;
+    uint32_t best_trip;
+    uint16_t best_cm;
+    uint32_t total_casts;
+    uint32_t total_catches;
+    uint32_t seen_mask; // one bit per species
+    uint16_t species_best_cm[SPECIES_COUNT];
+} SaveData;
+
+// ---------------------------------------------------------------------------
+// Screens and menus
+// ---------------------------------------------------------------------------
+
+typedef enum {
+    ScreenTitle,
+    ScreenModeSelect,
+    ScreenDock,
+    ScreenCast,
+    ScreenWait,
+    ScreenFight,
+    ScreenResult,
+    ScreenSummary,
+} Screen;
+
+typedef enum {
+    ResultCaught,
+    ResultSnap,
+    ResultSlack,
+} ResultKind;
+
+typedef enum {
+    DockTabCast = 0,
+    DockTabShop,
+    DockTabLog,
+    DockTabCount,
+} DockTab;
+
+typedef enum {
+    ShopItemRod = 0,
+    ShopItemLine,
+    ShopItemBait,
+    ShopItemCount,
+} ShopItem;
+
+typedef enum {
+    PauseResume = 0,
+    PauseSound,
+    PauseQuit,
+    PauseCount,
+} PauseItem;
+
+// Sound cues are latched into GameState.pending_sfx; the device glue drains
+// them with game_take_sfx() and plays NotificationSequences.
+typedef enum {
+    GameSfxCast = 1u << 0,
+    GameSfxPerfect = 1u << 1,
+    GameSfxNibble = 1u << 2,
+    GameSfxBite = 1u << 3,
+    GameSfxHook = 1u << 4,
+    GameSfxThrash = 1u << 5,
+    GameSfxLanded = 1u << 6,
+    GameSfxSpecial = 1u << 7,
+    GameSfxSnap = 1u << 8,
+    GameSfxEscape = 1u << 9,
+    GameSfxUi = 1u << 10,
+    GameSfxBuy = 1u << 11,
+    GameSfxDenied = 1u << 12,
+} GameSfx;
+
+// ---------------------------------------------------------------------------
+// Game state
+// ---------------------------------------------------------------------------
+
+typedef struct {
+    SaveData save;
+    bool save_dirty;
+
+    Screen screen;
+    bool paused;
+    uint8_t pause_cursor;
+
+    uint8_t mode_index; // selected game mode on ScreenModeSelect
+    uint8_t dock_tab;
+    uint8_t shop_cursor;
+    uint8_t log_cursor;
+
+    // Trip
+    uint8_t casts_left; // casts still to resolve in this trip
+    uint8_t trip_catches;
+    uint8_t trip_new_species;
+    uint32_t trip_coins;
+    uint32_t trip_score;
+    uint16_t trip_best_cm;
+    bool trip_new_best;
+
+    // Cast
+    int32_t power; // 0..1000
+    int8_t power_dir; // +1 / -1
+    uint8_t cast_zone; // 0 near, 1 mid, 2 far
+    bool cast_perfect;
+    bool easy_first; // first catch of a save: common fish, no bursts
+    int32_t float_x; // where the lure lands (px)
+    int32_t lure_depth_y; // settled lure depth (px)
+    int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
+    int32_t sink_ms; // cast lock -> lure settled at depth
+    uint8_t wait_fish_index; // species swimming in toward the lure
+
+    // Wait
+    int32_t wait_ms;
+    int32_t wait_delay_ms;
+    uint8_t nibbles_left;
+    int32_t nibble_gap_ms;
+    int32_t nibble_timer_ms;
+    int32_t nibble_anim_ms;
+    int32_t nibble_window_ms;
+    bool quiet_mode;
+    bool biting;
+    int32_t bite_age_ms;
+    int32_t bite_window_ms;
+
+    // Fight
+    uint8_t fish_index;
+    uint16_t fish_cm;
+    bool holding; // OK is currently held
+    int32_t tension; // 0..1000
+    int32_t distance; // 0..1000, 0 = landed
+    int32_t stamina; // 0..1000
+    int32_t snap_hold_ms;
+    int32_t slack_ms;
+    bool bursting;
+    bool telegraph;
+    bool telegraph_cued;
+    int32_t burst_phase_ms;
+    int32_t burst_period_ms;
+    int32_t burst_len_ms;
+    int32_t burst_strength;
+    uint8_t bursts_left;
+    uint8_t bursts_total;
+
+    // Result card
+    ResultKind result_kind;
+    uint8_t result_fish;
+    uint16_t result_cm;
+    uint32_t result_coins;
+    bool result_new_species;
+    bool result_perfect;
+    int32_t result_age_ms;
+
+    // Summary
+    int32_t summary_age_ms;
+
+    // Timing / animation / rng
+    uint32_t rng;
+    uint32_t now_ms; // total simulated time
+    uint32_t pending_sfx;
+} GameState;
+
+// ---------------------------------------------------------------------------
+// API used by main.c and emu/sim
+// ---------------------------------------------------------------------------
+
+// Set up a fresh state with default save data. `seed` only needs to differ
+// between runs.
+void game_init(GameState* state, uint32_t seed);
+
+// Advance the simulation by dt_ms milliseconds.
+void game_update(GameState* state, uint32_t dt_ms);
+
+// Feed a button press (pressed = true) or release (pressed = false).
+// Returns true when the app should exit (Back on the title screen).
+bool game_on_input(GameState* state, InputKey key, bool pressed);
+
+// Render the whole 128x64 screen.
+void game_draw(Canvas* canvas, const GameState* state);
+
+// Return and clear the pending sound cue bitmask (GameSfx flags).
+uint32_t game_take_sfx(GameState* state);
+
+// ---------------------------------------------------------------------------
+// Lookup + save helpers (pure, usable from the device glue and renderer)
+// ---------------------------------------------------------------------------
+
+const SpeciesInfo* game_species(uint8_t index);
+const char* game_rarity_name(Rarity rarity);
+
+uint8_t game_mode_count(void);
+const ModeInfo* game_mode_info(uint8_t index);
+
+// Derived rules the renderer displays.
+int32_t game_snap_at(const GameState* state); // tension that breaks the line
+int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
+int32_t game_cast_x(const GameState* state); // landing x for the current power
+int32_t game_lure_y(const GameState* state); // current lure depth in px
+uint8_t game_cast_number(const GameState* state); // 1..TRIP_CASTS for the HUD
+uint32_t game_shop_price(const GameState* state, ShopItem item);
+
+void save_defaults(SaveData* save);
+size_t save_serialize(const SaveData* save, uint8_t* out);
+bool save_parse(const uint8_t* in, size_t len, SaveData* out);

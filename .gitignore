@@ -1,0 +1,15 @@
+# ufbt / build artifacts
+.ufbt/
+build/
+dist/
+.vscode/
+*.fap
+*.elf
+*.map
+*.o
+*.d
+
+# local dev environment
+.venv/
+__pycache__/
+.DS_Store

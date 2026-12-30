@@ -1,0 +1,107 @@
+# Pocket Angler
+
+A tiny fishing game for the **Flipper Zero** (128×64, 1-bit), inspired by *Cast & Chill*.
+
+You sit in a boat on the surface and watch a transparent water column: fish swim
+underneath at different depths. You cast a lure with the power meter, watch it
+fly out and sink, wait for a fish to swim in and nibble, strike on the bite, and
+then fight the fish in — hold **OK** to reel, let go when it thrashes — managing
+line tension so the line neither snaps nor goes slack.
+
+```
+  rows  0..6   status line (CAST n/6, COINS)
+  rows  7..17  sky + boat on the waterline
+  rows 19..45  transparent water column, fish swimming underneath
+  rows 46..52  seabed
+  rows 53..63  inverted hint bar
+```
+
+## Gameplay loop
+
+1. **Title → Mode select → Dock.** Choose a mode (`OPEN WATER` is playable;
+   `DEEP SEA` and `RIVER` are placeholders for later). The dock has three tabs:
+   **CAST** (start a trip), **SHOP** (upgrades), **LOG** (species caught).
+2. **Cast** — the power meter sweeps across three zones (near / mid / far) with
+   a sweet spot each. **OK** locks the cast; a perfect cast gives +1 luck and
+   +10% coins. The dotted arc previews where the lure will land.
+3. **Wait** — the lure flies out, splashes and sinks to its depth. Fish swim in
+   the column; one rolls in toward the lure, hovers, nibbles, then takes it.
+   **OK** on the bite (`!` badge) hooks the fish. Striking a nibble spooks it
+   (loses a bait charge, quiet spot); **OK** with nothing near reels back to
+   the cast screen without spending the cast.
+4. **Fight** — hold **OK** to reel; release to let the tension drop. The fish
+   runs in telegraphed bursts (`THRASH! LET GO`): holding through a run spikes
+   tension and lets it strip line; letting it run costs some line but keeps it
+   on. The gauge shows a slack threshold (<120 for 1.5 s pops the hook) and the
+   snap threshold (line breaks if tension stays at/above it for 350 ms). Fish
+   sprite runs, dives, turns and flips as it fights; the rod bends under load.
+5. **Result → Summary.** Catches auto-sell for coins (`base + cm × mult`,
+   +10% perfect cast). Trip score adds bonuses for perfect casts, new species
+   and personal-best sizes. A trip is 6 casts; Back on the summary goes to dock.
+6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
+   threshold) and Bait (5 charges: faster bites, +1 luck).
+
+Controls: **OK** = cast / strike / hold to reel; **Back** = pause overlay
+(Resume, Sound on/off, Quit to dock) during play, exit on the title. Left/Right
+switch dock tabs and modes; Up/Down browse shop and log.
+
+## Repository layout
+
+```
+application.fam     FAP manifest (appid pocket_angler, sources src/*.c*, icon)
+Makefile            build / launch / dev / smoke / sprites / clean
+icon.png            10x10 launcher icon
+src/
+  main.c            Flipper glue: ViewPort, 30 Hz-ish frame loop, input queue,
+                    Storage save/load, Notification sound sequences, backlight
+  game.h            public state, tunables, species/mode tables, API
+  game.c            pure game logic: state machine, cast/sink/wait/fight rules
+  render.c          all Canvas drawing (boat, water column, fish, HUD, menus)
+  save.c            save format (46 bytes: 'PANG', version, fields, CRC16)
+  sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
+tools/gen_sprites.py  regenerate src/sprites.h from ASCII art
+emu/                host simulator + browser hot-reload dev loop (dev only)
+docs/               research notes (see below)
+```
+
+The pure game modules (`game.c`, `render.c`, `save.c`) have no Flipper
+dependencies - only `Canvas`/`InputKey` from the SDK headers - so the same code
+runs on device and in the host emulator.
+
+## Quickstart
+
+Prerequisites: `ufbt` in `.venv/` (or on `PATH`) for device builds; `clang`,
+`make` and `node ≥ 18` for the emulator; `python3` only to regenerate sprites.
+
+```bash
+make dev      # build + run the browser emulator at http://127.0.0.1:5173/
+make smoke    # headless emulator smoke test (60 frames, writes emu/build/smoke.pbm)
+make build    # ufbt build -> dist/pocket_angler.fap
+make launch   # ufbt launch onto a connected Flipper
+make sprites  # regenerate src/sprites.h
+```
+
+The emulator (see `emu/README.md`) compiles `src/` with the system `clang`
+against a small SDK shim with the firmware's vendored u8g2 fonts (pixel-exact),
+streams the 1024-byte framebuffer to the browser at 60 Hz and rebuilds /
+restarts the sim whenever a file in `src/` is saved. Keyboard: arrows or WASD,
+Enter/Space/Z = OK, Esc/Backspace/X = Back.
+
+## Modes & roadmap
+
+- The mode selector is in place; only `OPEN WATER` is playable today.
+- RPG elements (gear, progression, quests) are planned for later - the save
+  format, shop and log already provide hooks for them.
+- `docs/` holds the research that shaped the design:
+  - `fishing-game-ideas.md` - concept and Cast & Chill mechanics analysis
+  - `flipper-display-spec.md` - display/refresh/font constraints
+  - `browser-hot-reload-emulation.md` - emulator approach
+  - `ui-design-ideas.md` - UI mockups (reference only; not implemented)
+
+## Save data
+
+Stored at `APP_DATA_PATH("save.bin")` (i.e. `/data/pocket_angler/save.bin`):
+46 bytes, magic `PANG`, version, coins, rod/line/bait state, best trip, best
+size, totals, seen-species bitmask, per-species best sizes, CRC16-CCITT.
+Bad magic/version/CRC falls back to defaults. Written on changes (coalesced
+outside the draw/input callbacks) and on exit.
