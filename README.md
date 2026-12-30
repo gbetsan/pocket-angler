@@ -37,9 +37,11 @@ it and resets the rod for the next cast.
    more power is loaded. Release **OK** to cast. The dotted arc and waterline
    marker preview where the lure will land; the three posts on the waterline
    mark the near / mid / far sweet spots. The cast is always measured from the
-   boat's rod tip, so it goes wherever the boat is (clamped at the world's
-   right edge). Releasing inside a sweet-spot window
-   (marker turns into a solid target) gives +1 luck and +10% coins.
+   boat's rod tip **on the side the boat faces** — facing right the lure lands
+   `rod tip + 10..70`, facing left it lands `rod tip - 10..70` — so it goes
+   wherever the boat is and clamps inside the world at either end. Releasing
+   inside a sweet-spot window (marker turns into a solid target) gives +1 luck
+   and +10% coins.
 3. **Wait — lure & fish** — the water around the camera holds 5 real fish at a
    time, each with a species, size, depth band and swimming direction. They
    swim in from the camera edges, cruise their habitat depth, and leave off
@@ -224,9 +226,23 @@ and **OK** act on the species cards only.
 
 The play field is 384 px wide (3 screens); the camera follows the boat and
 clamps at the world ends, so at the left/right ends the boat rides across the
-screen. **Left/Right** row at 22 px/s with a short ramp — on the cast, wait
-and retrieve screens (not in a fight: the boat is anchored). Rowing with the
-lure out drags it behind the boat on the line.
+screen (hull left edge 8..100). **Left/Right** row at 22 px/s with a short ramp
+— on the cast, wait and retrieve screens (not in a fight: the boat is
+anchored). Rowing with the lure out drags it behind the boat on the line.
+
+**Facing & turning around.** The boat faces its direction of travel: on the
+cast screen holding the opposite row key for 150 ms turns it around (a short
+tap does not); a small bow splash plays while it turns. Facing right the
+angler sits on the left of the hull and the rod points right; facing left the
+hull, angler, rod and wake are mirrored (angler on the right, rod pointing
+left) and the cast, sweet-spot posts, line and rope all go to the left side.
+The look only flips while the rod is free — once a cast is out (wait, retrieve,
+fight) the boat keeps its cast facing and backs up rather than turning. A
+fresh game faces right. At each world end a stone quay (a 6-px bank with a
+mooring post) scrolls in at world x 0..5 and 378..383 so the boat visibly
+arrives somewhere after the camera has stopped; the home water (x 0..128)
+only shows the left bank at its very edge. Rowing with the lure out drags it
+behind the boat on the line, on the stern side of the current facing.
 
 Four static landmarks sit at fixed world x and scroll with the camera; while
 the lure is in the water inside a landmark's x-range the species weight roll
