@@ -9,11 +9,13 @@
 void draw_status(Canvas* canvas, const char* left, const char* right) {
     canvas_set_color(canvas, ColorBlack);
     canvas_set_font(canvas, FontSecondary);
+    // AlignTop adds the 8 px FontSecondary ascent; y = -1 puts the 7 px glyph
+    // ink in rows 0..6 as required by the playfield layout.
     if(left && left[0]) {
-        canvas_draw_str_aligned(canvas, 4, 0, AlignLeft, AlignTop, left);
+        canvas_draw_str_aligned(canvas, 4, -1, AlignLeft, AlignTop, left);
     }
     if(right && right[0]) {
-        canvas_draw_str_aligned(canvas, SCREEN_W - 4, 0, AlignRight, AlignTop, right);
+        canvas_draw_str_aligned(canvas, SCREEN_W - 4, -1, AlignRight, AlignTop, right);
     }
 }
 
@@ -37,7 +39,7 @@ void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t
         for(int32_t x = -36; x < SCREEN_W; x += 36) {
             int32_t x0 = x + 36 - phase;
             int32_t x1 = x0 + 5 + row;
-            if(x1 < 0 || x0 > SCREEN_W) continue;
+            if(x1 < 0 || x0 >= SCREEN_W) continue;
             if(x0 < 0) x0 = 0;
             if(x1 > SCREEN_W - 1) x1 = SCREEN_W - 1;
             canvas_draw_line(canvas, x0, y, x1, y);
@@ -231,8 +233,8 @@ void draw_line_rope(
     int32_t px = tip_x;
     int32_t py = tip_y;
     for(int32_t i = 1; i + 1 < (int32_t)LINE_NODES; i++) {
-        int32_t nx = (state->line_x_milli[i] + 500) / 1000;
-        int32_t ny = (state->line_y_milli[i] + 500) / 1000;
+        int32_t nx = (int32_t)(((int64_t)state->line_x_milli[i] + 500) / 1000);
+        int32_t ny = (int32_t)(((int64_t)state->line_y_milli[i] + 500) / 1000);
         canvas_draw_line(canvas, px, py, nx, ny);
         px = nx;
         py = ny;
@@ -298,8 +300,8 @@ void draw_fish_population(
     for(uint8_t i = 0; i < MAX_FISH; i++) {
         const Fish* f = &state->fish[i];
         if(!f->active || f->state == FishHooked) continue;
-        int32_t tx = (f->x_milli + 500) / 1000 - 6;
-        int32_t ty = (f->y_milli + 500) / 1000 - 2;
+        int32_t tx = (int32_t)(((int64_t)f->x_milli + 500) / 1000) - 6;
+        int32_t ty = (int32_t)(((int64_t)f->y_milli + 500) / 1000) - 2;
         if(title_water) {
             ty = 32 + ((ty - (WATER_Y + 2)) * 20) / 31;
             if(ty < 32) ty = 32;
