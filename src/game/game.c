@@ -107,9 +107,29 @@ static void boat_update(GameState* state, int32_t dt) {
 static void enter_cast(GameState* state);
 static void enter_retrieve(GameState* state);
 
+// Legacy saves: a v2 migration derives its seed in save_parse with
+// loot_seed_derived = 1 (save_parse has no access to GameState.save_dirty),
+// and an old v3 file with loot_seed == 0 is left at 0. Either way the first
+// update/input derives (if 0) and raises save_dirty so the seed is written
+// back. Also handles any state assigned a zero seed directly.
+static void loot_seed_sync(GameState* state) {
+    if(state->save.loot_seed == 0) {
+        state->save.loot_seed = save_loot_seed_derive(&state->save);
+        state->save.loot_seed_derived = 0;
+        state->save_dirty = true;
+    } else if(state->save.loot_seed_derived != 0) {
+        state->save.loot_seed_derived = 0;
+        state->save_dirty = true;
+    }
+}
+
 void game_init(GameState* state, uint32_t seed) {
     memset(state, 0, sizeof(*state));
     save_defaults(&state->save);
+    // Fresh saves get a nonzero seabed layout seed derived from the game seed.
+    uint16_t loot_seed = (uint16_t)((seed >> 8) ^ 0x5A5Au);
+    if(loot_seed == 0) loot_seed = (uint16_t)0x5A5Bu;
+    state->save.loot_seed = loot_seed;
     state->rng = seed != 0 ? seed : 0x9E3779B9u;
     state->screen = ScreenTitle;
     state->mode_index = 0;
@@ -157,6 +177,8 @@ static void enter_cast(GameState* state) {
     state->result_drop.kind = LootNone;
     state->result_drop.id = 0;
     state->result_drop.amount = 0;
+    state->result_trinket = 0;
+    state->result_trinket_new = false;
     fish_calm_down(state);
 }
 
@@ -222,7 +244,22 @@ void advance_after_cast(GameState* state) {
 }
 
 static void result_continue(GameState* state) {
-    if(state->result_kind == ResultCaught || state->result_kind == ResultLoot) {
+    // A fish catch whose landing roll yielded a trinket shows the catch card
+    // first, then its rarity card on the first OK. The cast is NOT advanced
+    // yet: the next OK on ResultTrinket advances it. result_kind no longer
+    // being ResultCaught is what stops the card repeating.
+    if(state->result_kind == ResultCaught && state->result_drop.kind == LootTrinket) {
+        state->result_kind = ResultTrinket;
+        state->result_trinket = state->result_drop.id;
+        // result_trinket_new was recorded at roll time (land_fish / drop).
+        state->result_age_ms = 0;
+        state->holding = false;
+        state->pay_line = false;
+        state->screen = ScreenResult;
+        return;
+    }
+    if(state->result_kind == ResultCaught || state->result_kind == ResultLoot ||
+       state->result_kind == ResultTrinket) {
         // The fish/snag is landed at the boat, so the lure came in with it: the
         // cast is over and the rod resets for the next cast (or the summary).
         advance_after_cast(state);
@@ -232,7 +269,7 @@ static void result_continue(GameState* state) {
 }
 
 // ---------------------------------------------------------------------------
-// Seafloor snags (lure bottomed over a SNAG_SPOTS range; a tug hooks it)
+// Seafloor snags (lure bottomed over a PRESENT per-save snag; a tug hooks it)
 // ---------------------------------------------------------------------------
 
 // Try to hook a snag on a tug (Down tap or early-reel OK) while the lure is
@@ -264,8 +301,9 @@ static bool snag_try_hook(GameState* state, bool holding_ok) {
 }
 
 // The lure reached the rod tip while hauling a snag: pay it, fill the result
-// card (no fish) and show ScreenResult. A repeat river-bottle haul still
-// resolves (LootNone, 0 coins). Snags never call the bounty board.
+// card (no fish) and show ScreenResult. A crate that yields a trinket opens
+// the trinket rarity card directly; other snags use ResultLoot. Snags never
+// call the bounty board.
 void snag_resolve(GameState* state) {
     if(state->snag_hooked == 0) return;
     uint8_t id = (uint8_t)(state->snag_hooked - 1);
@@ -274,13 +312,26 @@ void snag_resolve(GameState* state) {
     state->result_drop.kind = LootNone;
     state->result_drop.id = 0;
     state->result_drop.amount = 0;
+    state->result_trinket = 0;
+    state->result_trinket_new = false;
     LootDrop drop = {LootNone, 0, 0};
     loot_snag_apply(state, (SnagId)id, &drop); // sets result_drop to the final drop
     uint32_t coins = drop.kind == LootSnag ? (uint32_t)drop.amount : 0u;
     state->trip_coins += coins;
     state->trip_score += coins;
 
-    state->result_kind = ResultLoot;
+    // A crate that yielded a trinket shows the trinket rarity card directly;
+    // the crate coins are still credited (and kept in result_coins for
+    // bookkeeping). Other crates (no bonus / lure / bait) keep ResultLoot.
+    if(state->result_drop.kind == LootTrinket) {
+        state->result_kind = ResultTrinket;
+        state->result_trinket = state->result_drop.id;
+        // result_trinket_new was set by loot_snag_apply's trinket grant.
+        state->result_drop.amount = 1; // {LootTrinket, id, 1} per the contract
+    } else {
+        state->result_kind = ResultLoot;
+        state->result_trinket_new = false;
+    }
     // Carry the snag id in result_fish: loot_snag_apply() overwrites
     // result_drop with a crate's bonus item, so the card needs the primary
     // snag identity here (draw_snag_card falls back to result_fish).
@@ -538,6 +589,7 @@ static void sim_step(GameState* state, int32_t dt) {
 void game_update(GameState* state, uint32_t dt_ms) {
     if(dt_ms == 0) return;
     if(dt_ms > MAX_STEP_MS) dt_ms = MAX_STEP_MS;
+    loot_seed_sync(state);
     state->now_ms += dt_ms;
 
     if(state->mode_wipe_ms > 0) {
@@ -942,6 +994,7 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
 }
 
 bool game_on_input(GameState* state, InputKey key, bool pressed) {
+    loot_seed_sync(state);
     // A row key release always stops rowing, whichever screen delivered it
     // (the press is only latched on the play screens, see play_on_key).
     if(!pressed) {

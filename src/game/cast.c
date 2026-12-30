@@ -338,6 +338,8 @@ void cast_lock(GameState* state) {
     state->result_drop.kind = LootNone;
     state->result_drop.id = 0;
     state->result_drop.amount = 0;
+    state->result_trinket = 0;
+    state->result_trinket_new = false;
     queue_sfx(state, GameSfxCast);
     if(state->cast_perfect) queue_sfx(state, GameSfxPerfect);
     enter_wait(state); // sets ScreenWait and re-lays the line from the rod tip

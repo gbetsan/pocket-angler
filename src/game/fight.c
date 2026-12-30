@@ -212,6 +212,8 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_drop.kind = LootNone;
     state->result_drop.id = 0;
     state->result_drop.amount = 0;
+    state->result_trinket = 0;
+    state->result_trinket_new = false;
     fish_on_escaped(state);
     queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
     finish_cast(state);
@@ -272,8 +274,13 @@ static void land_fish(GameState* state) {
     state->result_big = big;
     state->result_zone =
         state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;
+    state->result_trinket = 0;
+    state->result_trinket_new = false;
 
     // Catch drop roll (one d100 draw; advances rng and may mark save_dirty).
+    // drop_trinket sets state->result_trinket_new when a trinket is granted;
+    // for LootTrinket the catch card shows first and result_continue switches
+    // to the ResultTrinket rarity card on the next OK.
     LootDrop drop;
     if(loot_roll_catch(state, state->result_fish, state->result_cm, state->result_big, &drop)) {
         state->result_drop = drop;

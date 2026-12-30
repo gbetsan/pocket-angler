@@ -37,6 +37,8 @@ _Static_assert(SPECIES_COUNT <= 8, "trophy mask is 8 bits");
 #define SAVE_SNAGS_OFFSET (SAVE_TRINKET_EQ_OFFSET + 1u) // 67
 #define SAVE_TROPHIES_OFFSET (SAVE_SNAGS_OFFSET + 1u) // 68
 #define SAVE_BAIT_SEL_OFFSET (SAVE_TROPHIES_OFFSET + 1u) // 69
+// 70..77 reserved; bytes 70..71 now hold the per-save seabed loot seed (u16).
+#define SAVE_LOOT_SEED_OFFSET 70u
 
 #define SAVE_CRC_OFFSET (SAVE_BYTES - 2u)
 #define SAVE_V2_BYTES 68u
@@ -51,6 +53,7 @@ _Static_assert(
     SAVE_BYTES >= SAVE_CAUGHT_OFFSET + SAVE_SPECIES_MAX * 2u + 2u,
     "SAVE_BYTES too small");
 _Static_assert(SAVE_BAIT_SEL_OFFSET + 1u <= SAVE_CRC_OFFSET, "loot block overlaps the CRC");
+_Static_assert(SAVE_LOOT_SEED_OFFSET + 2u <= SAVE_CRC_OFFSET, "loot seed overlaps the CRC");
 
 static uint16_t crc16_ccitt(const uint8_t* data, size_t len) {
     uint16_t crc = 0xFFFFu;
@@ -94,6 +97,29 @@ static uint8_t clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
     return v;
 }
 
+static uint32_t loot_mix32(uint32_t h) {
+    h ^= h >> 16;
+    h *= 0x7FEB352Du;
+    h ^= h >> 15;
+    h *= 0x846CA68Bu;
+    h ^= h >> 16;
+    return h;
+}
+
+uint16_t save_loot_seed_derive(const SaveData* save) {
+    uint32_t h = 0x9E3779B9u;
+    if(save != NULL) {
+        h = loot_mix32(h ^ save->coins);
+        h = loot_mix32(h ^ save->total_casts);
+        h = loot_mix32(h ^ save->total_catches);
+        h = loot_mix32(h ^ save->seen_mask);
+    } else {
+        h = loot_mix32(h);
+    }
+    uint16_t seed = (uint16_t)(h ^ (h >> 16));
+    return seed != 0 ? seed : (uint16_t)0xA5A5u;
+}
+
 // ---------------------------------------------------------------------------
 // Save data (serialized by hand: 80 bytes, little-endian, CRC-16 at the end)
 //
@@ -121,7 +147,8 @@ static uint8_t clamp_u8(uint8_t v, uint8_t lo, uint8_t hi) {
 // 67      snags_mask                          (v3; bit per SnagId found)
 // 68      trophies_mask                       (v3; bit per species mounted)
 // 69      bait_selected                       (v3; BaitId)
-// 70..77  reserved (0)
+// 70..71  loot_seed                           (v3; u16, nonzero seabed seed)
+// 72..77  reserved (0)
 // 78..79  crc16 over bytes 0..77
 //
 // A v1/v2 file is still 68 bytes with its CRC at 66..67; save_parse accepts
@@ -137,6 +164,10 @@ void save_defaults(SaveData* save) {
     save->lures_mask = (uint8_t)(1u << LureFloat);
     save->lure_selected = LureFloat;
     save->trinket_equipped = NO_TRINKET;
+    // loot_seed starts 0 (save_defaults is the zero state); game_init derives
+    // a fresh nonzero seed, and save_parse derives one for legacy saves.
+    save->loot_seed = 0;
+    save->loot_seed_derived = 0;
 }
 
 size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out) {
@@ -174,6 +205,7 @@ size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out) {
     out[SAVE_SNAGS_OFFSET] = (uint8_t)(save->snags_mask & SNAG_MASK);
     out[SAVE_TROPHIES_OFFSET] = (uint8_t)(save->trophies_mask & TROPHY_MASK);
     out[SAVE_BAIT_SEL_OFFSET] = save->bait_selected;
+    put_u16(out + SAVE_LOOT_SEED_OFFSET, save->loot_seed);
     put_u16(out + SAVE_CRC_OFFSET, crc16_ccitt(out, SAVE_CRC_OFFSET));
     return SAVE_BYTES;
 }
@@ -240,6 +272,20 @@ bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generati
     if(save.trinket_equipped >= TrinketCount ||
        (save.trinkets_mask & (uint16_t)(1u << save.trinket_equipped)) == 0) {
         save.trinket_equipped = NO_TRINKET;
+    }
+
+    // v3 loot seed at bytes 70..71. A v1/v2 save has no loot block: derive a
+    // deterministic nonzero seed from the counters read above and flag
+    // loot_seed_derived so game_update / game_on_input raises save_dirty.
+    // A v3 file with 0 at bytes 70..71 (written before the seed existed) is
+    // left as 0 here (so a zero seed round-trips byte-comparably); the same
+    // lazy derivation in game.c fills it in and sets save_dirty on first use.
+    if(version < 3) {
+        save.loot_seed = save_loot_seed_derive(&save);
+        save.loot_seed_derived = 1;
+    } else {
+        save.loot_seed = get_u16(in + SAVE_LOOT_SEED_OFFSET);
+        save.loot_seed_derived = 0;
     }
 
     *out = save;

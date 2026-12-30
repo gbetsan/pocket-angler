@@ -24,9 +24,14 @@
 typedef struct {
     const char* name; // short uppercase label (fits the 3x5 / 5x7 UI fonts)
     const char* desc; // one-line effect
+    Rarity rarity; // Rare for the six utility trinkets, Legendary for FEATHER/BLOOD HOOK
 } TrinketInfo;
 
 extern const TrinketInfo TRINKETS[TrinketCount];
+
+// Trinket table accessor (NULL for an invalid id). TRINKETS[id].rarity is the
+// rarity shown on the rarity card (game_rarity_name() gives the label).
+const TrinketInfo* game_trinket_info(uint8_t id);
 
 typedef struct {
     const char* name;
@@ -57,11 +62,11 @@ typedef struct {
 
 extern const SnagInfo SNAGS[SnagCount];
 
-// Fixed seafloor snag spots (world x, px, inclusive; one per SnagId). Snags do
-// NOT bite: the player hooks one by bottoming the lure over the spot and
-// tugging it. The renderer draws the object at the spot on the seabed.
+// LEGACY (deprecated, kept only so old render code compiles): the per-type
+// placement SLOTS, not fixed spots. The real placement is random per save via
+// loot_snag_present() / loot_snag_x(); the renderer should use those two.
 typedef struct {
-    int16_t x0;
+    int16_t x0; // slot bounds (inclusive)
     int16_t x1;
     uint8_t id; // SnagId
 } SnagSpot;
@@ -83,9 +88,31 @@ extern const SnagSpot SNAG_SPOTS[SnagCount];
 #define BAIT_DROP_MAX 3u
 
 // Sunken crate bonus item chances (percent), rolled when the crate is struck.
-#define CRATE_TRINKET_PCT 15
+// Crates are the trinket source: 60% trinket, 5% lure, 20% bait, 15% nothing.
+#define CRATE_TRINKET_PCT 60
 #define CRATE_LURE_PCT 5
-#define CRATE_BAIT_PCT 40
+#define CRATE_BAIT_PCT 20
+
+// Random per-save seafloor placement (pure functions of save.loot_seed and
+// save.snags_mask; never consume rng). Presence chance per type (percent):
+// CRATE 50 (not every game), BOOT 85, CAN 80, BOTTLE 65. If none of
+// BOOT/CAN/BOTTLE rolls present, BOOT is forced present so every save always
+// has at least one non-crate snag.
+#define SNAG_PRESENT_PCT_BOOT 85u
+#define SNAG_PRESENT_PCT_CAN 80u
+#define SNAG_PRESENT_PCT_BOTTLE 65u
+#define SNAG_PRESENT_PCT_CRATE 50u
+// Placement slots (world x centre ranges, inclusive): crate sits furthest out.
+#define SNAG_SLOT_BOOT_X0 56
+#define SNAG_SLOT_BOOT_X1 120
+#define SNAG_SLOT_CAN_X0 130
+#define SNAG_SLOT_CAN_X1 200
+#define SNAG_SLOT_BOTTLE_X0 210
+#define SNAG_SLOT_BOTTLE_X1 270
+#define SNAG_SLOT_CRATE_X0 280
+#define SNAG_SLOT_CRATE_X1 340
+// Half-width (px) of the tug hit window around a snag's world x centre.
+#define SNAG_HIT_HALF_W 6
 
 // ---------------------------------------------------------------------------
 // Selection / collection accessors
@@ -137,23 +164,41 @@ bool loot_roll_catch(
     bool big,
     LootDrop* out);
 
-// True when the lure at (world_x, lure_y) (whole px, the same coordinates as
-// game_lure_x/game_lure_y and cast.c) is inside a seafloor SnagSpot and deep
-// enough (lure_y >= SNAG_MIN_LURE_Y and <= LURE_Y_MAX). `out` receives the
-// spot's SnagId. Pure/geometric: no rng draw, and the state of the collection
-// does not hide a spot (snags are refillable loot; the caller enforces "at
-// most once per cast" and the bottle's once-per-save rule is in
-// loot_snag_apply).
+// Random per-save seafloor placement. Both are PURE functions of
+// (save.loot_seed, save.snags_mask): no rng draw, no mutation.
+//
+// loot_snag_present: false when the snags_mask bit is set (hauled = gone
+// forever, no refill) or the type's presence roll is absent. The presence
+// rolls come from hashing loot_seed with a per-type salt; CRATE ~50%, BOOT
+// ~85%, CAN ~80%, BOTTLE ~65%. If none of BOOT/CAN/BOTTLE is present, BOOT
+// is forced present (every save has at least one non-crate snag).
+bool loot_snag_present(const GameState* state, uint8_t id);
+
+// loot_snag_x: world x centre for a snag type, hashed from loot_seed inside
+// its slot (BOOT 56..120, CAN 130..200, BOTTLE 210..270, CRATE 280..340) so
+// types never overlap and the crate sits furthest out. Valid for every id.
+int16_t loot_snag_x(const GameState* state, uint8_t id);
+
+// Count of currently present (not yet hauled) snags for this save.
+uint8_t loot_snag_count(const GameState* state);
+
+// True when the lure at (world_x, lure_y) (whole px, same coordinates as
+// game_lure_x/game_lure_y) is within SNAG_HIT_HALF_W of a PRESENT snag's
+// loot_snag_x and deep enough (SNAG_MIN_LURE_Y <= lure_y <= LURE_Y_MAX).
+// `out` receives the snag id. Pure/geometric: no rng; hauled snags (mask bit)
+// are skipped, so a hauled snag can never be hooked again.
 bool loot_snag_at(const GameState* state, int32_t world_x, int32_t lure_y, SnagId* out);
 
 // Resolve a snag the player has tugged free (L calls this once the lure is
 // hauled): pays coins in [coins_min, coins_max] (rng, inclusive) into
 // save.coins, sets the snags_mask bit and save_dirty, and always fills `out`
-// with the result-card drop {LootSnag, id, coins}. A sunken crate also rolls
-// its bonus item (CRATE_*_PCT): when that succeeds the function returns true,
-// the bonus is granted to the save, and state->result_drop is replaced with
-// the bonus item (the snag itself is still in `out`). Returns false when
-// there is no bonus item. The river bottle is one per save: calling it again
-// after its snags_mask bit is set returns false with out = {LootNone,0,0} and
-// pays nothing. Out-of-range ids produce LootNone and no payment.
+// with the result-card drop {LootSnag, id, coins}. A snag whose mask bit is
+// already set (already hauled) produces {LootNone,0,0}, pays nothing and
+// returns false. A sunken crate also rolls its bonus item (CRATE_*_PCT: 60%
+// trinket, 5% lure, 20% bait, 15% nothing): when that succeeds the function
+// returns true, the bonus is granted to the save, and state->result_drop is
+// replaced with the bonus item (the snag itself is still in `out`). Whenever
+// a trinket is granted (here or in loot_roll_catch) state->result_trinket_new
+// is set to true for the rarity card. Out-of-range ids produce LootNone and
+// no payment.
 bool loot_snag_apply(GameState* state, SnagId id, LootDrop* out);

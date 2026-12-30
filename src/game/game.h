@@ -248,8 +248,12 @@ typedef struct {
     uint8_t lure_selected; // LureId
     uint16_t trinkets_mask; // bit per TrinketId found/owned
     uint8_t trinket_equipped; // TrinketId or NO_TRINKET
-    uint8_t snags_mask; // bit per SnagId found
+    uint8_t snags_mask; // bit per SnagId hauled (01 bit = gone forever)
     uint8_t trophies_mask; // bit per species with a mounted big fish
+    // --- loot-redesign: per-save random seabed layout (file bytes 70..71) ----
+    uint16_t loot_seed; // nonzero seed; placement is a pure function of it
+    uint8_t loot_seed_derived; // RAM only: save_parse derived it from 0 (needs save_dirty)
+    // -------------------------------------------------------------------------
 } SaveData;
 
 // ---------------------------------------------------------------------------
@@ -311,6 +315,7 @@ typedef enum {
     ResultSnap,
     ResultSlack,
     ResultLoot, // hauled a seafloor snag (no fish)
+    ResultTrinket, // trinket rarity card (LAST value; U codes against it)
 } ResultKind;
 
 typedef enum {
@@ -522,6 +527,12 @@ typedef struct {
     uint8_t snag_hooked;
     uint8_t snag_used; // 1 once this cast has hooked a seafloor snag
     uint16_t loot_anim_ms;
+    // >>> loot-redesign block (agent/loot2-logic; merge, do not reorder) ------
+    // ResultTrinket card: which TrinketId to show and whether it was new when
+    // granted (set by drop_trinket via state->result_trinket_new at roll time).
+    uint8_t result_trinket; // TrinketId shown on the ResultTrinket card
+    bool result_trinket_new; // true when the drop was added to trinkets_mask
+    // <<< loot-redesign block
     // -------------------------------------------------------------------------
 } GameState;
 
@@ -599,6 +610,13 @@ uint32_t game_shop_price(const GameState* state, ShopItem item);
 void save_defaults(SaveData* save);
 size_t save_serialize(const SaveData* save, uint16_t generation, uint8_t* out);
 bool save_parse(const uint8_t* in, size_t len, SaveData* out, uint16_t* generation);
+
+// Deterministic nonzero loot seed derived from a save's existing counters
+// (coins / total_casts / total_catches / seen_mask). save_parse derives it
+// for v1/v2 migration and sets loot_seed_derived = 1; an old v3 save with a
+// zero seed (bytes 70..71 == 0) is left 0 by save_parse so it round-trips and
+// game_update / game_on_input derive it lazily and set save_dirty.
+uint16_t save_loot_seed_derive(const SaveData* save);
 
 // Loot tables + modifier / roll API (src/game/loot.h). Included last so it can
 // use the enums, LootDrop, SaveData and GameState defined above; every
