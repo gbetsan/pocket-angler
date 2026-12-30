@@ -13,12 +13,14 @@ const ModeInfo MODES[] = {
 
 const SpeciesInfo SPECIES[SPECIES_COUNT] = {
     // name, rarity, base, cm_mult, zones, period, burst_len, strength, tire, min_cm, max_cm
-    {"MINNOW", RarityCommon, 5, 1, 0x1, 950, 380, 420, 2, 5, 14},
-    {"PERCH", RarityCommon, 5, 1, 0x3, 1400, 500, 520, 3, 12, 30},
-    {"BREAM", RarityCommon, 5, 1, 0x2, 1900, 1100, 480, 3, 20, 46},
-    {"PIKE", RarityUncommon, 15, 2, 0x6, 1300, 450, 800, 3, 38, 92},
-    {"CATFISH", RarityRare, 40, 4, 0x4, 2300, 1100, 560, 5, 60, 130},
-    {"GOLDEN CARP", RarityLegendary, 150, 8, 0x4, 1600, 800, 680, 4, 30, 70},
+    // base_price tuned up slightly with the skewed bigfish size roll so the
+    // mean coins per catch stays within ~5% of the old uniform-size economy.
+    {"MINNOW", RarityCommon, 8, 1, 0x1, 950, 380, 420, 2, 5, 14},
+    {"PERCH", RarityCommon, 9, 1, 0x3, 1400, 500, 520, 3, 12, 30},
+    {"BREAM", RarityCommon, 8, 1, 0x2, 1900, 1100, 480, 3, 20, 46},
+    {"PIKE", RarityUncommon, 22, 2, 0x6, 1300, 450, 800, 3, 38, 92},
+    {"CATFISH", RarityRare, 48, 4, 0x4, 2300, 1100, 560, 5, 60, 130},
+    {"GOLDEN CARP", RarityLegendary, 170, 8, 0x4, 1600, 800, 680, 4, 30, 70},
 };
 
 static const char* const RARITY_NAME[RarityCount] = {
@@ -50,6 +52,14 @@ const SpeciesInfo* game_species(uint8_t index) {
 
 const char* game_rarity_name(Rarity rarity) {
     return RARITY_NAME[rarity < RarityCount ? rarity : RarityCommon];
+}
+
+bool game_fish_is_large(uint8_t index, uint16_t cm) {
+    const SpeciesInfo* sp = game_species(index);
+    uint32_t range = (uint32_t)(sp->max_cm - sp->min_cm);
+    uint32_t cut = (uint32_t)sp->min_cm +
+                   (range * (uint32_t)FISH_LARGE_CUT_PCT + 99u) / 100u;
+    return (uint32_t)cm >= cut;
 }
 
 uint8_t game_mode_count(void) {

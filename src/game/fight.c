@@ -90,8 +90,25 @@ void hook_fish(GameState* state) {
     state->burst_phase_ms = 0;
     state->burst_period_ms = jittered(fish->burst_period_ms, state);
     state->burst_len_ms = jittered(fish->burst_len_ms, state);
-    state->burst_strength = fish->burst_strength;
-    state->bursts_total = state->easy_first ? 0 : fish->bursts_to_tire;
+
+    // A big fish (top tail of the range) feels heavy: +25..+35% burst strength
+    // scaled by how far into the tail the cm sits, plus one extra run.
+    bool big = game_fish_is_large(species, cm);
+    uint16_t bursts = fish->bursts_to_tire;
+    int32_t strength = fish->burst_strength;
+    if(big) {
+        uint32_t range = (uint32_t)(fish->max_cm - fish->min_cm);
+        uint32_t cut = (uint32_t)fish->min_cm +
+                       (range * (uint32_t)FISH_LARGE_CUT_PCT + 99u) / 100u;
+        int32_t span = (int32_t)fish->max_cm - (int32_t)cut;
+        int32_t tail = span > 0 ? ((int32_t)cm - (int32_t)cut) * 100 / span : 100;
+        if(tail < 0) tail = 0;
+        if(tail > 100) tail = 100;
+        strength = strength * (125 + tail * 10 / 100) / 100;
+        if(bursts < 255u) bursts++;
+    }
+    state->burst_strength = strength;
+    state->bursts_total = state->easy_first ? 0 : bursts;
     state->bursts_left = state->bursts_total;
     state->stamina = state->bursts_total > 0 ? 1000 : 0;
     state->holding = true; // the strike press may still be held down
@@ -99,7 +116,7 @@ void hook_fish(GameState* state) {
     state->biting = false;
     state->nibble_anim_ms = 0;
     state->nibble_window_ms = 0;
-    queue_sfx(state, GameSfxHook);
+    queue_sfx(state, big ? GameSfxSpecial : GameSfxHook);
     state->screen = ScreenFight;
     line_reset(state); // rope now runs from the rod tip to the hooked fish
 }
@@ -124,6 +141,7 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_new_best = false;
     state->result_first_catch = false;
     state->result_perfect = state->cast_perfect;
+    state->result_big = false;
     state->result_zone = 0;
     fish_on_escaped(state);
     queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
@@ -133,9 +151,11 @@ static void lose_fish(GameState* state, ResultKind kind) {
 static void land_fish(GameState* state) {
     const SpeciesInfo* fish = &SPECIES[state->fish_index];
     uint16_t cm = state->fish_cm;
+    bool big = game_fish_is_large(state->fish_index, cm);
 
     uint32_t value = fish->base_price + (uint32_t)cm * fish->cm_mult;
     value = (value * (state->cast_perfect ? 11u : 10u)) / 10u;
+    if(big) value = (value * 125u) / 100u; // BIG ONE: +25% coins
 
     uint32_t bit = 1u << state->fish_index;
     bool first_catch = state->save.total_catches == 0;
@@ -158,6 +178,7 @@ static void land_fish(GameState* state) {
     if(state->cast_perfect) score += 25u;
     if(new_species) score += 50u;
     if(new_record) score += 100u;
+    if(big) score += 150u; // trophy bonus: a landed big fish feels big
 
     state->trip_coins += value;
     state->trip_score += score;
@@ -173,6 +194,7 @@ static void land_fish(GameState* state) {
     state->result_new_best = !new_species && cm > prev_best;
     state->result_first_catch = first_catch;
     state->result_perfect = state->cast_perfect;
+    state->result_big = big;
     state->result_zone =
         state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;
 

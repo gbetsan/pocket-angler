@@ -47,6 +47,12 @@
 
 #define SPECIES_COUNT 6u
 
+// Size class: the hand-drawn large frames are the top tail of a species range.
+// A species is large from min_cm + ceil((max_cm - min_cm) * FISH_LARGE_CUT_PCT
+// / 100) upward; paired with the skewed spawn roll this puts ~10% of fish in
+// the large class.
+#define FISH_LARGE_CUT_PCT 68u
+
 // Menu / shop animation timings (ms).
 #define SHOP_BOUGHT_MS 1200u
 #define SHOP_DENIED_MS 400u
@@ -316,6 +322,9 @@ typedef struct {
     bool result_new_best; // first catch of the species excluded (NEW! wins)
     bool result_first_catch; // first catch of this save: FIRST CATCH! band, no chip
     bool result_perfect;
+    // >>> bigfish block (added by agent/bigfish; merge, do not reorder)
+    bool result_big; // landed fish is in the large (top-tail) size class
+    // <<< bigfish block
     uint8_t result_zone; // habitat zone where the fish was hooked: 0 near, 1 mid, 2 far
     int32_t result_age_ms;
 
@@ -356,6 +365,10 @@ uint32_t game_take_sfx(GameState* state);
 
 const SpeciesInfo* game_species(uint8_t index);
 const char* game_rarity_name(Rarity rarity);
+
+// One definition of the large-sprite size class, shared by the spawn side
+// (fight scaling, result_big) and the renderer (sprites, catch card).
+bool game_fish_is_large(uint8_t index, uint16_t cm);
 
 uint8_t game_mode_count(void);
 const ModeInfo* game_mode_info(uint8_t index);

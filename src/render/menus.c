@@ -905,13 +905,19 @@ static void draw_catch_band(Canvas* canvas, const GameState* state, CardMode mod
     if(mode == CardModeLog) {
         // Log detail: full-width title span (no habitat tag), chip is the
         // per-species catch count and is always fully visible.
+        uint8_t log_idx = catch_species_index(state, mode);
         snprintf(
             chip_buf,
             sizeof(chip_buf),
             "CAUGHT x%u",
-            (unsigned)state->save.species_caught[catch_species_index(state, mode)]);
+            (unsigned)state->save.species_caught[log_idx]);
         title = "FISH LOG";
         chip = chip_buf;
+        // Personal best in the large size class: show a LARGE chip instead.
+        if(game_fish_is_large(log_idx, state->save.species_best_cm[log_idx])) {
+            title = chip_buf;
+            chip = "LARGE";
+        }
         span_left = 2;
     } else {
         uint8_t zone = state->result_zone < 3 ? state->result_zone : 2;
@@ -921,7 +927,16 @@ static void draw_catch_band(Canvas* canvas, const GameState* state, CardMode mod
         canvas_draw_str(canvas, 5, 12, tag);
         int32_t tag_w = (int32_t)canvas_string_width(canvas, tag);
         span_left = 5 + tag_w + 4;
-        if(state->result_first_catch) {
+        if(state->result_big) {
+            title = "BIG ONE!";
+            if(state->result_new_species) {
+                chip = "NEW!";
+                chip_badge = &SPR_BADGE_NEW;
+            } else if(state->result_new_best) {
+                chip = "BEST!";
+                chip_badge = &SPR_BADGE_BEST;
+            }
+        } else if(state->result_first_catch) {
             title = "FIRST CATCH!";
         } else if(state->result_new_species) {
             chip = "NEW!";
