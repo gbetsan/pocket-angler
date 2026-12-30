@@ -89,18 +89,33 @@ void enter_wait(GameState* state) {
 }
 
 static void enter_retrieve(GameState* state) {
+    bool from_wait = state->screen == ScreenWait;
     state->screen = ScreenRetrieve;
     state->paused = false;
-    state->holding = false;
+    // The OK press that switches into the retrieve is already on its way to
+    // reeling; if it is still held the line starts shortening, releasing it
+    // just stops reeling (the lure keeps hanging / swinging on the line).
+    state->holding = true;
     state->pay_line = false;
     state->cast_charging = false;
     state->power_milli = 0;
     state->quiet_ms = 0;
-    state->ret_x_milli = state->lure_x_milli;
-    state->ret_x0_milli = state->lure_x_milli;
-    state->ret_y0_milli = state->lure_y_milli;
     fish_calm_down(state);
-    line_reset(state);
+    if(from_wait) {
+        // Early reel-in from the wait: keep the lure velocity, line length and
+        // rope exactly as they are — reeling is just shortening the line.
+    } else {
+        // Coming off a result (snap / slack): the line out runs from the rod
+        // tip to the lure at the hook spot.
+        int32_t dx = state->lure_x_milli - ROD_TIP_X * MILLI;
+        int32_t dy = state->lure_y_milli - ROD_TIP_Y * MILLI;
+        state->lure_line_len_milli =
+            (int32_t)isqrt_u64((uint64_t)((int64_t)dx * dx + (int64_t)dy * dy));
+        state->lure_vx_milli = 0;
+        state->lure_vy_milli = 0;
+        state->lure_wet = true;
+        line_reset(state);
+    }
 }
 
 // Called once the lure is back at the rod (or when the trip is over).
@@ -397,9 +412,12 @@ static void play_on_key(GameState* state, InputKey key, bool pressed) {
         break;
     case ScreenRetrieve:
         if(key == InputKeyOk) {
-            state->holding = pressed; // reel the lure back to the rod
-        } else if(key == InputKeyDown) {
-            state->pay_line = pressed; // release the line back into the water
+            state->holding = pressed; // reel: shorten the line
+        } else if(key == InputKeyDown && pressed) {
+            // Release the line back into the water: the same cast continues
+            // with the line running out under gravity.
+            state->pay_line = true;
+            enter_wait(state);
         }
         break;
     default:

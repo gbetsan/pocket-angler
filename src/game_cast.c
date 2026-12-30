@@ -25,9 +25,10 @@
 #define WATER_DRAG 10 // 1/s, decelerating the lure in the water
 #define PAYOUT_LINE_PX_PER_S 34 // line spooled out per second while Down is held
 
-// Reeling the lure back to the rod (required before the next cast).
-#define RETRIEVE_REEL_PX_PER_S 42
-#define RETRIEVE_PAYOUT_PX_PER_S 34
+// Reeling the lure back to the rod (required before the next cast): holding OK
+// shortens the line out until the lure is back at the rod tip.
+#define REEL_LINE_PX_PER_S 42
+#define REEL_DONE_LINE_MILLI ((WATER_Y - ROD_TIP_Y) * MILLI) // lure at the surface under the rod tip
 
 // ---------------------------------------------------------------------------
 // Accessors
@@ -60,14 +61,10 @@ int32_t game_power(const GameState* state) {
 }
 
 int32_t game_lure_x(const GameState* state) {
-    int32_t x;
-    if(state->screen == ScreenRetrieve) {
-        x = (state->ret_x_milli + 500) / MILLI;
-    } else if(state->screen == ScreenWait) {
-        x = (state->lure_x_milli + 500) / MILLI;
-    } else {
+    if(state->screen != ScreenWait && state->screen != ScreenRetrieve) {
         return state->float_x;
     }
+    int32_t x = (state->lure_x_milli + 500) / MILLI;
     if(x < 0) x = 0;
     if(x > 127) x = 127;
     return x;
@@ -78,7 +75,8 @@ int32_t game_lure_x(const GameState* state) {
 // and the seabed.
 int32_t game_lure_y(const GameState* state) {
     int32_t y = (state->lure_y_milli + 500) / MILLI;
-    if(state->screen == ScreenWait && state->lure_age_ms < CAST_FLIGHT_MS) {
+    bool in_play = state->screen == ScreenWait || state->screen == ScreenRetrieve;
+    if(in_play && state->lure_age_ms < CAST_FLIGHT_MS) {
         if(y < 0) y = 0;
         return y;
     }
@@ -235,9 +233,6 @@ void cast_lock(GameState* state) {
         (((WATER_Y - ROD_TIP_Y) * MILLI - drop_milli) * 1000) / t_ms;
     state->lure_wet = false;
     state->lure_age_ms = 0;
-    state->ret_x_milli = state->float_x * MILLI;
-    state->ret_x0_milli = state->float_x * MILLI;
-    state->ret_y0_milli = state->lure_depth_y * MILLI;
     state->bite_fish = 0;
     state->wait_fish_index = 0;
     queue_sfx(state, GameSfxCast);
@@ -246,27 +241,23 @@ void cast_lock(GameState* state) {
 }
 
 void retrieve_update(GameState* state, int32_t dt) {
-    if(state->pay_line) {
-        // Release the line: it runs back out to where the line-out started.
-        int32_t tx = state->ret_x0_milli;
-        int32_t ty = state->ret_y0_milli;
-        if(move_toward(&state->ret_x_milli, &state->lure_y_milli, tx, ty,
-                       RETRIEVE_PAYOUT_PX_PER_S * dt)) {
+    // Reeling in shortens the line; the lure keeps obeying the same gravity
+    // and line constraints (it swings up toward the boat, and if OK is let go
+    // it simply hangs/swings on the shorter line — nothing is reset).
+    if(state->holding && !state->pay_line && state->lure_wet) {
+        state->lure_line_len_milli -= REEL_LINE_PX_PER_S * dt;
+        if(state->lure_line_len_milli <= REEL_DONE_LINE_MILLI) {
+            // Lure back at the rod tip: the cast is over, same as before.
+            state->lure_line_len_milli = REEL_DONE_LINE_MILLI;
+            state->lure_x_milli = ROD_TIP_X * MILLI;
+            state->lure_y_milli = WATER_Y * MILLI;
             state->lure_vx_milli = 0;
             state->lure_vy_milli = 0;
-            enter_wait(state); // back in the water: this cast continues
-        }
-        return;
-    }
-    if(state->holding) {
-        // Reel in: the lure rises along the line to the rod tip.
-        int32_t tx = ROD_TIP_X * MILLI;
-        int32_t ty = WATER_Y * MILLI;
-        if(move_toward(&state->ret_x_milli, &state->lure_y_milli, tx, ty,
-                       RETRIEVE_REEL_PX_PER_S * dt)) {
             state->holding = false;
             state->pay_line = false;
-            advance_after_cast(state); // lure back at the rod: next cast or summary
+            advance_after_cast(state); // next cast or trip summary
+            return;
         }
     }
+    lure_update(state, dt);
 }
