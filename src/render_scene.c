@@ -218,23 +218,26 @@ void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y) {
     canvas_set_color(canvas, ColorBlack);
 }
 
-// Straight line when taut, a sagging two-segment curve when slack.
-void draw_line_sag(
+// The fishing line is a simulated rope (game_line.c): draw it from the drawn
+// rod tip through its interior nodes to the drawn lure / fish mouth.
+void draw_line_rope(
     Canvas* canvas,
-    int32_t x0,
-    int32_t y0,
-    int32_t x1,
-    int32_t y1,
-    int32_t sag) {
+    const GameState* state,
+    int32_t tip_x,
+    int32_t tip_y,
+    int32_t end_x,
+    int32_t end_y) {
     canvas_set_color(canvas, ColorBlack);
-    if(sag <= 0) {
-        canvas_draw_line(canvas, x0, y0, x1, y1);
-        return;
+    int32_t px = tip_x;
+    int32_t py = tip_y;
+    for(int32_t i = 1; i + 1 < (int32_t)LINE_NODES; i++) {
+        int32_t nx = (state->line_x_milli[i] + 500) / 1000;
+        int32_t ny = (state->line_y_milli[i] + 500) / 1000;
+        canvas_draw_line(canvas, px, py, nx, ny);
+        px = nx;
+        py = ny;
     }
-    int32_t mx = (x0 + x1) / 2;
-    int32_t my = (y0 + y1) / 2 + sag;
-    canvas_draw_line(canvas, x0, y0, mx, my);
-    canvas_draw_line(canvas, mx, my, x1, y1);
+    canvas_draw_line(canvas, px, py, end_x, end_y);
 }
 
 // ---------------------------------------------------------------------------

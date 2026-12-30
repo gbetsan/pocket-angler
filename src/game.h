@@ -43,6 +43,7 @@
 #define ROD_TIP_Y 8
 
 #define MAX_FISH 5u // fish swimming in the water column at once
+#define LINE_NODES 12u // rope nodes between the rod tip and the lure / fish
 
 #define SPECIES_COUNT 6u
 
@@ -226,8 +227,13 @@ typedef struct {
     int32_t float_x; // where the lure lands (px)
     int32_t lure_depth_y; // settle depth of the cast (px); at hook = fight depth
 
-    // Lure & wait
-    int32_t lure_y_milli; // current lure depth, px * 1000 (sinking / paid out)
+    // Lure & wait (the lure is a little point mass: air arc, then water)
+    int32_t lure_x_milli; // current lure x, px * 1000
+    int32_t lure_y_milli; // current lure depth, px * 1000 (flight / sinking / paid out)
+    int32_t lure_vx_milli; // velocity px/s * 1000
+    int32_t lure_vy_milli;
+    int32_t lure_floor_milli; // depth (px*1000) the lure currently rests on
+    bool lure_wet; // the lure has hit the water
     int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
     bool pay_line; // Down held: release the line
     int32_t quiet_ms; // spook cooldown: no fish shows interest while > 0
@@ -242,6 +248,12 @@ typedef struct {
     // Retrieve (reeling the lure back to the rod before the next cast)
     int32_t ret_x_milli; // lure x on its way back to the rod, px * 1000
     int32_t ret_y0_milli; // depth where the line-out started, px * 1000
+
+    // Fishing line: a simulated rope from the rod tip to the lure / fish
+    int32_t line_x_milli[LINE_NODES]; // px * 1000
+    int32_t line_y_milli[LINE_NODES];
+    int32_t line_vx_milli[LINE_NODES]; // px/s * 1000
+    int32_t line_vy_milli[LINE_NODES];
 
     // Fish population swimming in the water column
     Fish fish[MAX_FISH];
