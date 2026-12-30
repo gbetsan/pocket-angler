@@ -561,11 +561,11 @@ const Spr* fish_sprite(uint8_t index, bool large, bool frame_b) {
                    [frame_b ? FISH_FRAME_B : FISH_FRAME_A];
 }
 
-// Size class from the rolled cm: the upper half of the species range uses
-// the hand-drawn large frames, the lower half the normal frames.
+// Size class from the rolled cm: only the top tail of the species range uses
+// the hand-drawn large frames. The rule lives in game_fish_is_large() so the
+// fight scaling, result flags and every sprite derive from the same test.
 bool fish_is_large(uint8_t index, uint16_t cm) {
-    const SpeciesInfo* sp = game_species(index);
-    return (uint32_t)cm * 2u >= (uint32_t)(sp->min_cm + sp->max_cm);
+    return game_fish_is_large(index, cm);
 }
 
 // Fish sprites face left natively; flip mirrors them at blit time. `scale`
