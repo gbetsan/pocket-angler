@@ -345,7 +345,8 @@ landmark and in open water: equal). `bounty-rng-check`'s recorded rng_calls
   reference are not applicable to any GameState-layout change (section 7).
 - `perf-render-trace --mode count` pre-existing g_stats[9] overflow (base
   too); `--mode trace` works.
-- `World` state is not persisted (Readme: saves at the title are unchanged;
-  a fresh trip starts in the home water at `BOAT_X_MIN`); the 68-byte save
-  format is untouched.
+- `World` state (`boat_x_milli`, `boat_vx_milli`, row flags) lives in
+  `GameState` only and is not persisted: a fresh boot starts at
+  `BOAT_X_MIN` (camera 0, the home water); the boat keeps its position
+  across trips within one session. The 68-byte save format is untouched.
 
