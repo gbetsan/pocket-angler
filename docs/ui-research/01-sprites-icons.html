@@ -1,0 +1,1099 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Pocket Angler sprite system</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Direction 01 for Pocket Angler: a 3-level 1-bit sprite and icon system for fish, boat, seabed and UI, with rendered 128x64 frames, pixel matrices and byte budgets.">
+<meta name="claude:search" content="A visual spec for Pocket Angler's 1-bit pixel identity: redrawn fish sprites at 1x-3x, a sprite boat with three angler poses, seabed and surface details, a unified 3 px to 12 px icon set, and before/after 128x64 rendered frames for wait, cast, fight, dock, catch card and log detail, with pixel matrices and byte costs.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Design plan
+   Color: LCD paper neutral with a deep-lake ink ground; one tide-green accent for structure and the
+          Flipper backlight amber reserved for the amber screen preview. Light tokens on :root, dark
+          overrides via prefers-color-scheme and [data-theme].
+   Type: condensed display stack for headings, system sans for running text, ui-monospace for sizes,
+         byte costs and pixel matrices.
+   Layout: full-bleed hero with the 3x showcase frame, sticky control strip (frame zoom / sheet zoom /
+           screen palette), then a 1080px column: principles, sprite sheets, icon sheet, in-context
+           frames, implementation notes. Square corners, 1px rules, tabular numerals. */
+:root {
+  color-scheme: light;
+  --bg: #eef1ed;
+  --surface: #ffffff;
+  --surface-2: #f6f8f5;
+  --ink: #101614;
+  --ink-2: #33413d;
+  --muted: #5c6b66;
+  --line: #cfd6d1;
+  --line-2: #a9b5af;
+  --accent: #0b6b5d;
+  --accent-soft: rgba(11, 107, 93, 0.10);
+  --amber: #c96a12;
+  --hero-bg: #0f1b18;
+  --hero-ink: #eff5f0;
+  --hero-muted: #a7b9b2;
+  --hero-accent: #ffb45c;
+  --hero-line: rgba(255, 255, 255, 0.16);
+  --bezel: #101614;
+  --code-bg: #0f1715;
+  --code-ink: #d6e7e0;
+  --bar-bg: rgba(238, 241, 237, 0.94);
+  --focus: #0b6b5d;
+  --font-display: "Avenir Next Condensed", "DIN Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0c1211;
+    --surface: #121a18;
+    --surface-2: #17211f;
+    --ink: #e7efeb;
+    --ink-2: #b6c5bf;
+    --muted: #8b9b95;
+    --line: #24322e;
+    --line-2: #34463f;
+    --accent: #5ccfba;
+    --accent-soft: rgba(92, 207, 186, 0.12);
+    --amber: #ff9a3c;
+    --hero-bg: #0a1311;
+    --hero-ink: #eef5f0;
+    --hero-muted: #9db0a9;
+    --hero-accent: #ffb45c;
+    --hero-line: rgba(255, 255, 255, 0.14);
+    --bezel: #060a09;
+    --code-bg: #0a100f;
+    --code-ink: #cfe1da;
+    --bar-bg: rgba(12, 18, 17, 0.94);
+    --focus: #5ccfba;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1211;
+  --surface: #121a18;
+  --surface-2: #17211f;
+  --ink: #e7efeb;
+  --ink-2: #b6c5bf;
+  --muted: #8b9b95;
+  --line: #24322e;
+  --line-2: #34463f;
+  --accent: #5ccfba;
+  --accent-soft: rgba(92, 207, 186, 0.12);
+  --amber: #ff9a3c;
+  --hero-bg: #0a1311;
+  --hero-ink: #eef5f0;
+  --hero-muted: #9db0a9;
+  --hero-accent: #ffb45c;
+  --hero-line: rgba(255, 255, 255, 0.14);
+  --bezel: #060a09;
+  --code-bg: #0a100f;
+  --code-ink: #cfe1da;
+  --bar-bg: rgba(12, 18, 17, 0.94);
+  --focus: #5ccfba;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+}
+img { max-width: 100%; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.35rem, 5.4vw, 3.7rem); line-height: 0.98; letter-spacing: 0.005em; }
+h2 { font-size: clamp(1.65rem, 3.4vw, 2.35rem); line-height: 1.05; }
+h3 { font-size: 1.12rem; line-height: 1.2; }
+p { margin: 0; }
+a { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: 0.92em; }
+.wrap {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+/* Hero */
+.hero { background: var(--hero-bg); color: var(--hero-ink); }
+.hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  gap: 30px;
+  align-items: center;
+  padding-block: 46px 42px;
+}
+.hero .eyebrow { color: var(--hero-accent); }
+.hero h1 { margin-top: 12px; color: var(--hero-ink); }
+.hero .lede { margin-top: 16px; color: var(--hero-muted); font-size: 1.02rem; max-width: 62ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0 0; padding: 0; }
+.stat {
+  border: 1px solid var(--hero-line);
+  padding: 8px 11px 7px;
+  min-width: 118px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.stat dt {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--hero-muted);
+}
+.stat dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1.05;
+  color: var(--hero-ink);
+  font-variant-numeric: tabular-nums;
+}
+.hero-visual { display: grid; gap: 10px; justify-items: end; min-width: 0; }
+.hero-bezel { background: var(--bezel); padding: 10px; border: 1px solid var(--hero-line); max-width: 100%; }
+.hero-bezel canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
+.hero-cap {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--hero-muted);
+  text-align: right;
+}
+/* Toolbar */
+.toolbar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 20;
+  background: var(--bar-bg);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  background: var(--bar-bg);
+}
+.toolbar-inner { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding-block: 8px; }
+.ctl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.seg { display: inline-flex; border: 1px solid var(--line-2); }
+.seg button {
+  appearance: none;
+  border: 0;
+  border-right: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  padding: 6px 9px;
+  cursor: pointer;
+}
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.seg button:hover:not([aria-pressed="true"]) { background: var(--accent-soft); }
+.seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Sections */
+main { display: block; }
+.section { padding-block: 44px 10px; }
+.section + .section { border-top: 1px solid var(--line); margin-top: 36px; }
+.sec-head { display: grid; gap: 8px; margin-bottom: 22px; max-width: 880px; }
+.sec-lede { color: var(--ink-2); max-width: 70ch; font-size: 0.98rem; }
+.sub-head { margin: 26px 0 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+.sub-head h3 { font-size: 1.22rem; }
+.sub-head .hint { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.principles { display: grid; gap: 14px 20px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+.principle { border-left: 3px solid var(--accent); padding: 2px 0 2px 13px; }
+.principle h3 { font-size: 1.02rem; margin-bottom: 4px; }
+.principle p { font-size: 0.9rem; color: var(--ink-2); }
+.principle code, .inline { font-family: var(--font-mono); font-size: 0.85em; background: var(--accent-soft); padding: 1px 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border: 1px solid var(--line-2); display: inline-block; }
+.sw.ink { background: var(--pal-ink, #0d1211); }
+.sw.wh { background: var(--pal-white, #ffffff); }
+.sw.cl { background: var(--pal-clear-a, #e9ede8); }
+/* Cards */
+.cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; font-size: 1.04rem; }
+.meta { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.note { font-size: 0.86rem; color: var(--ink-2); line-height: 1.42; }
+.canv-row { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.spr-cell { margin: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.spr-cell canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
+.tag { font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+/* Frames */
+.pair { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
+.frames-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-bottom: 14px; }
+.frame-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px;
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.frame-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.frame-head h3 { font-size: 1.06rem; }
+.tags { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.screen-wrap { background: var(--bezel); padding: 8px; border: 1px solid var(--line-2); align-self: flex-start; max-width: 100%; }
+.screen-wrap canvas { display: block; image-rendering: pixelated; max-width: 100%; height: auto; }
+.block-figure { margin: 0 0 14px; background: var(--surface); border: 1px solid var(--line); padding: 12px; display: grid; gap: 10px; }
+.block-figure figcaption { font-size: 0.88rem; color: var(--ink-2); line-height: 1.48; }
+.block-figure.split { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 14px 18px; }
+.block-figure.split .frame-head { grid-column: 1 / -1; }
+.block-figure.split .fig-text { display: grid; gap: 8px; align-content: start; min-width: 0; }
+ul.clean { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: 0.88rem; color: var(--ink-2); }
+ul.clean b { color: var(--ink); font-weight: 600; }
+/* Table */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); background: var(--surface); margin-bottom: 14px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+th {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+td.num, th.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td .spr-cell { display: inline-flex; }
+/* Code + matrices */
+.code {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  margin: 0 0 14px;
+}
+details { border: 1px solid var(--line); background: var(--surface); margin-bottom: 12px; }
+summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.details-body { padding: 12px; border-top: 1px solid var(--line); }
+.matrix-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); }
+.matrix {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--line);
+  padding: 9px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.28;
+  overflow-x: auto;
+  white-space: pre;
+}
+.matrix b { color: var(--hero-accent); font-weight: 600; }
+/* Notes */
+.two-col { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-bottom: 14px; }
+.note-card { background: var(--surface); border: 1px solid var(--line); padding: 14px; min-width: 0; }
+.note-card h3 { font-size: 1.05rem; margin-bottom: 8px; }
+.note-card p + p { margin-top: 8px; }
+.note-card p, .note-card li { font-size: 0.9rem; color: var(--ink-2); }
+.note-card ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; }
+.steps { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 0.9rem; color: var(--ink-2); }
+/* Footer */
+.foot { border-top: 1px solid var(--line); margin-top: 48px; padding-block: 22px 30px; }
+.foot p { font-size: 0.82rem; color: var(--muted); max-width: 80ch; }
+@media (max-width: 860px) {
+  .block-figure.split { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .hero-inner { grid-template-columns: 1fr; padding-block: 30px 28px; gap: 22px; }
+  .hero-visual { justify-items: start; }
+  .hero-cap { text-align: left; }
+  .pair { grid-template-columns: 1fr; }
+  .section { padding-block: 32px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto; }
+}
+</style>
+
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div>
+      <p class="eyebrow">UI research · 01 · Sprites &amp; icons</p>
+      <h1>One lake, one pixel language</h1>
+      <p class="lede">A stronger 1-bit art system for Pocket Angler: six redrawn fish species with a second tail-frame, a sprite boat with three angler poses, seabed and surface details, and one icon ladder from 3 px to 12 px. Every screen below is a real 128 × 64 frame rendered through the repo's Flipper canvas shim; every sprite lists its exact matrix and byte cost.</p>
+      <dl class="stats">
+        <div class="stat"><dt>Sprites</dt><dd>53 + 10</dd></div>
+        <div class="stat"><dt>Base art</dt><dd>974 B</dd></div>
+        <div class="stat"><dt>With outlines</dt><dd>1,296 B</dd></div>
+        <div class="stat"><dt>Fish frames</dt><dd>6 × 2</dd></div>
+        <div class="stat"><dt>Icons</dt><dd>22 + 4</dd></div>
+      </dl>
+    </div>
+    <div class="hero-visual">
+      <div class="hero-bezel">
+        <canvas data-frame="new_showcase_carp" role="img" aria-label="Proposed fish log detail screen: Golden Carp at 3x over a radial Bayer halo"></canvas>
+      </div>
+      <p class="hero-cap">Log detail · Golden Carp at 3× over a Bayer halo</p>
+    </div>
+  </div>
+</header>
+
+<div class="toolbar" role="region" aria-label="Preview controls">
+  <div class="wrap toolbar-inner">
+    <div class="ctl"><span>Frame zoom</span>
+      <div class="seg" role="group" aria-label="Frame zoom">
+        <button type="button" data-fzoom="2" aria-pressed="false">2×</button>
+        <button type="button" data-fzoom="3" aria-pressed="false">3×</button>
+        <button type="button" data-fzoom="4" aria-pressed="false">4×</button>
+      </div>
+    </div>
+    <div class="ctl"><span>Sheet zoom</span>
+      <div class="seg" role="group" aria-label="Sheet zoom">
+        <button type="button" data-szoom="1" aria-pressed="false">1×</button>
+        <button type="button" data-szoom="2" aria-pressed="false">2×</button>
+        <button type="button" data-szoom="4" aria-pressed="false">4×</button>
+        <button type="button" data-szoom="8" aria-pressed="false">8×</button>
+      </div>
+    </div>
+    <div class="ctl"><span>Screen</span>
+      <div class="seg" role="group" aria-label="Screen palette">
+        <button type="button" data-pal="lcd" aria-pressed="true">LCD</button>
+        <button type="button" data-pal="amber" aria-pressed="false">Amber</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <section class="section" id="language">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">The pixel language</p>
+        <h2>Seven rules the set follows</h2>
+        <p class="sec-lede">The format is Duskwick's three-level sprite grammar (<code>#</code> ink, <code>-</code> opaque white, <code>.</code> clear) sized for Pocket Angler's playfield and its no-chrome UI rules. White pixels are real pixels: they cut through water dashes, dither halos and inverted selection bars.</p>
+      </div>
+      <div class="principles">
+        <div class="principle">
+          <h3>Three levels, no extra tiles</h3>
+          <p><code>#</code> ink, <code>-</code> opaque white (eye, gill, scale glint, hull plank), <code>.</code> clear. A sprite is two bit-rows wide: <code>ink[]</code> plus <code>mask[]</code>, so white detail masks whatever it sits on.</p>
+        </div>
+        <div class="principle">
+          <h3>Silhouette first</h3>
+          <p>Each species owns a body ratio: minnow 11×5, perch 14×7, bream 14×8, pike 16×6, catfish 16×7, carp 15×8. It reads at 1× in the water column and gains eye, gill and markings at 2×–3× on cards.</p>
+        </div>
+        <div class="principle">
+          <h3>Outlines are generated</h3>
+          <p>An <code>outline</code> flag grows the canvas by 2 px on both axes and fills the 1-px 8-neighbour halo with opaque white (it becomes <code>ox=oy=1</code>). Cards use the outlined variant; fish in play stay bare to keep the water column airy.</p>
+        </div>
+        <div class="principle">
+          <h3>One icon ladder</h3>
+          <p>3×3 pager dots, 4×7 chevrons, 5×5 core glyphs (generated 7×7 when outlined), 8×8 UI glyphs, 12×12 habitat markers. 1-px strokes, 1-px gaps, no hatching at icon scale.</p>
+        </div>
+        <div class="principle">
+          <h3>Invert, don't redraw</h3>
+          <p>Selection bars flip a sprite at blit time (<code>ink↔white</code>); the fish log's unseen species is the same mask drawn as a 50 % checker. No second white copy of any sprite is stored.</p>
+        </div>
+        <div class="principle">
+          <h3>Motion in two frames</h3>
+          <p>Fish flick the last 2–3 columns up 1 px on a 220 ms phase desynced by fish index; kelp sways every 500 ms; surface crests every 420 ms; the angler swaps three 8×8 poses while the rod keeps its procedural bend.</p>
+        </div>
+        <div class="principle">
+          <h3>Count the bytes</h3>
+          <p>Every sprite costs <code>2 × h × ceil(w/8)</code> bytes (ink + mask rows). The 53 base sprites total 974 B; 10 outlined variants add 322 B. Today's six fish (left + right, ink only) are 120 B, so the whole new language costs about 1.1 KB more.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="fish">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Sprites · fish</p>
+        <h2>Six silhouettes, two frames each</h2>
+        <p class="sec-lede">Art faces left; the right-facing fish is mirrored at blit time, so no <code>_R</code> arrays are stored. Frame B shifts the tail columns up one pixel (the caudal flick). Cells show transparency as a checker, opaque white as pure white, ink as black; the grid is one cell per sprite pixel.</p>
+      </div>
+      <div class="legend">
+        <span><i class="sw ink"></i> ink <code>#</code></span>
+        <span><i class="sw wh"></i> opaque white <code>-</code></span>
+        <span><i class="sw cl"></i> clear <code>.</code></span>
+        <span>bytes = 2 × h × ceil(w / 8)</span>
+      </div>
+      <div class="cards" id="fish-cards"></div>
+
+      <div class="sub-head"><h3>Card variants: 6 species, outlined</h3><span class="hint">+2 px halo · 17×10 carp → 51×30 at 3× in the log detail</span></div>
+      <div class="cards" id="fish-outline-cards"></div>
+
+      <div class="sub-head"><h3>Today vs proposed</h3><span class="hint">same zoom · today is 12×5 ink-only, 10 B each, stored left + right</span></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Species</th><th>Today — 12×5, 10 B, 1 frame</th><th>Proposed — 2 frames, mirrored at blit</th><th>Frames</th><th>Bytes / frame</th><th>What changed</th></tr>
+          </thead>
+          <tbody id="fish-compare"></tbody>
+        </table>
+      </div>
+      <ul class="clean">
+        <li><b>Bigger, but still calm.</b> Fish grow from 12×5 to 11–16 × 5–8; the water column is 39 rows tall (19..57) and holds five fish plus the boat without crowding.</li>
+        <li><b>Readable species.</b> Perch gets a humped back, two dorsal spikes and two white bars; pike is long with a duckbill and set-back dorsal; bream is deep with tall dorsal and anal fins; catfish has barbels and a fan tail; carp has a six-pixel scale dither and a flowing fork tail.</li>
+        <li><b>One white eye.</b> Every head carries exactly one 1-px white eye and a second white gill/fin pixel; the eye survives inversion on selection bars as a black pixel.</li>
+        <li><b>Animation for 164 B.</b> Frame B only rewrites the tail columns; the second frame adds 164 B across the six species (328 B for both frames).</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="world">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Sprites · world</p>
+        <h2>Boat, angler, seabed, surface</h2>
+        <p class="sec-lede">The in-world props are small enough to keep the playfield quiet and detailed enough to tie the screen together. The rod itself stays procedural — two segments plus a 3×3 reel knob at the hand — so its tip lands exactly on <code>boat_tip()</code> / <code>boat_tip_pull()</code> and the rope physics is untouched.</p>
+      </div>
+      <div class="legend">
+        <span><i class="sw ink"></i> ink <code>#</code></span>
+        <span><i class="sw wh"></i> opaque white <code>-</code></span>
+        <span><i class="sw cl"></i> clear <code>.</code></span>
+      </div>
+      <div class="sub-head"><h3>Boat &amp; angler</h3><span class="hint">hull waterline = local row 5 · drawn at (base_x − 1, water_y − 5)</span></div>
+      <div class="cards" id="world-boat"></div>
+
+      <div class="sub-head"><h3>Three poses in context</h3><span class="hint">crops from the rendered frames · same zoom as frames</span></div>
+      <div class="cards" id="pose-cards"></div>
+
+      <div class="sub-head"><h3>Seabed · rows 58–63</h3><span class="hint">props sit on the seabed line; kelp rises to row 49</span></div>
+      <div class="cards" id="world-seabed"></div>
+
+      <div class="sub-head"><h3>Surface &amp; sky</h3><span class="hint">crests 420 ms · kelp sway 500 ms · cloud drifts with today's 180 ms step</span></div>
+      <div class="cards" id="world-surface"></div>
+    </div>
+  </section>
+
+  <section class="section" id="icons">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Icons</p>
+        <h2>One ladder: 3, 4, 5, 8 and 12 pixels</h2>
+        <p class="sec-lede">Every icon is a 3-level sprite drawn on the same transparent checker as the sheets. 5×5 core glyphs get a generated 7×7 outlined twin for busy backgrounds; 8×8 glyphs carry the dock tabs, pause rows and shop items; 12×12 markers pair a waterline, a fish and a three-cell depth column for the three habitats.</p>
+      </div>
+      <div class="legend">
+        <span><i class="sw ink"></i> ink <code>#</code></span>
+        <span><i class="sw wh"></i> opaque white <code>-</code></span>
+        <span><i class="sw cl"></i> clear <code>.</code></span>
+      </div>
+
+      <div class="sub-head"><h3>5×5 core glyphs</h3><span class="hint">base + generated 7×7 outlined twin · 10 B / 14 B</span></div>
+      <div class="cards" id="icon-core"></div>
+
+      <div class="sub-head"><h3>Pager &amp; arrows</h3><span class="hint">3×3 dots · 4×7 chevrons · 5×3 strip arrows</span></div>
+      <div class="cards" id="icon-arrows"></div>
+
+      <div class="sub-head"><h3>8×8 UI glyphs</h3><span class="hint">tabs · shop items · pause · sound · 16 B each</span></div>
+      <div class="cards" id="icon-8"></div>
+
+      <div class="sub-head"><h3>12×12 habitat-depth markers</h3><span class="hint">wave + fish at depth + 3-cell depth column · 48 B each</span></div>
+      <div class="cards" id="icon-depth"></div>
+
+      <div class="sub-head"><h3>Exact pixel matrices</h3><span class="hint"># ink · - opaque white · . clear</span></div>
+      <details open>
+        <summary>Icons (26 sprites, including 4 outlined twins)</summary>
+        <div class="details-body"><div class="matrix-grid" id="matrices-icons"></div></div>
+      </details>
+      <details>
+        <summary>Fish &amp; world (37 sprites)</summary>
+        <div class="details-body"><div class="matrix-grid" id="matrices-rest"></div></div>
+      </details>
+    </div>
+  </section>
+
+  <section class="section" id="frames">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">In context</p>
+        <h2>Rendered 128×64 frames</h2>
+        <p class="sec-lede">Both columns are rendered from the same <code>GameState</code>: the "Today" frames call the app's current <code>game_draw()</code>, the "Proposed" frames call the new sprite blitter with the same fish, lure and rod anchors. Switch the frame zoom to 2×, 3× or 4× and the screen palette to Amber above.</p>
+      </div>
+
+      <div class="sub-head"><h3>Wait — today vs proposed</h3><span class="hint">same instant · same fish</span></div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today</h3><p class="tags">current build · 12×5 fish · primitive boat</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_wait" role="img" aria-label="Today's wait screen"></canvas></div>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed</h3><p class="tags">3-level sprites · coin icon · 2-frame tail flick</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_wait" role="img" aria-label="Proposed wait screen"></canvas></div>
+        </figure>
+      </div>
+      <figure class="block-figure split">
+        <header class="frame-head"><h3>Proposed — 220 ms later</h3><p class="tags">tail frame B · kelp sway · crest phase · cloud drift</p></header>
+        <div class="screen-wrap"><canvas data-frame="new_wait_b" role="img" aria-label="Proposed wait screen a moment later, frame B of the animation"></canvas></div>
+        <div class="fig-text">
+          <ul class="clean">
+            <li><b>Boat &amp; angler.</b> 24×8 hull with a broken white plank stripe and raised bow; 8×8 angler with cap, white eye and arm; the rod is still two procedural segments plus a 3×3 reel knob at the hand.</li>
+            <li><b>Fish.</b> Perch and pike at 14×7 / 16×6 with white eye, gill and markings. Every 220 ms the tail columns shift up one pixel, desynced per fish.</li>
+            <li><b>Surface.</b> Two-frame crests sit on the waterline, two glints just below it; the four current rows keep their old cadence with alternating dash lengths.</li>
+            <li><b>Seabed.</b> 2-frame kelp (rows 49–58), grass, rocks with white highlights, weed, a starfish and a shell; the speckle dots stay sparse.</li>
+            <li><b>Sky &amp; status.</b> Hollow cloud with an opaque-white fill; a 7×7 outlined coin replaces the word <code>COINS</code> next to <code>520</code>; <code>CAST 1/6</code> is unchanged.</li>
+          </ul>
+          <p class="note">Frame B is the same simulation instant advanced 220 ms: only the animation phase differs (tail flick, kelp sway, crest phase, cloud drift).</p>
+        </div>
+      </figure>
+
+      <div class="sub-head"><h3>Cast — today vs proposed</h3><span class="hint">rod pull pose · same power (504) · same landing marker</span></div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today</h3><p class="tags">primitive boat · 12×5 fish</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_cast" role="img" aria-label="Today's cast screen"></canvas></div>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed</h3><p class="tags">angler pull pose · sprite hull · crests</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_cast" role="img" aria-label="Proposed cast screen"></canvas></div>
+        </figure>
+      </div>
+      <ul class="clean" style="margin-bottom:14px">
+        <li><b>Pull pose.</b> Above 0 pull the angler swaps to <code>ANGLER_PULL</code> (leaning back 0–2 px, arm raised) while the rod keeps the existing station interpolation from <code>boat_pose()</code>.</li>
+        <li><b>Scene.</b> The same water, seabed, cloud and fish population as Wait; sweet-spot posts, dotted arc and marker geometry are untouched.</li>
+      </ul>
+
+      <div class="sub-head"><h3>Fight — today vs proposed</h3><span class="hint">tension 620 · bend 3 · hooked pike · HUD panel unchanged</span></div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today</h3><p class="tags">primitive boat · 12×5 hooked fish</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_fight" role="img" aria-label="Today's fight screen"></canvas></div>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed</h3><p class="tags">bend 3 · angler reel pose · bubbles sprite</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_fight" role="img" aria-label="Proposed fight screen"></canvas></div>
+        </figure>
+      </div>
+      <ul class="clean" style="margin-bottom:14px">
+        <li><b>Bend &amp; pose.</b> Bend 3 or more swaps the angler to <code>ANGLER_REEL</code>; the rod tip still comes from <code>boat_tip()</code>, and the rope attaches to the fish mouth edge computed from the new sprite height.</li>
+        <li><b>Hooked fish.</b> The pike uses frame B while it turns and carries the THRASH bubbles as 3×3 ring sprites; the 8-cell tension gauge, roof rule and HUD panel are unchanged.</li>
+      </ul>
+
+      <div class="sub-head"><h3>Dock — proposed vs today</h3><span class="hint">tabs carry 8×8 icons · shop &amp; log rows carry sprites</span></div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today — dock, cast tab</h3><p class="tags">text tabs · COINS text</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_dock_cast" role="img" aria-label="Today's dock cast tab"></canvas></div>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed — dock, cast tab</h3><p class="tags">8×8 tab icons · coin icon · crests on the dock water</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_dock_cast" role="img" aria-label="Proposed dock cast tab"></canvas></div>
+        </figure>
+      </div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed — shop tab</h3><p class="tags">ITEM_ROD / ITEM_LINE / ITEM_BAIT in rows</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_dock_shop" role="img" aria-label="Proposed dock shop tab"></canvas></div>
+          <figcaption>Each row keeps its 10-px bar; the 8×8 item icon sits at x 3 and is inverted with the bar when selected. Text starts at x 15.</figcaption>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today — log tab</h3><p class="tags">text only · 5 rows at y 10..50</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_dock_log" role="img" aria-label="Today's dock log tab"></canvas></div>
+          <figcaption>The first row at y 10 tucks under the 11-px tab strip.</figcaption>
+        </figure>
+      </div>
+      <figure class="block-figure split">
+        <header class="frame-head"><h3>Proposed — log tab</h3><p class="tags">1× species sprites · inverted selection · checker silhouettes · rows at y 13..53</p></header>
+        <div class="screen-wrap"><canvas data-frame="new_dock_log" role="img" aria-label="Proposed dock log tab"></canvas></div>
+        <figcaption>Seen species draw their 1× sprite (inverted on the selected row, so the white eye becomes a black pixel); unseen species draw the same mask as a 50 % checker with <code>?????</code>. Rows move down 3 px so the first one clears the tab strip. In the selected row the PERCH sprite is white with dark markings and a dark eye.</figcaption>
+      </figure>
+
+      <div class="sub-head"><h3>Catch card — 2× fish</h3><span class="hint">band + chip with 5×5 badge · rarity pips · BigNumbers size</span></div>
+      <div class="pair">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Today</h3><p class="tags">no band · text-only NEW! · 12×5 at 2×</p></header>
+          <div class="screen-wrap"><canvas data-frame="today_result" role="img" aria-label="Today's catch card"></canvas></div>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed — new species</h3><p class="tags">12-px band · spark + NEW! chip · 4 pips · 2× carp</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_result" role="img" aria-label="Proposed catch card for a new Golden Carp"></canvas></div>
+        </figure>
+      </div>
+      <div class="frames-grid">
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Proposed — perfect + best</h3><p class="tags">PERFECT! title · crown + BEST! chip · 2× perch</p></header>
+          <div class="screen-wrap"><canvas data-frame="new_result_best" role="img" aria-label="Proposed catch card with PERFECT and BEST"></canvas></div>
+          <figcaption>NEW! wins over BEST!; with no chip the title centres at x 64. Chip width = 4 + 5 + 2 + text + 4 px, white box on the black band.</figcaption>
+        </figure>
+        <figure class="frame-card">
+          <header class="frame-head"><h3>Layout map</h3><p class="tags">pixels, 0-based</p></header>
+          <ul class="clean">
+            <li><b>Band</b> rows 0–11, title <code>FontPrimary</code> white baseline 9.</li>
+            <li><b>Chip</b> white box rows 0–11 at x 80–124 (NEW!) or 78–124 (BEST!), 5×5 badge at +4, text at +11 baseline 9.</li>
+            <li><b>Fish</b> 2× sprite centred at (20, 26) in the box x 4–36, y 14–38.</li>
+            <li><b>Name</b> <code>FontPrimary</code> x 40 baseline 20; <b>rarity</b> <code>FontSecondary</code> baseline 31 with 1–4 5×5 pips at pitch 7, top y 26.</li>
+            <li><b>Size</b> <code>FontBigNumbers</code> x 40 baseline 50 + <code>cm</code> Secondary; <b>+coins</b> Primary right-aligned 124 baseline 50.</li>
+            <li><b>Hints</b> <code>OK:NEXT</code> x 4 / <code>BACK:DOCK</code> right 124, baseline 61.</li>
+          </ul>
+        </figure>
+      </div>
+
+      <div class="sub-head"><h3>Log detail / showcase — 3× fish + Bayer halo</h3><span class="hint">the outlined 3× sprite over a radial 4×4-Bayer light pool</span></div>
+      <figure class="block-figure split">
+        <header class="frame-head"><h3>Proposed — fish log detail</h3><p class="tags">band title · 3× outlined carp 51×30 · halo rx 40, ry 16 · rarity + pips · size</p></header>
+        <div class="screen-wrap"><canvas data-frame="new_showcase_carp" role="img" aria-label="Proposed fish log detail screen with 3x Golden Carp over a Bayer halo"></canvas></div>
+        <figcaption>The 3× outlined carp (17×10 native including its generated halo) sits at (64, 27) over an elliptical 4×4-Bayer light falloff clipped to the art strip rows 12–42. The sprite's own white halo masks the dither so the eye, gill and scales stay crisp; the halo's density falls from solid at the centre to sparse dots at the edge, and rarity can widen the radius (common 12 → legendary 22). The info line at baseline 50 carries rarity, pips and the best length; hints sit on baseline 61.</figcaption>
+      </figure>
+
+      <div class="sub-head"><h3>Detail crops</h3><span class="hint">same frame zoom · LCD default</span></div>
+      <div class="cards" id="crop-cards"></div>
+    </div>
+  </section>
+
+  <section class="section" id="notes">
+    <div class="wrap">
+      <div class="sec-head">
+        <p class="eyebrow">Implementation notes</p>
+        <h2>From art file to framebuffer</h2>
+        <p class="sec-lede">Nothing here needs a new subsystem: the sprite grammar extends <code>tools/gen_sprites.py</code>, the block is included from <code>src/sprites.h</code>, and the draw helpers live in <code>render_scene.c</code>, <code>render_play.c</code> and <code>render_menus.c</code> next to the existing primitives.</p>
+      </div>
+
+      <div class="two-col">
+        <div class="note-card">
+          <h3>1 · Art format &amp; generator</h3>
+          <p>One ASCII block per sprite: <code>#</code> ink, <code>-</code> opaque white, <code>.</code> clear. The generator validates row widths, packs rows LSB-first into <code>ceil(w/8)</code> bytes per row, and emits <code>ink[]</code> + <code>mask[]</code> arrays with a small descriptor.</p>
+          <ul>
+            <li><b>Pack:</b> bit = <code>(row[c/8] &gt;&gt; (c&amp;7)) &amp; 1</code>; opaque if ink or white.</li>
+            <li><b>Outline:</b> new size <code>w+2 × h+2</code>; every 8-neighbour of an opaque pixel becomes opaque white; <code>ox=oy=1</code>. Ten sprites use it: four 5×5 icons become 7×7, and six fish frame As grow by 2 px (pike/catfish 18 wide, carp 17×10).</li>
+            <li><b>Bytes:</b> <code>2 × h × ceil(w/8)</code>. Fish 20–32 B, icons 6–48 B, hull 48 B, outlined fish 28–60 B.</li>
+            <li><b>No mirrored copies:</b> the <code>FLIP</code> blit flag replaces today's <code>_R</code> arrays and cuts fish storage in half.</li>
+          </ul>
+        </div>
+        <div class="note-card">
+          <h3>2 · Blitter</h3>
+          <p><code>draw_spr(canvas, spr, x, y, scale, flags)</code> walks rows and turns them into horizontal runs of <code>canvas_draw_box</code>: white mask runs first (<code>ColorWhite</code>), ink runs second (<code>ColorBlack</code>). Flags: <code>FLIP</code>, <code>INVERT</code> (swap the two colours), <code>CHECKER</code> (every other ink pixel for unseen log rows).</p>
+          <p>Mode 0 draws the 3 levels; mode 1 inverts for selection bars; modes 2/3 draw ink-only checker silhouettes. A row is one white run + one ink run per contiguous span, so the 24×8 hull is at most ~48 boxes and a 14×7 fish about 20.</p>
+        </div>
+      </div>
+
+      <div class="code" aria-label="Sprite blitter sketch">typedef struct { uint8_t w, h, rb; const uint8_t* ink; const uint8_t* mask; } Spr;
+
+/* per row: find runs of {clear, ink, white}; white runs mask the scene, ink runs paint */
+for (row = 0; row &lt; s-&gt;h; row++) {
+    for each run [a, b) of the same state:
+        if (state == INK)   canvas_draw_box(c, x + a*scale, y + row*scale, (b-a)*scale, scale);  /* ColorBlack */
+        if (state == WHITE) canvas_draw_box(c, x + a*scale, y + row*scale, (b-a)*scale, scale);  /* ColorWhite */
+}</div>
+
+      <div class="two-col">
+        <div class="note-card">
+          <h3>3 · Where each piece maps</h3>
+          <ul>
+            <li><b><code>tools/gen_sprites.py</code></b> — parse <code># - .</code> blocks, default outline flag, emit packed arrays + byte report; keep the existing fish output working until the renderer swaps.</li>
+            <li><b><code>src/sprites.h</code></b> — generated data: fish A/B, outlined fish, world props, icons.</li>
+            <li><b><code>src/render_scene.c</code></b> — <code>draw_fish</code> (centred, per-species height, frame B), <code>draw_fish_population</code> (220 ms phase + bottom clamp), <code>draw_boat_pose</code> (hull + angler pose + rod + reel), <code>draw_water</code> (crests, glints), <code>draw_seabed</code> (props + sway), <code>draw_cloud</code>, <code>draw_lure</code>, <code>draw_ripple</code>.</li>
+            <li><b><code>src/render_play.c</code></b> — coin icon in the status strip on cast/wait/retrieve; fight draws the reel pose and bubbles; everything else keeps its geometry.</li>
+            <li><b><code>src/render_menus.c</code></b> — dock tabs with icons, shop rows with item icons, log rows with sprites (rows at y 13..53), catch card band/chip/pips/baselines, log-detail showcase.</li>
+          </ul>
+        </div>
+        <div class="note-card">
+          <h3>4 · Layout rules kept</h3>
+          <ul>
+            <li>Status rows 0..6; sky 7..17; waterline 18; water 19..57; seabed 58..63; HUD panel 52..63 during fights; no bottom hint bar in play.</li>
+            <li>Angler top row 7 (water_y − 11) stays inside the sky; fish clamp bottom to row 57 (51 in a fight, above HUD row 52).</li>
+            <li>No frames around lists; the catch card keeps the one 12-px inversion (band), the log/shop keep the stock inverted selection bar, the dock keeps its inverted selected tab.</li>
+            <li>Text stays on white: the status strip, hints and card labels never sit on dither or the halo.</li>
+            <li>Fonts unchanged (Primary / Secondary / BigNumbers); the card switches to baseline placements that match the spec's measured baselines.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="note-card">
+          <h3>5 · Halo formula (log detail)</h3>
+          <p>Same falloff as Duskwick's light pool, stretched to the 32-px art strip:</p>
+          <div class="code" style="margin-top:8px">a = dx²·ry² + dy²·rx²;  b = rx²·ry²;
+best = ((b - a) · (28&lt;&lt;12) / b) &gt;&gt; 12;   /* 0..28 */
+if (((best·16)/28) &gt; BAYER4[y&amp;3][x&amp;3]) dot(x,y);</div>
+          <p>Clip rows 12..42, draw before the sprite, and let the outlined sprite's white halo mask the dither around the fish.</p>
+        </div>
+        <div class="note-card">
+          <h3>6 · Tradeoffs &amp; risks</h3>
+          <ul>
+            <li><b>Width &gt; 16 px.</b> The hull is 24 px wide and outlined pike/catfish/carp reach 17–18 px, so rows need <code>rb = 3</code> bytes — drop Duskwick's uint16-only assumption.</li>
+            <li><b>ROM.</b> 974 B base + 322 B outlined vs 120 B today; negligible for a FAP, and the outlined fish (−266 B) can instead be dilated at draw time if needed.</li>
+            <li><b>Draw cost.</b> Run-length boxes are cheap; the checker silhouette currently loops per pixel — on device precompute an 8×8 CHK50 XBM or draw 2×2 blocks instead.</li>
+            <li><b>Clamps.</b> Fish height now varies 5–8, so population/fight clamps must use the sprite's <code>h</code> instead of the old 5/12 constants; the rope attaches to the mouth edge from <code>w</code>.</li>
+            <li><b>Test surface.</b> Add table assertions (dims, bytes, row widths) to the emulator smoke test; verified here with the host canvas + u8g2 shim, not on device.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <p>Pocket Angler · UI research 01 · Sprites &amp; icons. Frames are 128 × 64 1-bit renders produced with the repo's <code>emu/shim</code> canvas + vendored u8g2; "Today" frames call the current renderer and "Proposed" frames a mock using the same <code>GameState</code> and rod anchors. No device source was modified.</p>
+  </div>
+</footer>
+
+<script>
+const DATA = {"frames":{"today_wait":"4DjOh4AcAAAAAMcpcvgcBxBFEcFAIgAAAIAoKooIoggQRAGBIAIAAACAIGoKeKAMEHwOgRAeAAAAgCCqcoCQChBEEIEIIgAAAIAgKoOAiAkQRRGBBCIAAACAKCqKiIQI4EQOgQIcAAAAAMcpcnA+BwAAAAAAAAAAAAAAAAAAAAAAgAMABgAAAAAAAAA4AAAAAMAH4AUAAAAAAADA/QMAAADABxwEAAAAAAAA4P8HAAAAwMcDBAAAAAAAAOD/BwAAAMA7AAQAAAAAAADg/wcAAADAAwAEAAAAAAAA4P8DAAAA8P8BBAAAAAAAAAAAAAAAAP7/DwQAAAAAAAAAAAAAAAD//z8EAAAAAAAAAAAAAAAA/v8fBAAAAAAAAAAAAAAA//////////////////////73//0PAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAwAAAAAgAEAAAcAAAAOAIB+AAAAAPALAAAWAOAHCgBAvwAAAODrFwAABwAAAA4AgH4AAAAA8AsAAAAAAAAAAAAMAAAAAIABAAAAAAAAAAAAAAAAAAAAAAAAAHIAAAAAAAAAAAAAAAAAAABuAQAAAAAAAAAAAAAAAAAAcgAAAAAAAAAAAAAAAAAAPgAAAOAPAAAA/gAAAOAPAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB8PgIAwD8AAAD8AwAAwD8AAP0DAAAAAAAAAAAAAAAAAAA+AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgP8AAAD4DwAAgP8AAAD4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAKAAAAAAAAAAAP////////////////////8AAMADAAAAAAAAAAAAAAAAECDAgwABAgQIECBAnwABAgABAgQIECBAgAABAh8IECAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_wait":"4DjOh4AcAAAAAAAAAPgcBxBFEcFAIgAAAAAAADgIoggQRAGBIAIAAAAAAABkeKAMEHwOgRAeAAAAAAAAdICQChBEEIEIIgAAAAAAAGyAiAkQRRGBBCIAAAAAAAA4iIQI4EQOgQIcAAAAAAAAAHA+BwDAAwAAAAAAAAAAAAAAAAAA4AcABgAAAAAAAADwAAAAAMAC4AUAAAAAAAAADPMAAADAAxwEAAAAAAAAAAMMAwAAYN8DBAAAAAAAAIAAAAQAAOA3AAQAAAAAAABAAAAIAADg3wEEAAAAAAAA4P//BwAA/P8HBAAAAAAAAAAAAAAAAP7/CwQAAAAAAAAAAAAAAAD//x8EAAAAAAAAAAAAAAAABwYeBMABAAAAHAAAAA4A//////////////////////77//8PAAAAAAAAAAAAAAAA4H8GBAAAAAAAAAAAAAAAAACACQQAAAAAAAAAZgAAAAAAAAAEAAAAAAAAABkAAAAAAAAABAAAfgAAAADwYwAAAwAAAAwAsP8AAAAA+H8AAA8AAAAWAPBaAQAAANQ6AAAXAAAA+gDg+gPAAwD+egAPDQAAAAwA8N8BAAAA3G8AAAMAAAAEALD/AAAAAPgPAACAPQAAAAAAPgAAAADgAwAAAP8AAAAAAAAAAAAAAAAAAIB/AQAAAAAAAAAAAAAAAAAA3gAAAAAAAAAAAAAAAAAAAPwBAAAA4AcAAACAHwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP4HAAAAAAAAAAAAAAAAAID/GwAAAAAAAAAAAAAAAADAuh8AAADgAQAAAIAHAAAA4O8OAAAAAAAAAAAAAAAAAIB/HwAAAAAAAAAAAAAAAAAAfBsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/AAAAAPwAAAAA8AMAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAABgAAAAAAAAWAAAAAAAAAAAsAAAAAAAACAAAAAAAAAAAEAAAAAAAAA4AAAAAAAAAABwAAAAAAAALAAAAAAAAAAAWAAAAAAAABgAAAAAYAAAADAAAAAAAAAoAAAAAJAAAABQAAAAAAAAbAAoAABgAAAA2AAAAAAAABgAVAAAcAAAADAAAAAAAP////////////////////8AAAAAgAMAAEAAAADAAUAAECBAgCAHAgToECBAkAOhAgABAgTYHyBAsAEBAvQL8CEAAAAA8A8AAOAAAAAAAAAAAAAAAAAAAACgAAAAAAAAAA==","new_wait_b":"4DjOh4AcAAAAAAAAAPgcBxBFEcFAIgAAAAAAADgIoggQRAGBIAIAAAAAAABkeKAMEHwOgRAeAAAAAAAAdICQChBEEIEIIgAAAAAAAGyAiAkQRRGBBCIAAAAAAAA4iIQI4EQOgQIcAAAAAAAAAHA+BwDAAwAAAAAAAAAAAAAAAAAA4AcABgAAAAAAAACABwAAAMAC4AUAAAAAAAAAYJgHAADAAxwEAAAAAAAAABhgGAAAYN8DBAAAAAAAAAAEACAAAOA3AAQAAAAAAAAAAgBAAADg3wEEAAAAAAAAAP//PwAA/P8HBAAAAAAAAAAAAAAAAP7/CwQAAAAAAAAAAAAAAAD//x8EAAAAAAAAAAAAAAAABwYeBIADAAAADgAAABwA//////////////////////77//8PAAAAAAAAAAAAAAAA4H8GBAAAAAAAAAAAAAAAAACACQQAAAAAAAAAZgAAAAAAAAAEAAAAAAAAAH8AAAAAAAAABAAAjB8AAAD/DQAABwAAAAwAAPw/AACAWg8AAB8AAAAWAAC4VgAAwF8HAAAvAA8AGgAAvP54AID7D+ABG+A/AAwAAOx3AAAA/w0AAAfAXwAEAADgPwAAAHwAAAAA4DcAAAAAgA8AAAAAAAAAAAAPAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPwAAAAA8AMAAADADwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA/wYAAAAAAAAAAAAAAAAA4P8HAAAAAAAAAAAAAAAAALDuAwAAAAAAAAAAAAAAAAD4uwcAAADwAAAAAMADAAAA4N8GAAAAAAAAAAAAAAAAAADfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAfAAAAAH4AAAAA+AEAAAAAAAAAAAAAAAAAAAAAAABgAAAAAAAAAAAwAAAAAAAAsAAAAAAAAAAAWAAAAAAAAEAAAAAAAAAAACAAAAAAAABwAAAAAAAAAAA4AAAAAAAAWAAAAAAAAAAALAAAAAAAADAAAAAAYAAAABgAAAAAAABQAAAAAJAAAAAoAAAAAAAA2AAoAABgAAAAbAAAAAAAADAAVAAAcAAAABgAAAAAAP////////////////////8AAAAAgAMAAEAAAADAAUAAECBAgCAHAgToECBAkAOhAgABAgTYHyBAsAEBAvQL8CEAAAAA8A8AAOAAAAAAAAAAAAAAAAAAAACgAAAAAAAAAA==","today_cast":"4DjOh4AcAAAAAMcpcvgcBxBFEcFAIgAAAIAoKooIoggQRAGBIAIAAACAIGoKeKAMEHwOgRAeAAAAgCCqcoCQChBEEIEIIgAAAIAgKoOAiAkQRRGBBCIAAACAKCqKiIQI4EQOgQIcAAAAAMcpcnA+BwAAAAAAAAAAAAAAAAAAAAAAgAMAIwAAAAAOAAAAAAAAAMAH8AACAABw/wAAAAAAAADABw4AAAAA+P8BAAAAAAAAwOcBAAAAAPj/AQAAAAAAAMAbAAAgAAD4/wEAAAAAAADAAwAAAAAA+P8AAAAAAAAA8P8BAIAIAAAAAAAAAAAAAP7/DwAABQAAAAAAAAAAAAD//z8AAAIBAAQAAAEAAAAA/v8fAAAAAQAEAAABAAAA//////////////////////73//0PwB0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAHAAAAAAA4AcAAAB+AAAAgFsAAAB+AAAAAAAAAAAAAIAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAAAAAA6AcAAAAAAAAAAAAAAAAAAPQLAAAAAADwBwAAAH8AAADoBwAAgAAAAAAAAAAAAAAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAADwDwAAAP8AAAAAAAAAAAAAAAB8BAAAAAAAAAAAAAAAAAAA+jcAAAAAAAAAAAAAAAAAAHxUAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA+AAAAAAAAAAD4DwAAgP/gXwD4DwAAAAAAAAAAAAAAID4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAP////////////////////8AAMADAAAAAAAAAAAAAAAAECDAgwABAgQIECBAnwABAgABAgQIECBAgAABAh8IECAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_cast":"4DjOh4AcAAAAAAAAAPgcBxBFEcFAIgAAAAAAADgIoggQRAGBIAIAAAAAAABkeKAMEHwOgRAeAAAAAAAAdICQChBEEIEIIgAAAAAAAGyAiAkQRRGBBCIAAAAAAAA4iIQI4EQOgQIcAAAAAAAAAHA+BwDgAQAAAAAAAAAAAAAAAAAA8AMAIwAAAAA8AAAAAAAAAGAB8AACAAAAwzwAAAAAAADgAQ4AAAAAwADDAAAAAAAAsP8BAAAAACAAAAEAAAAAAPAXAAAgAAAQAAACAAAAAADw3wEAAAAA+P//AQAAAAAA/P8HAIAIAAAAAAAAAAAAAP7/CwAABQAAAAAAAAAAAAD//x8AAAIBAAQAAAEAAAAABwYeAJzDAQAEDgABABwA//////////////////////77//8PAAAAAAAAAAAAAAAA4H8GAAAAAAAAAAAAAAAAAACACQAAAAAAAAAAZgAAAAAAAAAAAAAAAAAAABkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAAAAAAAAAAAAAAAAAADgPwAAAAAAAMADAAAAAA8AwF8APAAAAAAAAAAAAAAAAOA3AAAAAAAAAAAAAAAAAAAADwAAAAAAAAAAAAAAAAAAAOAHAAAAAAAAAAAAAAAAAAD7DwAAAAAAAAAAAAAAAAAArxUAAAAAAAAAAAAAAAAAAK4/AAAAAAAA4AcAAACAHwD/HQB+AAAAAAAAAAAAAAAA+w8AAAAAAAAAAAAAAAAAAOADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/A8AAAAAAAAAAAAeAAAAAP8/AAAA4AEAAAAAAAAAAIB1/wAAAAAAAAAAAAAAAADA370BAAAAAAAAAAAAAAAAAP/+AwAAAAAAAAAAAAAAAAD8/wAAAAAAAAAAAAAAAAAA/P8AAAAAAAAAAAAAAAAAAPiuAQAAAAAAAAAA+AEAAAC8+wMAAIAfAAAAAAAAAAAAbP8AAAAAAABgAAAAAAAAAGA/AAAAAAAAsAAAAAAAAAAAWAAAAAAAAEAAAAAAAAAAACAAAAAAAABwAAAAAAAAAAA4AAAAAAAAWAAAAAAAAAAALAAAAAAAADAAAAAAYAAAABgAAAAAAABQAAAAAJAAAAAoAAAAAAAA2AAoAABgAAAAbAAAAAAAADAAVAAAcAAAABgAAAAAAP////////////////////8AAAAAgAMAAEAAAADAAUAAECBAgCAHAgToECBAkAOhAgABAgTYHyBAsAEBAvQL8CEAAAAA8A8AAOAAAAAAAAAAAAAAAAAAAACgAAAAAAAAAA==","today_dock_cast":"AAAAAAAAAAAAAAAAAAAAAPj/////BwAAAAAAAAAAAAD4/////wcAAAAAAAAAAAAA+B/HMfgHwImcBwAAAscBAPjvuu7+ByCKoggAAIIoAgD477v+/gcgiKIIAACCKAAA+O+D8f4HwPmiBwAAgigDAPjvu+/+BwCKogAAAIIoAgD477ru/gcgiqIAAACCKAIA+B+78f4HwImcAAAAPscBAPj/////BwAAAAAAAAAAAAD4/////wcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgGN44MHBMwMAAAAAAAAAAMBm2GBjY7YBAAAAAAAAAABgbJhhNjb0AAAAAAAAAAAAYGyYYTY2cAAAAAAAAAAAAGBsmGE2NvAAAAAAAAAAAABgbJhhNja0AQAAAAAAAAAAwGbYYGNjNgMAAAAAAAAAAIDje+DBwTMGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgOEUOn+MAAADg+ZyPTwAAEEVFEUEUAQAAIAoiAmgAABBETQEPlAEAACAKAgJI5gYQRFUOEFIBAADgeRwCRCkJEERlEBAxAQAAIAogAkQhCRBFRRGREAEAACAKIgJCKQngOEUOzucAAADg+RwCQiYJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAg+M4nwMQ39MDAAAAAAAAQEQURUQECERUBAAAAAAAAEBAEAVEAAREVAQAAAAAAADAQ/A5hAMCxNMDAAAAAAAAQEQQQQQEAURRAAAAAAAAAEBEFEVEhABEUgAAAAAAAACAgxM5hEMARFQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8AMAAAA/AAAA8AMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAMAfAAAA/AEAAMAfAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_dock_cast":"AAAAAAAAAERRFAEACKIIAPj/fdffBwAEURQBAAiiAAD4z30w3gceOF/0ABwIogwA+Nd9990HIUBRFABaCKIIAPjbXdfdByFEURQAXwiiCAD43WM33od/OJETAFr4HAcA+Nb///+HTAAAAAAcAAAAAHjb////h0wAAAAAAAAAAAC4x////4dMAAAAAAAAAAAA+N////+HfwAAAAAAAAAAAPj/////BwAAAAAAAAAAAAD4/////wcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAY3jgwcEzAwAAAAAAAAAAwGbYYGNjtgEAAAAAAAAAAGBsmGE2NvQAAAAAAAAAAABgbJhhNjZwAAAAAAAAAAAAYGyYYTY28AAAAAAAAAAAAGBsmGE2NrQBAAAAAAAAAADAZthgY2M2AwAAAAAAAAAAgON74MHBMwYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADA5zgAAAAAAOD5nI9PAADAQRBFAAAAAAAgCiICaAAAIMMDZQAAAAAAIAoCAkjmBqADhFQAAAAAAOB5HAJEKQlgA0RMAAAAAAAgCiACRCEJwEEkRAAAAAAAIAoiAkIpCQCA8zkAAAAAAOD5HAJCJgkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAg+M4nwMQ39MDAAAAAAAAQEQURUQECERUBAAAAAAAAEBAEAVEAAREVAQAAAAAAADAQ/A5hAMCxNMDAAAAAAAAQEQQQQQEAURRAAAAAAAAAEBEFEVEhABEUgAAAAAAAACAgxM5hEMARFQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAwAAAA4AAAAcAP////////////////////8AAAAAAAAAAAAAAAAAAAAAAABgBgAAAAAAAAAAAAAAAAAAgAkAAAAAAAAAAGYAAAAAAAAAAAAAAAAAAAAZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPAAAAAAwAMAAAAADwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAACAHwAAAAB+AAAAAPgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","today_dock_shop":"AAAAAAAAAAAAAAAAAAAAAAAAAAAA8P////8PAAAAAAAAAAAAAPD/////DwAAAAAAAOA4zgfwP3Zj+A8AAscBAAAQRREB8N91XfcPAIIoAgAAEEQBAfDfd133DwCCKAAAABB8DgHwPwZd+A8AgigDAAAQRBAB8P91Xf8PAIIoAgAAEEURAfDfdV3/DwCCKAIAAOBEDgHwP3Zj/w8APscBAAAAAAAA8P////8PAAAAAAAAAAAAAPD/////DwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADgOEUOn+MAAAAgepzHeT4HEEVFEUEUAQAAIIqiKIqCCBBETQEPlAEAACCKgiiKggAQRFUOEFIBAAAgerLnix4HEERlEBAxAQAAIAqiIooCCBBFRRGREAEAACAKoiSKggjgOEUOzucAAADACZwoej4HAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////wzH877vx33H8/////////7uu+++77s+u+/////////+7rvvvu+/Xppn/////////w67779f326pq/////////+uu++/X+4Ms6//////////brvvv7/3frmv/////////uzH8D+7g33Gc//////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAERR8QRAI5DgAAAAAAAAAABEUBEESDRREAAAAAAAAAAARNARBEAmWZAQAAAAAAAAAEVQ8QKAJVVQIAAAAAAAAABGUBECgCTVMAAAAAAAAAAARFARAQAkVRAgAAAAAAAAB8RR/wEQI5jgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADxOHzhAHzgOAAAAAAAAAABEUQREIAFEEQAAAAAAAAAARFEEQBAPQJkBAAAAAAAAADxfBDAIEDBVAgAAAAAAAABEUQRABBBAUwAAAAAAAAAARFEERAIRRFECAAAAAAAAADxRBDgBDjiOAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_dock_shop":"AACiKCIAAAAAAAAACKIIAAAAgigg8P/7rusOAAiiAAAAMILPIfDhx6ALDxwIogwAACiCCCLw3r+u6w9aCKIIAAAkoigi8N67rusPXwiiCAAAIpzIIXCAx27sD1r4HAcAACkAAABws////w8cAAAAAIAkAAAAcLP///8PAAAAAABAOAAAAHCz////DwAAAAAAACAAAABwgP///w8AAAAAAAAAAAAA8P////8PAAAAAAAAAAAAAPD/////DwAAAAAAAAAAAAAAAAAAAAAAAAAAAADA5zgAAAAAACB6nMd5PgfAQRBFAAAAAAAgiqIoioIIIMMDZQAAAAAAIIqCKIqCAKADhFQAAAAAACB6sueLHgdgA0RMAAAAAAAgCqIiigIIwEEkRAAAAAAAIAqiJIqCCACA8zkAAAAAAMAJnCh6PgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////eTiG99347zj+/////////3zXdfdd92fX/f///////39/13X33fdr08z///////+/f9h19+v7bVW1////////X3/ddffr/UGW9f///////29/23X39/5v17X////////3fzeGB3fw7zjO//////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPCDoOgjiARyHAAAAAAAAAAohaAoIIgGiyIAAAAAAAAAKIWgKSCIBMoyAwAAAAAAAAiEoOohUASqqgQAAAAAAAAohaAsIFAEmqYAAAAAAAAAKIWgKCAgBIqiBAAAAAAAAPCDr+jjIwRyHAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwIDH6cMB+sBxAAAAAAAAACCBKIogAgkgigAAAAAAAAAggSiKAIJ4AMoMAAAAAAAAwIDni4BBgICpEgAAAAAAAECAKIoAIoAAmgIAAAAAAADggCiKIBKIIIoSAAAAAAAAQIAnisAJcMBxDAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","today_dock_log":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADg/////x8AAAAAAAAAAAAA4P////8fAOA4zgcAwImcB+D//Tj+HwAQRREBACCKogjg/33X/R8AEEQBAQAgiKII4P991/8fABB8DgEAwPmiB+D/fdf8HwAQRBABAACKogDg/33X/R8AEEURAQAgiqIA4P991/0fAOBEDgEAwImcAOD/wTj+H0BQUeQkAQAAAADg/////x/AWFEUJQEAAAAA4P////8fQFXTFCUBAAAAAAAAQJC5AUBSVRUlAQAAAAAAAEBISgJAUFkWJQEAAAAAAABAREgCQFBRFCUBAAAAAAAAQEJKAkBQUeTYAAAAAAAAAECfSQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////8/DMKx+//////////H8f//v+u7rvv/////////u+7//7/ru777/////////79uRv4/DMM++P/////////fsbX9v+/rvvv/////////7663/b/v2677//////////eutf2/D7qx+/////////+Dcbb9//////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAgOM4jgMAAAAAAAAAABzHAUAURVEEAAAAAAAAAACiKAIABEEQBAAAAAAAAAAAIAgCAIIgCAIAAAAAAAAAABAEAQBBEAQBAAAAAAAAAAAIggAAAAAAAAAAAAAAAAAAAAAAAEEQBAEAAAAAAAAAAAiCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMBT9AEAAAAAAAAAAOATAABAVBIAAAAAAAAAAAAAGgAAQFQRAAAAAAAAAAAAAJK5AcDT8AAAAAAAAAAAAABRSgJAUBEAAAAAAAAAAAAAUUgCQFASAAAAAAAAAAAAgFBKAkBQ9AEAAAAAAAAAAICQSQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA4ziOAwAAAAAAAAAAHMcBQBRFUQQAAAAAAAAAAKIoAgAEQRAEAAAAAAAAAAAgCAIAgiAIAgAAAAAAAAAAEAQBAEEQBAEAAAAAAAAAAAiCAAAAAAAAAAAAAAAAAAAAAAAAQRAEAQAAAAAAAAAACIIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_dock_log":"AACiKCIAAERRFAEAAAAAAAAAgiggAAAEURTh//dd/x8AMILPIQAeOF/04OP3XfMfACiCCCIAIUBRFOCl9133HwAkoigiACFEURTgoPdd9x8AIpzIIYB/OJET4KUH4/gfACkAAACATAAAAODj////H4AkAAAAgEwAAADg/////x9AOAAAAIBMAAAA4P////8fACAAAACAfwAAAOD/////HwAAAAAAAAAAAADg/////x8AAAAAAAAAAAAA4P////8fAAAAAAAAAAAAAAAAAAAAAAAAgKCiyEkCAAAAAEAOAAAAAICxoihKAgAAAABgEQAAAA+AqqYpSgIAAAAAQJC5AcB/gKSqKkoCAAAAAEBISgKgP4CgsixKAgAAAABAREgCwH6AoKIoSgIAAAAAQEJKAgAPgKCiyLEBAAAAAECfSQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////////////////////38YhGP3///////H8f//f+B/13dd9///////u+7//z+AfNd3fff//////79uRv5fKXwYhn3w///////fsbX9Dyh+39d99///////7663/R8BfN+3Xff///////eutf0/gHwfdGP3//////+Dcbb9/+D///////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAABUAx3EcBwAAAAAAABzHAYAqgiiKoggAAAAAAACiKAJAVAEIgiAIAAAAAAAAIAgCoKoABEEQBAAAAAAAABAEAVBUAYIgCAIAAAAAAAAIggCgqgIAAAAAAAAAAAAAAAAAQFUBgiAIAgAAAAAAAAiCAAAqAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgKfoAwAAAAAAAOATAAAA/4OoJAAAAAAAAAAAGgAAwP+NqCIAAAAAAAAAAJK5AWDdj6fhAQAAAAAAAABRSgLwd4egIgAAAAAAAAAAUUgCwL+PoCQAAAAAAAAAgFBKAgC+jaDoAwAAAAAAAICQSQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADHcRwHAAAAAAAAHMcBEFWAKIqiCAAAAAAAAKIoAqCqAAiCIAgAAAAAAAAgCAIQVQUEQRAEAAAAAAAAEAQBoKoKgiAIAgAAAAAAAAiCAEBUBQAAAAAAAAAAAAAAAAAAqgCCIAgCAAAAAAAACIIAABQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","today_result":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwcM57ZzwAAAAAAAAAAAABmHDOzGcMAAAAAAAAAAAAAQzazoRnDAAAAAAAAAAAAAAM2s4EfwwAAAAAAAAAAAAADNrO5GUMAAAAAAAAAAAAAQ3+zsRlDAAAAAAAAAAAAAGZjM7MZAwAAAAAAAAAAAAA8Yx6uGcMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8HMPjGwMPx+cDAAAAAAAAZjbDZjiDGcdsBgAAAAAAAENjw2w4w5DNbAYAAAAAAAADY8PsW8OAzWwGAAAAAAAAc2PDbFjDgM3nAwAAAAAAAGNjw2yYw9DfbAAAAAAAAABmNsNmmIPZ2GwAAAAAAAAAXBzf4xsDz9hsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADB53zR4zwRRF9SAAAAAAAAQRAFURRFEURBUgAAAAAAAEEQBFMURQpMQVIAAAAAAADBkz1V9D0EVE9SAAAAwAMPQRAFWRQVBGRBUgAAAMADD0EQBVEUJQREQRIAAAD/Dw/f53zRE0UERJ9NAAAA/w8PAAAAAAAAAAAAAAAAwPw/AwAAAAAAAAAAAAAAAMD8PwMAAAAAAAAAAAAAAAAA/w8PAAAAAAAAAAAAAAAAAP8PDwAAAAAAAAAAAAAAAADAAw+IAwAAkOMAAAAAAAAAwAMPTAQAgFgUAQAAAAAAAAAAAEpkboAQBBkAAAAAAAAAAACJk5LgE8IkAAAAAAAAAAAAXxSSgBABBQAAAAAAAAAAAEiUkoCQECUAAAAAAAAAAACIY5IA0OcYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_result":"/////////////wEAAAAA8P//w+PMYSYw//8BMPbNzPD//5njzEzmPP//AXA2zMzw//+8yUxe5jz//4FwNszM8P///MlMfuA8//+BsPbZxvD///zJTEbmvP//YbM22Ebw//+8gExO5rz//4EwN/hH8P//mZzMTOb8//+BMDcwA/D//8Oc4VHmPP//ATD2McPw/////////////wEAAAAA8P////////////8BAAAAAPD/////////////AQAAAADwAAAAAAA8HMPjGwMPx+cDAAAAAAAAZjbDZjiDGcdsBgAAAAAAAENjw2w4w5DNbAYAAAAAAAADY8PsW8OAzWwGAAAAAAAAc2PDbFjDgM3nAwAAAAAAAGNjw2yYw9DfbAAAAOD/AQBmNsNmmIPZ2GwAAADg/wEAXBzf4xsDz9hsAAAA/v+HBwAAAAAAAAAAAAAAAP7/hwcAAAAAAAAAAAAAAICfmf8HAAAAAAAAAAAAAACAn5n/BwAAAAAAAAAAAAAA4Pln/gHB53zR4zwRAAAAAOD5Z/4BQRAFURRFEQAAAADgn5n/AUEQBFMURQoIBAIB4J+Z/wHBkz1V9D0EHA6HA4D///8HQRAFWRQVBD6fzweA////B0EQBVEUJQQcDocDAP7/hwff53zRE0UEFAqFAgD+/4cHAAAAAAAAAAAAAAAA4P8BAAAAAAAAAAAAAAAAAOD/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAwA8AAAAAAAAAAAAAAAAA4OAfAAAAAAAAAAAAAAAAAPBwOAAAAAAAAAAAAAAAAAD4MDAAAAAAAAAAAAAAAAAA3DAwAAAAAAAAAAAAAAAAAM5gGAAAAAAAAAAAAAAAAADHwA8AAAAAAGAcBwAAAAAAw+AfAAAAAABwtg0AAAAAAP9zOAAAAACAYTAMAAAAAAD/MzDMDQAAgGEwBgAAAAAAwDAwUhIAAOBnGAwAAAAAAMBwOEISAACAYQwMAAAAAADw4x9SEgAAgGGGDQAAAAAA8MMPTBIAAABgPgcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4EREX/QBAAAAeBwn4nGcCBAlREFEAAAAAIiiKCGKogQQFU2BQgAAAACIoqAoioICEA1UD0EAAAAAeL5gIIqCARAVZIFCAAAAAIiioCCKggIQJUVBRAAAAACIoigpiqIE4EREX0QAAAAAeCIn4nGcCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","new_result_best":"////////////fwAAAAAA8P8/GASD4DAw/38AfD7Pz/D/P5Nn8nzmPP9/AMyGGcPw/z+TZ/I87zz/f6jMhgPD8P8/E2TCIP88/3+ofD4Pw/D/P5gH8zz/vP9/+MwGHEPw/z+fZ/I877z/f3DMhhhD8P8/n2fyfOb8/39wzIYZA/D/Px9k8uDwPP9/AHw+D8Pw////////////fwAAAAAA8P///////////38AAAAAAPD///////////9/AAAAAADwAAAAAACf78MzAwAAAAAAAAAAAAAAs2FmNgMAAAAAAAAAAAAAALNhNjQDAAAAAAAAAAAAAACzbzbwAwAAAAAAAAAAAAAAn+EzMAMAAAAAAAAAAAAAAINhNjQDAAAAAAAAAAAAAACDYWY2AwAAAAAAAADw/wAAg2/GMwMAAAAAAAAA8P8AAAAAAAAAAAAAAAAAAPz/zwMAAAAAAAAAAAAAAAD8/88DAAAAAAAAAAAAAAAAM8/8AwAAAAAAAAAAAAAAADPP/AOOExTkRAAAAAAAAMD/z/wAUTQ2FkUAAAAAAADA/8/8AEFUVRVNIAAAAAAAAD///wNBlJQUVXAAAAAAAAA///8DQRQUFGX4AAAAAAAA/P/PA1EUFBRFcAAAAAAAAPz/zwOOExTkRFAAAAAAAADA/wAAAAAAAAAAAAAAAAAAwP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD8wA8AAAAAAAAAAAAAAAAA/uEfAAAAAAAAAAAAAAAAAIdzOAAAAAAAAAAAAAAAAAADMzAAAAAAAAAAAAAAAAAAADMwAAAAAAAAAAAAAAAAAIBjGAAAAAAAAAAAAAAAAADAwQ8AAAAAAACcDwAAAAAA4OAfAAAAAAAANgwAAAAAAHBwOAAAAAAAYDAMAAAAAAA4MDDMDQAAAGAYBgAAAAAAHDAwUhIAAAD4MQYAAAAAAA5wOEISAAAAYDADAAAAAAD/4x9SEgAAAGA2AwAAAAAA/8MPTBIAAAAAHAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4EREX/QBAAAAeBwn4nGcCBAlREFEAAAAAIiiKCGKogQQFU2BQgAAAACIoqAoioICEA1UD0EAAAAAeL5gIIqCARAVZIFCAAAAAIiioCCKggIQJUVBRAAAAACIoigpiqIE4EREX0QAAAAAeCIn4nGcCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","today_fight":"8OVEHwAAAAAAADiO8yEgBxAURQQAAAAAAABEUUQwkAgQFEQEAAAAAAAABFFAIIgA8JR9BAAAAAAAAASfQyCEBxAURQQAAAAAAAAEEUQggggQFEUEAAAAAAAARFFEIIEIEOREBAAAAAAAADiRQ6AABwAAAAAAAAAAAAAAAAAAAAAAgAMAAAAAAAAAAAAAAAAAAMAHAAAAAAAAAAAAAAAAAADABwAEAAAAAAAAAAAAAAAAwAf/BwAAAAAAAAAAAAAAAMD7AAQAAAAAAAAAAAAAAADAAwAEAAAAAAAAAAAAAAAA8P8BBAAAAAAAAAAAAAAAAP7/DwQAAAAAAAAAAAAAAAD//z8EAAAAAAAAAAAAAAAA/v8fBAAAAAAAAAAAAAAA//////////////////////73//0PAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAwAAAAAAAAAAQAAAADAAAAfgEAAA4AAAAHAACgHwAAAP0CAAAtAAD7AAAA1y8AAHB+AQCADoCcBwAAAKAfAAAAMAAAAAAAYAAAAAAAAwAAAAAAAAAA+AgAAAAAAAAAAAAAAAAAAPQPAAAAAAAAAAAAAAAAAAD4CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfwAAAPAHAAAAfwAAAPAHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICPAAAAAAAAAAAAAAAAAABe/wAA4B8AAAD+AQAA4B8AgI8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgP8AAAD4DwAAgP8AAAD4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAEAAAAgAAAAAAAAAAAAAAABAAAAIAAAAAAAAAAAAAAAAQAA//////////////////8AAAEAAAAAAAAAAAAAAACAAAD9/////////w8AAAAAgAAA/f////////8PAAAAAIAAAP3/////////DwAAAACAAAABAAAAAAAAAAAAAAAAgAAA//////////////////8AAAAAAAAAAAAAAAAAAAAAAA==","new_fight":"8OVEHwAAAAAAADiO8yEgBxAURQQAAAAAAABEUUQwkAgQFEQEAAAAAAAABFFAIIgA8JR9BAAAAAAAAASfQyCEBxAURQQAAAAAAAAEEUQggggQFEUEAAAAAAAARFFEIIEIEOREBAAAAAAAADiRQ6AABwCABwAAAAAAAAAAAAAAAAAAwA8AAAAAAAAAAAAAAAAAAIAFAAAAAAAAAAAAAAAAAACABwAEAAAAAAAAAAAAAAAAwB7/BwAAAAAAAAAAAAAAAMD3AAQAAAAAAAAAAAAAAADA3wEEAAAAAAAAAAAAAAAA/P8HBAAAAAAAAAAAAAAAAP7/CwQAAAAAAAAAAAAAAAD//x8EAAAAAAAAAAAAAAAABwYeBIADAAAADgAAABwA//////////////////////77//8PAAAAAAAAAAAAAAAA4H8GBAAAAAAAAAAAAAAAAACACQQAAAAAAAAAZgAAAAAAAAAEAAAAAAAAAH8MAAAAAAAABAAAgB8AAAD/DwAABwAAAAQAAOw/AACAWgcAAB8AAAAMAAC8VgAAwF8PAAAvYA8A/AAAuP7wAID7DcADG8A/AAAPAPx/AAAA/wEAAAfgXwAA8AD/PwAAAHwAAAAAgDcAAACPdT8AAAAAAAAAAAAPAAAA8N8dAAAAAAAAAAAAAAAAAAD/PgAAAAAAAAAAAAAAAAAA+DYAAAAAAAAAAPgBAAAA4AcAAACAHwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACA/wEAAAAAAAAAAAAAAAAA4P8GAAAAAAAAAAAAAAAAALDuBwAAAAAAAAAAAAAAAAD4uwMAAADgAQAAAIAHAAAA4N8HAAAAAAAAAAAAAAAAAADfBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/AAAAAPwAAAAA8AMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAAAAAAAAAAAAAAEAAAAgAAAAAAAAAAAAAAABAAAAIAAAAAAAAAAAAAAAAQAA//////////////////8AAAEAAAAAAAAAAAAAAACAAAD9/////////w8AAAAAgAAA/f////////8PAAAAAIAAAP3/////////DwAAAACAAAABAAAAAAAAAAAAAAAAgAAA//////////////////8AAAAAAAAAAAAAAAAAAAAAAA==","new_showcase_carp":"/////////////////////////x8e5+Eg54fHweD////////PTObJPOYzx5nM////////5+XkmTzmeZOZzP///////+fn5Jkg5fmTmcz///////9n5OSZPOX5k8Hg////////5+TkmTzjeQGZ/P///////89M5sk84zM5mfz///////8fHQfhIOeHOZn8////////////////////////////////////////////////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAABAAAAAAAAAAAAAAAAAwP//AAAAAAAAAAAAAAAAFcD//wAAAAAAAAAAAAAAAADA//8AAAAAAAAAAAAAAEAB////B34EAAAAAAAAAAAAAP///wd+AAAAAAAAAAAAVQH///8HflQBAAAAAAAAACDgP47j/38gAAAAAAAAAEBV4D+O4/9/VAUAAAAAAAAACOA/juP/fwgAAAAAAAAAUFX8+H8c/w9UFQAAAAAAAAAi/Ph/HP8PKAAAAAAAAABAVfz4fxz/D1QFAAAAAAAAACj8P47j/w+IAAAAAAAAAFBV/D+O4/8PVBUAAAAAAAAAIvw/juP/DygAAAAAAAAAQFXg/////39UBQAAAAAAAAAI4P////9/CAAAAAAAAAAQVeD/////f1QRAAAAAAAAAKAC////B34gAAAAAAAAAABUAf///wd+VAAAAAAAAAAAAAD///8HfgAAAAAAAAAAAFAVwP//AAAUAAAAAAAAAAAAAMD//wAAAAAAAAAAAAAAABTA//8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAUAAFARAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABB8zhc9zhMBAAAAACAOAAAQBFEQRVEUAQAAAAAwEQAAEARBMEVRpIBAIBAAKBHmBhA82VNF30PA4XA4ACQOKQkQBFGQRVFB4PP5fAB8ESEJEARREEVRQsDhcDgAIBEpCfB9zhc9UURAoVAoACAOJgkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4EQ8jhMBAAAAeBwn4nGcCBAlRFGUAAAAAIiiKCGKogQQFUVRUAAAAACIoqAoioICEA08XzAAAAAAeL5gIIqCARAVRFFQAAAAAIiioCCKggIQJUVRlAAAAACIoigpiqIE4EQ8kRMBAAAAeCIn4nGcCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="},"crops":{"pose_rest":{"w":52,"h":24,"bits":"TuQQKMABAAA8AAAAAAAAfgBgAAAAACwAXgAAAAA8wEEAAAAA9j1AAAAAAH4DQAAAAAD+HUAAAADA/39AAAAA4P+/QAAAAPD//0EAAABwYOBBABwA////////D7////8AAAAA/mdAAAAAAACYQAAAAAAAAEAAAAAAAABAAAAAAAAAwAAACwAAAGABAA8BAACgDwAOAAAAwAAADwAAAEAAAAvYAwAAAAAA"},"pose_pull":{"w":56,"h":24,"bits":"4EQOgQIcAADgAQAAAAAA8AMAIwAAAGAB8AACAADgAQ4AAAAAsP8BAAAAAPAXAAAgAADw3wEAAAAA/P8HAIAIAP7/CwAABQD//x8AAAIABwYeAJzD//////////77//8PAAAA4H8GAAAAAACACQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMADAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},"pose_reel":{"w":52,"h":24,"bits":"QU5EAAAAAAB4AAAAAAAA/AAAAAAAAFgAAAAAAAB4AEAAAAAA7PF/AAAAAHwPQAAAAAD8HUAAAADA/39AAAAA4P+/QAAAAPD//0EAAABwYOBBADgA////////D7////8AAAAA/mdAAAAAAACYQAAAAAAAAEAAAAAAAABAAAAAAAAAQAAAAAEAAMAAAAAC9gDADwAAAfwDAPAAAAD+BQAADwAAeAMAAPAI"},"status":{"w":128,"h":8,"bits":"4DjOh4AcAAAAAAAAAPgcBxBFEcFAIgAAAAAAADgIoggQRAGBIAIAAAAAAABkeKAMEHwOgRAeAAAAAAAAdICQChBEEIEIIgAAAAAAAGyAiAkQRRGBBCIAAAAAAAA4iIQI4EQOgQIcAAAAAAAAAHA+BwDAAwAAAAAAAAAAAAAAAAA="},"tabs":{"w":128,"h":13,"bits":"AAAAAAAAAERRFAEACKIIAPj/fdffBwAEURQBAAiiAAD4z30w3gceOF/0ABwIogwA+Nd9990HIUBRFABaCKIIAPjbXdfdByFEURQAXwiiCAD43WM33od/OJETAFr4HAcA+Nb///+HTAAAAAAcAAAAAHjb////h0wAAAAAAAAAAAC4x////4dMAAAAAAAAAAAA+N////+HfwAAAAAAAAAAAPj/////BwAAAAAAAAAAAAD4/////wcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="},"logrow":{"w":128,"h":11,"bits":"////////////////////////fxiEY/f//////8fx//9/4H/Xd133//////+77v//P4B813d99///////v25G/l8pfBiGffD//////9+xtf0PKH7f1333///////vrrf9HwF837dd9///////9661/T+AfB90Y/f//////4Nxtv3/4P///////////////////////////////////////wAAAAAAAAAAAAAAAAAAAAA="}},"sprites":{"MINNOW":{"w":11,"h":5,"rb":2,"bytes":20,"rows":["....####...","..#########",".#-#######.","..##-######","....####..."],"cat":"fish","outline_of":null},"MINNOW_F2":{"w":11,"h":5,"rb":2,"bytes":20,"rows":["....####.##","..########.",".#-########","..##-####..","....####..."],"cat":"fish","outline_of":null},"PERCH":{"w":14,"h":7,"rb":2,"bytes":28,"rows":["...######.....","..#########.##",".#-#-##-#-####","#######-#-###.",".###-#########","..#########.##","....#####....."],"cat":"fish","outline_of":null},"PERCH_F2":{"w":14,"h":7,"rb":2,"bytes":28,"rows":["...######...##","..############",".#-#-##-#-###.","#######-#-####",".###-######.##","..#########...","....#####....."],"cat":"fish","outline_of":null},"BREAM":{"w":14,"h":8,"rb":2,"bytes":32,"rows":["....######....","..#########.##",".###-##-######","##-##########.","####-########.",".#######-#####","..#########.##","....######...."],"cat":"fish","outline_of":null},"BREAM_F2":{"w":14,"h":8,"rb":2,"bytes":32,"rows":["....######..##","..############",".###-##-#####.","##-##########.","####-#########",".#######-##.##","..#########...","....######...."],"cat":"fish","outline_of":null},"PIKE":{"w":16,"h":6,"rb":2,"bytes":24,"rows":["....##########..","..###########.##",".##-#-###-######","#######-###-###.","..########-#####",".....#####.##.##"],"cat":"fish","outline_of":null},"PIKE_F2":{"w":16,"h":6,"rb":2,"bytes":24,"rows":["....#########.##","..##############",".##-#-###-#####.","#######-###-####","..########-##.##",".....#####.##..."],"cat":"fish","outline_of":null},"CATFISH":{"w":16,"h":7,"rb":2,"bytes":28,"rows":["#..########.....","############....","##-########-#.##","########-#######","..##-########.##","#...########....",".#....####......"],"cat":"fish","outline_of":null},"CATFISH_F2":{"w":16,"h":7,"rb":2,"bytes":28,"rows":["#..########.....","############..##","##-########-####","########-####.##","..##-########...","#...########....",".#....####......"],"cat":"fish","outline_of":null},"CARP":{"w":15,"h":8,"rb":2,"bytes":32,"rows":["....######.....","..#########..##",".###-#-#-######","##-####-#-####.","####-#-#-#####.",".##############","..#########..##","....######....."],"cat":"fish","outline_of":null},"CARP_F2":{"w":15,"h":8,"rb":2,"bytes":32,"rows":["....######...##","..#########.###",".###-#-#-#####.","##-####-#-####.","####-#-#-######",".###########.##","..#########....","....######....."],"cat":"fish","outline_of":null},"BOAT":{"w":24,"h":8,"rb":3,"bytes":48,"rows":["...............###......","...#################....","..#################-#...",".#####################..",".###------##------####..","..###################...","....###############.....","......##########........"],"cat":"world","outline_of":null},"ANGLER_REST":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["..####..",".######.","..##-#..","..####..",".##-###.",".######.",".######.","..####.."],"cat":"world","outline_of":null},"ANGLER_PULL":{"w":8,"h":8,"rb":1,"bytes":16,"rows":[".####...","######..",".##-#...",".####...","##-#####","######..","######..",".####..."],"cat":"world","outline_of":null},"ANGLER_REEL":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["...####.","..######","...##-#.","...####.","..##-###","..####-#","..######","...####."],"cat":"world","outline_of":null},"LURE":{"w":5,"h":5,"rb":1,"bytes":10,"rows":["..##.",".##-#",".#-##","..##.","..#.."],"cat":"world","outline_of":null},"KELP_A":{"w":6,"h":10,"rb":1,"bytes":20,"rows":["...##.","..##.#","...-#.","..###.",".##.#.","..##..","..#-#.",".##.##","..##..","..##.#"],"cat":"world","outline_of":null},"KELP_B":{"w":6,"h":10,"rb":1,"bytes":20,"rows":["..##..",".##.#.","..-#..",".###..","##.#..",".##...",".#-#..","##.##.",".##...",".##.#."],"cat":"world","outline_of":null},"WEED":{"w":4,"h":5,"rb":1,"bytes":10,"rows":[".##.","#-.#",".##.","###.",".###"],"cat":"world","outline_of":null},"ROCK_A":{"w":8,"h":4,"rb":1,"bytes":8,"rows":["...###..",".#--###.","#-######","########"],"cat":"world","outline_of":null},"ROCK_B":{"w":6,"h":3,"rb":1,"bytes":6,"rows":["..###.","#--###","######"],"cat":"world","outline_of":null},"GRASS":{"w":5,"h":3,"rb":1,"bytes":6,"rows":[".#.#.","#.#.#","#####"],"cat":"world","outline_of":null},"SHELL":{"w":5,"h":3,"rb":1,"bytes":6,"rows":["..#..",".#-#.","#####"],"cat":"world","outline_of":null},"STARFISH":{"w":5,"h":5,"rb":1,"bytes":10,"rows":["..#..",".###.","##-##",".###.",".#.#."],"cat":"world","outline_of":null},"CREST_A":{"w":6,"h":2,"rb":1,"bytes":4,"rows":[".###..","#...##"],"cat":"world","outline_of":null},"CREST_B":{"w":6,"h":2,"rb":1,"bytes":4,"rows":["..###.",".#...#"],"cat":"world","outline_of":null},"GLINT":{"w":7,"h":2,"rb":1,"bytes":4,"rows":["##..##.","..##..#"],"cat":"world","outline_of":null},"SPLASH":{"w":11,"h":5,"rb":2,"bytes":20,"rows":["..#..#..#..",".###.#.###.","###.#-#..##","####-#-####","...#####..."],"cat":"world","outline_of":null},"BUBBLE":{"w":3,"h":3,"rb":1,"bytes":6,"rows":[".#.","#.#",".#."],"cat":"world","outline_of":null},"CLOUD":{"w":24,"h":6,"rb":3,"bytes":36,"rows":["........####------------","......##----##--####----","....##--------##----##--","...#------------------#-","..#--------------------#",".######################-"],"cat":"world","outline_of":null},"COIN":{"w":5,"h":5,"rb":1,"bytes":10,"rows":[".###.","#--##","#-###","##-##",".###."],"cat":"icon","outline_of":null},"STAR":{"w":5,"h":5,"rb":1,"bytes":10,"rows":["..#..",".###.","#####",".###.",".#.#."],"cat":"icon","outline_of":null},"BADGE_NEW":{"w":5,"h":5,"rb":1,"bytes":10,"rows":["..#..","..#..","##-##","..#..","..#.."],"cat":"icon","outline_of":null},"BADGE_BEST":{"w":5,"h":5,"rb":1,"bytes":10,"rows":["#.#.#","#.#.#","#####",".###.",".###."],"cat":"icon","outline_of":null},"PAGER_ON":{"w":3,"h":3,"rb":1,"bytes":6,"rows":["###","###","###"],"cat":"icon","outline_of":null},"PAGER_OFF":{"w":3,"h":3,"rb":1,"bytes":6,"rows":["###","#.#","###"],"cat":"icon","outline_of":null},"CHEV_L":{"w":4,"h":7,"rb":1,"bytes":14,"rows":["...#","..##",".##.","##..",".##.","..##","...#"],"cat":"icon","outline_of":null},"CHEV_R":{"w":4,"h":7,"rb":1,"bytes":14,"rows":["#...","##..",".##.","..##",".##.","##..","#..."],"cat":"icon","outline_of":null},"ARROW_DOWN":{"w":5,"h":3,"rb":1,"bytes":6,"rows":["#####",".###.","..#.."],"cat":"icon","outline_of":null},"ARROW_UP":{"w":5,"h":3,"rb":1,"bytes":6,"rows":["..#..",".###.","#####"],"cat":"icon","outline_of":null},"TAB_CAST":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["......##",".....#.#","....#..#","...#...#","..#..#.#",".#..#..#","#....###",".......#"],"cat":"icon","outline_of":null},"TAB_SHOP":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["..####..",".#....#.",".#....#.","########","#--##--#","#--##--#","#--##--#","########"],"cat":"icon","outline_of":null},"TAB_LOG":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["..###...",".#-##.#.","#####.#.",".#-##.#.","..###...","........","........","........"],"cat":"icon","outline_of":null},"PAUSE":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["........",".##..##.",".##..##.",".##..##.",".##..##.",".##..##.",".##..##.","........"],"cat":"icon","outline_of":null},"SOUND_ON":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["...#....","..##....",".###.#..","####..#.","####...#","####..#.",".###.#..","..##...."],"cat":"icon","outline_of":null},"SOUND_OFF":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["...#....","..##....",".###....","####.#.#","####..#.","####.#.#",".###....","..##...."],"cat":"icon","outline_of":null},"ITEM_ROD":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["......##",".....##.","....#...","...#....","..#.#...",".#..#...","#.......","........"],"cat":"icon","outline_of":null},"ITEM_LINE":{"w":8,"h":8,"rb":1,"bytes":16,"rows":[".######.","#-#--#-#","#-#--#-#","#------#","#-#--#-#","#-#--#-#",".######.","........"],"cat":"icon","outline_of":null},"ITEM_BAIT":{"w":8,"h":8,"rb":1,"bytes":16,"rows":["...##...","..#--#..","..#--#..","...##...","...#....","..###...","...#....","...#...."],"cat":"icon","outline_of":null},"DEPTH_NEAR":{"w":12,"h":12,"rb":2,"bytes":48,"rows":[".##..##..###",".........###","..####...###",".#-####.....",".######..###","..###.#..#.#",".........###","............",".........###",".........#.#",".........###","............"],"cat":"icon","outline_of":null},"DEPTH_MID":{"w":12,"h":12,"rb":2,"bytes":48,"rows":[".##..##..###",".........#.#",".........###","............",".........###","..####...###",".#-####..###",".######.....","..###.#..###",".........#.#",".........###","............"],"cat":"icon","outline_of":null},"DEPTH_FAR":{"w":12,"h":12,"rb":2,"bytes":48,"rows":[".##..##..###",".........#.#",".........###","............",".........###",".........#.#",".........###","............","..####...###",".#-####..###",".######..###","..###.#....."],"cat":"icon","outline_of":null},"COIN_O":{"w":7,"h":7,"rb":1,"bytes":14,"rows":[".-----.","--###--","-#--##-","-#-###-","-##-##-","--###--",".-----."],"cat":"icon","outline_of":"COIN"},"STAR_O":{"w":7,"h":7,"rb":1,"bytes":14,"rows":["..---..",".--#--.","--###--","-#####-","--###--",".-#-#-.",".-----."],"cat":"icon","outline_of":"STAR"},"BADGE_NEW_O":{"w":7,"h":7,"rb":1,"bytes":14,"rows":["..---..","..-#-..","---#---","-##-##-","---#---","..-#-..","..---.."],"cat":"icon","outline_of":"BADGE_NEW"},"BADGE_BEST_O":{"w":7,"h":7,"rb":1,"bytes":14,"rows":["-------","-#-#-#-","-#-#-#-","-#####-","--###--",".-###-.",".-----."],"cat":"icon","outline_of":"BADGE_BEST"},"MINNOW_O":{"w":13,"h":7,"rb":2,"bytes":28,"rows":["....------...","..---####----",".--#########-",".-#-#######--",".--##-######-","..---####----","....------..."],"cat":"fish","outline_of":"MINNOW"},"PERCH_O":{"w":16,"h":9,"rb":2,"bytes":36,"rows":["...--------.....","..--######------",".--#########-##-","--#-#-##-#-####-","-#######-#-###--","--###-#########-",".--#########-##-","..---#####------","....-------....."],"cat":"fish","outline_of":"PERCH"},"BREAM_O":{"w":16,"h":10,"rb":2,"bytes":40,"rows":["....--------....","..---######-----",".--#########-##-","--###-##-######-","-##-##########--","-####-########--","--#######-#####-",".--#########-##-","..---######-----","....--------...."],"cat":"fish","outline_of":"BREAM"},"PIKE_O":{"w":18,"h":8,"rb":3,"bytes":48,"rows":["....------------..","..---##########---",".--###########-##-","--##-#-###-######-","-#######-###-###--","---########-#####-","..----#####-##-##-",".....-------------"],"cat":"fish","outline_of":"PIKE"},"CATFISH_O":{"w":18,"h":9,"rb":3,"bytes":54,"rows":["-------------.....","-#--########--....","-############-----","-##-########-#-##-","-########-#######-","---##-########-##-","-#---########-----","--#----####---....",".---..------......"],"cat":"fish","outline_of":"CATFISH"},"CARP_O":{"w":17,"h":10,"rb":3,"bytes":60,"rows":["....--------.....","..---######------",".--#########--##-","--###-#-#-######-","-##-####-#-####--","-####-#-#-#####--","--##############-",".--#########--##-","..---######------","....--------....."],"cat":"fish","outline_of":"CARP"}},"oldfish":{"MINNOW":{"w":12,"h":5,"rows":["............","...###..#...",".#.##.###...","...###..#...","............"],"bytes":10},"PERCH":{"w":12,"h":5,"rows":[".....##.....","..######.#..",".#.######.#.","..######.#..",".....##....."],"bytes":10},"BREAM":{"w":12,"h":5,"rows":["....##......","..######..#.",".#.######.##","..######..#.","....##......"],"bytes":10},"PIKE":{"w":12,"h":5,"rows":["............","..#####...#.",".#.########.","..#####...#.","............"],"bytes":10},"CATFISH":{"w":12,"h":5,"rows":["............","..######..#.",".#.######.##","..######..#.",".##........."],"bytes":10},"GOLDEN_CARP":{"w":12,"h":5,"rows":[".....##...##","..######..##",".#.######.#.","..######..##",".....##...##"],"bytes":10}},"stats":{"base_count":53,"outline_count":10,"base_bytes":974,"outline_bytes":322,"all_bytes":1296,"fish_frames_bytes":328,"fish_outline_bytes":266,"world_bytes":266,"icon_bytes":436,"oldfish_bytes":120}};
+
+const PAL = {
+  lcd:   { paper: '#ffffff', ink: '#0d1211', white: '#ffffff', clearA: '#e9ede8', clearB: '#dde3dd', grid: 'rgba(13,18,17,0.20)' },
+  amber: { paper: '#140d06', ink: '#ff9a3c', white: '#fff1d9', clearA: '#1b1209', clearB: '#24180c', grid: 'rgba(255,154,60,0.24)' }
+};
+
+const state = {
+  frameZoom: window.innerWidth < 520 ? 2 : 3,
+  sheetZoom: window.innerWidth < 520 ? 2 : 4,
+  palette: 'lcd'
+};
+
+const DPR = Math.min(window.devicePixelRatio || 1, 3);
+
+function hexToRgb(hex) {
+  const h = hex.replace('#', '');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+const bitCache = {};
+function unpackBits(b64, w, h) {
+  const key = w + 'x' + h + ':' + b64;
+  if (bitCache[key]) return bitCache[key];
+  const bin = atob(b64);
+  const rb = (w + 7) >> 3;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      out[y * w + x] = (bin.charCodeAt(y * rb + (x >> 3)) >> (x & 7)) & 1;
+    }
+  }
+  bitCache[key] = out;
+  return out;
+}
+
+function setupCanvas(cv, w, h, zoom) {
+  const s = zoom * DPR;
+  cv.width = Math.max(1, Math.round(w * s));
+  cv.height = Math.max(1, Math.round(h * s));
+  cv.style.width = (w * zoom) + 'px';
+  cv.style.height = '';
+  const ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  return { ctx, s };
+}
+
+function renderFrame(cv, bits, w, h, zoom) {
+  const { ctx, s } = setupCanvas(cv, w, h, zoom);
+  const pal = PAL[state.palette];
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const octx = off.getContext('2d');
+  const img = octx.createImageData(w, h);
+  const ink = hexToRgb(pal.ink), paper = hexToRgb(pal.paper);
+  for (let i = 0; i < w * h; i++) {
+    const c = bits[i] ? ink : paper;
+    img.data[i * 4] = c[0]; img.data[i * 4 + 1] = c[1]; img.data[i * 4 + 2] = c[2]; img.data[i * 4 + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, w, h, 0, 0, cv.width, cv.height);
+}
+
+function renderSprite(cv, rows, zoom) {
+  const h = rows.length, w = rows[0].length;
+  const { ctx, s } = setupCanvas(cv, w, h, zoom);
+  const pal = PAL[state.palette];
+  const u = Math.max(1, Math.round(zoom * DPR));
+  // transparency checker: 2-sprite-pixel blocks
+  ctx.fillStyle = pal.clearA;
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = pal.clearB;
+  const block = Math.max(2, Math.round(zoom * 2 * DPR));
+  for (let by = 0; by * block < cv.height; by++) {
+    for (let bx = 0; bx * block < cv.width; bx++) {
+      if ((bx + by) & 1) ctx.fillRect(bx * block, by * block, block, block);
+    }
+  }
+  // pixels
+  for (let y = 0; y < h; y++) {
+    const row = rows[y];
+    for (let x = 0; x < w; x++) {
+      const ch = row[x];
+      if (ch === '.') continue;
+      ctx.fillStyle = ch === '#' ? pal.ink : pal.white;
+      ctx.fillRect(Math.round(x * zoom * DPR), Math.round(y * zoom * DPR), u, u);
+    }
+  }
+  // grid: one cell per sprite pixel, only from 2x
+  if (zoom >= 2) {
+    const lw = Math.max(1, Math.round(DPR * 0.75));
+    ctx.fillStyle = pal.grid;
+    for (let x = 0; x <= w; x++) {
+      const px = x === w ? cv.width - lw : Math.round(x * zoom * DPR);
+      ctx.fillRect(px, 0, lw, cv.height);
+    }
+    for (let y = 0; y <= h; y++) {
+      const py = y === h ? cv.height - lw : Math.round(y * zoom * DPR);
+      ctx.fillRect(0, py, cv.width, lw);
+    }
+  }
+}
+
+function syncPaletteVars() {
+  const pal = PAL[state.palette];
+  const root = document.documentElement.style;
+  root.setProperty('--pal-ink', pal.ink);
+  root.setProperty('--pal-white', pal.white);
+  root.setProperty('--pal-clear-a', pal.clearA);
+}
+
+function renderAll() {
+  document.querySelectorAll('canvas[data-frame]').forEach(cv => {
+    const key = cv.dataset.frame;
+    if (!DATA.frames[key]) return;
+    renderFrame(cv, unpackBits(DATA.frames[key], 128, 64), 128, 64, state.frameZoom);
+  });
+  document.querySelectorAll('canvas[data-crop]').forEach(cv => {
+    const c = DATA.crops[cv.dataset.crop];
+    if (!c) return;
+    renderFrame(cv, unpackBits(c.bits, c.w, c.h), c.w, c.h, state.frameZoom);
+  });
+  document.querySelectorAll('canvas[data-spr]').forEach(cv => {
+    const m = DATA.sprites[cv.dataset.spr];
+    if (!m) return;
+    renderSprite(cv, m.rows, state.sheetZoom);
+  });
+  document.querySelectorAll('canvas[data-old]').forEach(cv => {
+    const m = DATA.oldfish[cv.dataset.old];
+    if (!m) return;
+    renderSprite(cv, m.rows, state.sheetZoom);
+  });
+  syncPaletteVars();
+  document.querySelectorAll('.seg button').forEach(b => {
+    if (b.dataset.fzoom) b.setAttribute('aria-pressed', String(Number(b.dataset.fzoom) === state.frameZoom));
+    if (b.dataset.szoom) b.setAttribute('aria-pressed', String(Number(b.dataset.szoom) === state.sheetZoom));
+    if (b.dataset.pal) b.setAttribute('aria-pressed', String(b.dataset.pal === state.palette));
+  });
+}
+
+/* ---------------- sheet content ---------------- */
+function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function cell(label, attrs, extra) {
+  return '<figure class="spr-cell"><canvas ' + attrs + ' role="img" aria-label="' + esc(label) + '"></canvas><figcaption class="tag">' + esc(label) + (extra ? ' · ' + esc(extra) : '') + '</figcaption></figure>';
+}
+function card(title, meta, cells, note) {
+  return '<article class="card"><h3><span>' + title + '</span><span class="meta">' + meta + '</span></h3><div class="canv-row">' + cells + '</div>' + (note ? '<p class="note">' + note + '</p>' : '') + '</article>';
+}
+function metaOf(name) {
+  const m = DATA.sprites[name];
+  return m.w + '×' + m.h + ' · ' + m.bytes + ' B';
+}
+
+const FISH_SPECS = [
+  ['MINNOW', 'Minnow', 'Slender dart, forked tail and one white lateral stroke. ZONE_NEAR.'],
+  ['PERCH', 'Perch', 'Humped back, two dorsal spines, two white bars and a gill pixel. NEAR / MID.'],
+  ['BREAM', 'Bream', 'Deepest body: tall dorsal and anal fins, small head, single eye + gill. MID.'],
+  ['PIKE', 'Pike', 'Long torpedo, duckbill snout, dorsal set back near the tail, white spots. MID / FAR.'],
+  ['CATFISH', 'Catfish', 'Flat head with barbels, tapering body, fan tail, white eye and spots. FAR.'],
+  ['CARP', 'Golden Carp', 'Deep diamond body, six-pixel scale dither, flowing fork tail. FAR · LEGENDARY.']
+];
+
+function buildSheets() {
+  // fish cards
+  document.getElementById('fish-cards').innerHTML = FISH_SPECS.map(([name, title, note]) => {
+    const a = metaOf(name), b = metaOf(name + '_F2');
+    const cells = cell('Frame A', 'data-spr="' + name + '"') + cell('Frame B', 'data-spr="' + name + '_F2"');
+    return card(title, metaOf(name) + ' / frame', cells, note + ' <span class="meta">B: ' + b + ' · +0 B vs A</span>');
+  }).join('');
+
+  // outlined fish
+  document.getElementById('fish-outline-cards').innerHTML = FISH_SPECS.map(([name, title]) => {
+    const o = name + '_O';
+    return card(title + ' · outlined', metaOf(o), cell('+ outline', 'data-spr="' + o + '"'), 'Generated from frame A: +2 px on both axes, 8-neighbour halo in opaque white.');
+  }).join('');
+
+  // compare table
+  document.getElementById('fish-compare').innerHTML = FISH_SPECS.map(([name, title]) => {
+    const m = DATA.sprites[name];
+    const changes = {
+      MINNOW: 'Eye + lateral stroke, forked tail, frame B',
+      PERCH: 'Hump, dorsal spikes, two bars, gill, frame B',
+      BREAM: 'Deep body, tall fins, eye + gill, frame B',
+      PIKE: 'Long silhouette, duckbill, set-back dorsal, spots, frame B',
+      CATFISH: 'Barbels, tapering body, fan tail, spots, frame B',
+      CARP: 'Scale dither, flowing fork tail, frame B'
+    }[name];
+    return '<tr><td><b>' + title + '</b></td>' +
+      '<td>' + cell('Today ' + title, 'data-old="' + name + '"') + '<div class="meta">12×5 · 10 B</div></td>' +
+      '<td>' + cell('Proposed ' + title, 'data-spr="' + name + '"') + '<div class="meta">' + metaOf(name) + '</div></td>' +
+      '<td class="num">' + m.w + '×' + m.h + ' · 2 frames</td>' +
+      '<td class="num">' + m.bytes + ' B</td>' +
+      '<td>' + changes + '</td></tr>';
+  }).join('');
+
+  // world: boat
+  const boat = [
+    ['BOAT', 'Hull', '24×8 · 48 B', 'Waterline = local row 5; broken white plank stripe, bow glint. Drawn at (base_x − 1, water_y − 5).'],
+    ['ANGLER_REST', 'Angler · rest', metaOf('ANGLER_REST'), 'Wait / retrieve / idle. Cap, white eye, arm reaching the rod hand.'],
+    ['ANGLER_PULL', 'Angler · pull', metaOf('ANGLER_PULL'), 'Cast charging (pull &gt; 0): leans back 0–2 px, arm raised to the loaded rod.'],
+    ['ANGLER_REEL', 'Angler · reel', metaOf('ANGLER_REEL'), 'Fight with bend ≥ 3: leans forward, hand on the reel.'],
+    ['LURE', 'Lure', metaOf('LURE'), 'Spoon with white glint, centred on the simulated lure point.']
+  ];
+  document.getElementById('world-boat').innerHTML = boat.map(([n, t, m, note]) => card(t, m, cell(n, 'data-spr="' + n + '"'), note)).join('');
+
+  // poses (crops)
+  const poses = [
+    ['pose_rest', 'Rest · wait', 'Rod forward, bend 0. The rope leaves the procedural tip at (base_x + 26, water_y − 10).'],
+    ['pose_pull', 'Pull · cast', 'Angler leans back; rod loaded over the shoulder, tip tracks boat_tip_pull().'],
+    ['pose_reel', 'Reel · fight', 'Bend 3: rod curves down, reel knob in hand, rope anchored to the hooked fish.']
+  ];
+  document.getElementById('pose-cards').innerHTML = poses.map(([k, t, note]) =>
+    card(t, 'crop · ' + DATA.crops[k].w + '×' + DATA.crops[k].h, cell(t, 'data-crop="' + k + '"'), note)).join('');
+
+  // seabed
+  const seabed = [
+    ['KELP_A', 'Kelp · frame A', metaOf('KELP_A'), 'Sways to KELP_B every 500 ms; grows from the seabed line (row 58) to row 49.'],
+    ['KELP_B', 'Kelp · frame B', metaOf('KELP_B'), 'Second sway frame: the stalk shifts one pixel; two stalks use opposite phases.'],
+    ['WEED', 'Weed', metaOf('WEED'), 'Short plant between rocks.'],
+    ['ROCK_A', 'Rock A', metaOf('ROCK_A'), 'Sits on rows 59–62 with a white top highlight.'],
+    ['ROCK_B', 'Rock B', metaOf('ROCK_B'), 'Smaller rock variant.'],
+    ['GRASS', 'Grass tuft', metaOf('GRASS'), 'Three blades on the seabed line.'],
+    ['SHELL', 'Shell', metaOf('SHELL'), 'Spiral shell lying on the sand.'],
+    ['STARFISH', 'Starfish', metaOf('STARFISH'), 'Five-point star with white centre dot.']
+  ];
+  document.getElementById('world-seabed').innerHTML = seabed.map(([n, t, m, note]) => card(t, m, cell(n, 'data-spr="' + n + '"'), note)).join('');
+
+  // surface & sky
+  const surface = [
+    ['CREST_A', 'Crest · A', metaOf('CREST_A'), 'Sits on the waterline (water_y − 1); swaps with CREST_B every 420 ms.'],
+    ['CREST_B', 'Crest · B', metaOf('CREST_B'), 'Second crest phase; three crests use staggered phases.'],
+    ['GLINT', 'Glint', metaOf('GLINT'), 'Short shimmer dashes just under the surface; mirrored variant on the right.'],
+    ['SPLASH', 'Splash', metaOf('SPLASH'), 'Lure entry: drawn at (float_x − 5, water_y − 4) for 400 ms after landing.'],
+    ['BUBBLE', 'Bubble', metaOf('BUBBLE'), '3×3 ring; three rise off the fish during fight runs and THRASH telegraphs.'],
+    ['CLOUD', 'Cloud', metaOf('CLOUD'), 'Hollow ink outline with opaque white fill, so it masks dashes and sky behind it.']
+  ];
+  document.getElementById('world-surface').innerHTML = surface.map(([n, t, m, note]) => card(t, m, cell(n, 'data-spr="' + n + '"'), note)).join('');
+
+  // icon core: base + outlined twin
+  const core = [
+    ['COIN', 'Coin', 'Status strip (7×7 outlined), dock and shop prices, catch-card coins.'],
+    ['STAR', 'Star pip', 'Rarity pip: 1–4 pips, 7 px pitch, baseline-aligned to the rarity label.'],
+    ['BADGE_NEW', 'New! sparkle', '5×5 badge inside the white NEW! chip on the catch band.'],
+    ['BADGE_BEST', 'Best! crown', '5×5 badge inside the BEST! chip on the catch band.']
+  ];
+  document.getElementById('icon-core').innerHTML = core.map(([n, t, note]) =>
+    card(t, metaOf(n), cell(n + ' 5×5', 'data-spr="' + n + '"') + cell(n + '__O 7×7', 'data-spr="' + n + '_O"'), note)).join('');
+
+  // arrows
+  document.getElementById('icon-arrows').innerHTML = [
+    card('Pager dots', metaOf('PAGER_ON'), cell('ON 3×3', 'data-spr="PAGER_ON"') + cell('OFF 3×3', 'data-spr="PAGER_OFF"'), 'Carousel / page dots, 3 px with 3 px gaps (filled = current page).'),
+    card('Chevrons', metaOf('CHEV_L'), cell('Left 4×7', 'data-spr="CHEV_L"') + cell('Right 4×7', 'data-spr="CHEV_R"'), 'Pixel carousel arrows for &lt; ROD II &gt; and log paging; alternative to the &lt; &gt; glyphs.'),
+    card('Strip arrows', metaOf('ARROW_UP'), cell('Up 5×3', 'data-spr="ARROW_UP"') + cell('Down 5×3', 'data-spr="ARROW_DOWN"'), 'List overflow hint when a list has more rows than fit (e.g. species list &gt; 5).')
+  ].join('');
+
+  // 8x8
+  const ui8 = [
+    ['TAB_CAST', 'Cast tab', 'Rod, line and bobber. Dock tab: black on white, inverted when selected (x+3, y 2).'],
+    ['TAB_SHOP', 'Shop tab', 'Shopping bag with white slots. Dock shop tab.'],
+    ['TAB_LOG', 'Log tab', 'Small fish with white eye. Dock log tab.'],
+    ['ITEM_ROD', 'Rod item', 'Dock shop row 1 icon (rod + reel dot), inverted with the selection bar.'],
+    ['ITEM_LINE', 'Line item', 'Dock shop row 2 icon: spool with white thread gaps.'],
+    ['ITEM_BAIT', 'Bait item', 'Dock shop row 3 icon: lure with white glint and hook.'],
+    ['PAUSE', 'Pause mark', 'Pause overlay title mark; two 2-px bars centred in the 8×8 box.'],
+    ['SOUND_ON', 'Sound on', 'Speaker with two waves; Pause SOUND:ON row.'],
+    ['SOUND_OFF', 'Sound off', 'Speaker with an X; Pause SOUND:OFF row.']
+  ];
+  document.getElementById('icon-8').innerHTML = ui8.map(([n, t, note]) =>
+    card(t, metaOf(n), cell(n, 'data-spr="' + n + '"'), note)).join('');
+
+  // depth markers
+  const depth = [
+    ['DEPTH_NEAR', 'Depth · near', 'Shallow band (zone 0): fish just under the wave, top cell filled.'],
+    ['DEPTH_MID', 'Depth · mid', 'Mid band (zone 1): fish in the middle, middle cell filled.'],
+    ['DEPTH_FAR', 'Depth · far', 'Deep band (zone 2): fish near the seabed, bottom cell filled.']
+  ];
+  document.getElementById('icon-depth').innerHTML = depth.map(([n, t, note]) =>
+    card(t, metaOf(n), cell(n, 'data-spr="' + n + '"'), note + ' 12×12: wave on row 0, 8×4 fish, 3-cell column on the right.')).join('');
+
+  // crops cards
+  const crops = [
+    ['status', 'Status strip', 'Coin icon 7×7 outlined at y 0 + number right-aligned; left text keeps today\'s AlignTop(0) placement.'],
+    ['tabs', 'Dock tabs', 'Three 40×11 tabs at x 3 / 44 / 85: 8×8 icon at x+3, label at x+14; selected tab inverts icon + text.'],
+    ['logrow', 'Selected log row', '10-px inverted bar; 1× fish sprite inverted (white body, dark eye and markings); name x 23, size right 122.']
+  ];
+  document.getElementById('crop-cards').innerHTML = crops.map(([k, t, note]) =>
+    card(t, DATA.crops[k].w + '×' + DATA.crops[k].h, cell(t, 'data-crop="' + k + '"'), note)).join('');
+
+  // matrices
+  const fmt = (name) => {
+    const m = DATA.sprites[name];
+    return '<pre class="matrix"><b>' + name + '</b>  ' + m.w + '×' + m.h + ' · ' + m.bytes + ' B\n' + m.rows.join('\n') + '</pre>';
+  };
+  const iconNames = Object.keys(DATA.sprites).filter(n => DATA.sprites[n].cat === 'icon');
+  const restNames = Object.keys(DATA.sprites).filter(n => DATA.sprites[n].cat !== 'icon');
+  document.getElementById('matrices-icons').innerHTML = iconNames.map(fmt).join('');
+  document.getElementById('matrices-rest').innerHTML = restNames.map(fmt).join('');
+}
+
+buildSheets();
+renderAll();
+
+document.querySelectorAll('.seg button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.fzoom) state.frameZoom = Number(btn.dataset.fzoom);
+    if (btn.dataset.szoom) state.sheetZoom = Number(btn.dataset.szoom);
+    if (btn.dataset.pal) state.palette = btn.dataset.pal;
+    renderAll();
+  });
+});
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(renderAll, 150);
+});
+</script>
+
+</body>
+</html>
