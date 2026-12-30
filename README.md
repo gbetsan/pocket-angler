@@ -47,7 +47,17 @@ it and resets the rod for the next cast.
    **Down** releases the line: more line spools out so the lure free-spools
    deeper under gravity (accelerating, up to 36 px/s), stopping where you let
    go, shifting it into the next habitat (near → mid → far) up to just above
-   the seabed. The fishing line itself is a rope simulation: it trails behind
+   the seabed. A quick **Down** *tap* instead is a jig: the lure is yanked
+   up, hops 3 px up the line and settles back (the line is never released),
+   and the splash calls fish in for 0.6 s — the notice box grows from 60×16 px
+   to 72×19 px and an interested fish sizes the lure up / settles 20% faster.
+   Jigging is a risk though: a tap while a fish is already on the lure
+   (hovering beside it or in its nibble window) spooks it exactly like an
+   early strike — it bolts, the spot goes quiet for 2.5 s and a bait charge is
+   lost. The tap/hold split is 250 ms: hold **Down** longer than that and the
+   line is released from then on, as before (the press itself has already
+   hopped the lure).
+   The fishing line itself is a rope simulation: it trails behind
    the flying lure, is taut at exactly the spooled length while the lure
    swings, sags when there is slack (e.g. after the lure bottoms out), whips
    around as the lure / fish moves and pulls straight under tension. Holding
@@ -98,8 +108,9 @@ it and resets the rod for the next cast.
    threshold) and Bait (5 charges: faster bites, +1 luck).
 
 Controls: **OK** = hold & release to cast, strike, hold to reel / retrieve;
-**Down** = release the line (sink the lure deeper while waiting, give the fish
-line during a fight, pay the line back out during the retrieve); **Back** =
+**Down** = release the line (hold it to sink the lure deeper while waiting,
+tap it for a jig hop that calls fish in, give the fish line during a fight,
+pay the line back out during the retrieve); **Back** =
 pause overlay (Resume, Sound on/off, Quit to dock) during play, exit on the
 title. Left/Right switch dock tabs and modes; Up/Down browse shop and log.
 
@@ -185,6 +196,8 @@ harnesses, a prior `make -s -C emu sim` (for `emu/build/libu8g2.a`).
 | `tools/hunt-core-checks.c` | deterministic core-fix checks: symmetric fish bob, zero-catch trip-end save point, thrash telegraph window | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks && /tmp/hunt-core-checks` |
 | `tools/verify-autoplay.c` | pure-game autoplay sweep: full cast -> wait -> strike -> fight trips across seeds/frame rates, checking every seed stays catchable | `clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay && /tmp/verify-autoplay` |
 | `tools/perf-game-trace.c` | deterministic simulation trace: hashes the whole `GameState` + accessors after every update (proves the sim perf pass is bit-exact) and benchmarks a long session | `cc -std=c11 -O2 -w -I src -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/perf-game-trace.c src/game/*.c -o /tmp/g && /tmp/g trace 400` |
+| `tools/jig-check.c` | Down-tap jigging: tap = lure hop >= 1 px and back with no line release, hold >= 300 ms still sinks; 50-seed attractor numbers (notice box 60 -> 72 px, interest timer -16.6%); jig on a hovering/nibbling fish = the early-strike spook; a tap burns no `rng_next()` | `clang -std=c11 -O1 -g -Wall -Wextra -DJIG_WRAP -I src/game -I emu/include tools/jig-check.c src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-check && /tmp/jig-check` |
+| `tools/jig-equivalence.c` | compiles unchanged against any tree: field-by-field `GameState` digest (everything except the jig fields) + `rng_next()` counts for a no-Down script at seeds 1..20, dt 16/33. Run against base `1e6e502` and the branch: the two outputs must be identical | `clang ... -I <tree>/src/game tools/jig-equivalence.c <tree>/src/game/*.c -Wl,--wrap=rng_next -o /tmp/jig-eq && /tmp/jig-eq` |
 | `tools/perf-render-run.sh` (+ `perf-render-trace.c`, `perf-render-hooks.h`) | builds the renderer against a chosen tree and hashes every 128x64 framebuffer (proves the render perf pass is pixel-identical); also reports Canvas call counts and draw time | `sh tools/perf-render-run.sh <repo-root> --mode trace --dt 16 --hashlog /tmp/x.txt` |
 | `tools/device-furi-sim.sh` (+ `device-furi-sim.c`, `device-furi-mock.c`, `device-mock/`) | builds the real `src/main.c` against the mock services, plays a scripted 30 FPS cast -> bite -> strike -> fight, and checks the device input queue drops no edges (`--queue`: currently dropped=0 vs 13 before the fix) | `sh tools/device-furi-sim.sh` |
 | `tools/device-furi-fw.sh` (+ `device-furi-fw.c`, the same mock) | models the Flipper 1.5.1 input/GUI/Notification/ViewPort pipeline around `src/main.c` and reports CAUGHT plus queue/notification/viewport stats | `sh tools/device-furi-fw.sh` |
