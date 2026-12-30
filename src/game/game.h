@@ -110,6 +110,7 @@ typedef struct {
     uint8_t bursts_to_tire; // bursts until the fish stops fighting
     uint16_t min_cm;
     uint16_t max_cm;
+    uint8_t power_pct; // typical pull at mid-size (100 = baseline "hold rate" fish)
 } SpeciesInfo;
 
 // ---------------------------------------------------------------------------
@@ -362,6 +363,11 @@ typedef struct {
     int32_t burst_strength;
     uint8_t bursts_left;
     uint8_t bursts_total;
+    // >>> fight-feel block (added by agent/fight-feel; merge, do not reorder)
+    // Effective per-fish pull (species power_pct scaled by where the cm sits
+    // in the species range; see hook_fish). 0 in hand-built states = 100.
+    int32_t fish_power_pct;
+    // <<< fight-feel block
 
     // Result card
     ResultKind result_kind;
