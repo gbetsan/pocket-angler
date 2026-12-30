@@ -2,18 +2,21 @@
 
 A tiny fishing game for the **Flipper Zero** (128×64, 1-bit), inspired by *Cast & Chill*.
 
-You sit in a boat on the surface and watch a transparent water column: fish swim
-underneath at different depths. You cast a lure with the power meter, watch it
-fly out and sink, wait for a fish to swim in and nibble, strike on the bite, and
-then fight the fish in — hold **OK** to reel, let go when it thrashes — managing
-line tension so the line neither snaps nor goes slack.
+You sit in a boat on the surface and watch a transparent water column: a real
+population of fish swims underneath at different depths. You cast a lure, watch
+it fly out and sink, present it where a fish's habitat is — paying out line
+(**Down**) lets it sink deeper — wait for one of the swimming fish to notice it,
+approach, nibble and bite, strike on the bite, then fight the fish in (hold
+**OK** to reel, let go when it thrashes) managing line tension so the line
+neither snaps nor goes slack. After every cast the lure has to be reeled all
+the way back to the rod before you can cast again.
 
 ```
   rows  0..6   status line (CAST n/6, COINS)
   rows  7..17  sky + boat on the waterline
   rows 19..57  transparent water column, fish swimming underneath
   rows 58..63  seabed
-  rows 52..63  white HUD panel (cast power meter / tension gauge)
+  rows 52..63  white HUD panel (tension gauge) during fights
 ```
 
 ## Gameplay loop
@@ -26,26 +29,55 @@ line tension so the line neither snaps nor goes slack.
    marker preview where the lure will land; the three posts on the waterline
    mark the near / mid / far sweet spots. Releasing inside a sweet-spot window
    (marker turns into a solid target) gives +1 luck and +10% coins.
-3. **Wait** — the lure flies out, splashes and sinks to its depth. Fish swim in
-   the column; one rolls in toward the lure, hovers, nibbles, then takes it.
-   **OK** on the bite (`!` badge) hooks the fish. Striking a nibble spooks it
-   (loses a bait charge, quiet spot); **OK** with nothing near reels in early
-   and spends the cast.
-4. **Fight** — hold **OK** to reel; release to let the tension drop. The fish
-   runs in telegraphed bursts (`THRASH! LET GO`): holding through a run spikes
-   tension and lets it strip line; letting it run costs some line but keeps it
-   on. The gauge shows a slack threshold (<120 for 1.5 s pops the hook) and the
-   snap threshold (line breaks if tension stays at/above it for 350 ms). Fish
-   sprite runs, dives, turns and flips as it fights; the rod bends under load.
-5. **Result → Summary.** Catches auto-sell for coins (`base + cm × mult`,
-   +10% perfect cast). Trip score adds bonuses for perfect casts, new species
-   and personal-best sizes. A trip is 6 casts; Back on the summary goes to dock.
+3. **Wait — lure & fish** — the water holds 5 real fish at a time, each with a
+   species, size, depth band and swimming direction. They swim in from the
+   screen edges, cruise their habitat depth, and leave off the other edge
+   (nothing spawns at the lure). The lure flies out, splashes and sinks to its
+   cast depth. Where it is presented matters: the water column has three
+   overlapping habitat boxes — **near/shallow** (close to the boat, e.g.
+   MINNOW/PERCH), **mid-depth** (PERCH/BREAM/PIKE) and **far/deep**
+   (PIKE/CATFISH/GOLDEN CARP). A cast lands in its zone's box; holding
+   **Down** releases line so the lure sinks deeper, shifting it into the next
+   habitat (near → mid → far) up to just above the seabed. Only a fish whose
+   habitat contains the lure and that is swimming close by (within ~60 px
+   horizontally / 16 px vertically) becomes interested: it turns, swims over
+   (26 px/s — no teleporting), settles beside the lure, nibbles 0–2 times and
+   then commits to the bite (`!` badge). If no fish is interested, nothing
+   bites. **OK** on the bite hooks that exact fish. Striking a nibble spooks it
+   (it bolts, the spot goes quiet for 2.5 s, loses a bait charge); pulling the
+   lure out of a fish's habitat makes it lose interest. Bait and perfect casts
+   shorten interest/settle times; the legendary GOLDEN CARP only shows
+   interest after a perfect cast; the first catch of a fresh save is always a
+   common fish with no runs.
+4. **Fight** — hold **OK** to reel; release to let the tension drop; hold
+   **Down** (release the line) to give the fish line: tension drops fast while
+   distance grows (it overrides OK). The fish runs in telegraphed bursts
+   (`THRASH! LET GO`): holding through a run spikes tension and lets it strip
+   line; letting it run costs some line but keeps it on. The gauge shows a
+   slack threshold (<120 for 1.5 s pops the hook) and the snap threshold (line
+   breaks if tension stays at/above it for 350 ms). The hooked fish is the one
+   from the population that bit; it runs, dives, turns and flips as it fights,
+   the rod bends under load.
+5. **Result → Retrieve → next cast / Summary.** Catches auto-sell for coins
+   (`base + cm × mult`, +10% perfect cast); trip score adds bonuses for perfect
+   casts, new species and personal-best sizes. After the result card **OK**
+   starts the **REEL IN** phase: the lure is still out, and you must hold
+   **OK** to reel it all the way back to the rod tip before the next cast can
+   start (the status line reads `REEL IN` while the lure rises along the line).
+   Holding **Down** during retrieval releases the line again: the lure sinks
+   back into the water and you return to fishing the same cast. Pressing **OK**
+   during the wait with no fish on the lure reels in early in the same way —
+   the cast was already spent as it left the rod. A trip is 6 casts; the
+   summary appears once the lure is back at the rod after the sixth cast. Back
+   on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
 
-Controls: **OK** = hold & release to cast, strike, hold to reel; **Back** = pause overlay
-(Resume, Sound on/off, Quit to dock) during play, exit on the title. Left/Right
-switch dock tabs and modes; Up/Down browse shop and log.
+Controls: **OK** = hold & release to cast, strike, hold to reel / retrieve;
+**Down** = release the line (sink the lure deeper while waiting, give the fish
+line during a fight, pay the line back out during the retrieve); **Back** =
+pause overlay (Resume, Sound on/off, Quit to dock) during play, exit on the
+title. Left/Right switch dock tabs and modes; Up/Down browse shop and log.
 
 ## Repository layout
 
@@ -57,7 +89,7 @@ src/
   main.c            Flipper glue: ViewPort, 30 Hz-ish frame loop, input queue,
                     Storage save/load, Notification sound sequences, backlight
   game.h            public state, tunables, species/mode tables, API
-  game.c            pure game logic: state machine, cast/sink/wait/fight rules
+  game.c            pure game logic: fish population, lure physics, cast/wait/fight/retrieve rules
   render.c          all Canvas drawing (boat, water column, fish, HUD, menus)
   save.c            save format (68 bytes: 'PANG', version, generation, CRC16)
   sprites.h         12x5 fish bitmaps (left- and right-facing) - generated
