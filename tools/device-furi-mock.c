@@ -325,31 +325,163 @@ void gui_add_view_port(Gui* gui, ViewPort* vp, int layer) { (void)gui; (void)lay
 void gui_remove_view_port(Gui* gui, ViewPort* vp) { (void)gui; (void)vp; g_vp_ready = 0; }
 
 /* ---------------- notification ---------------- */
-const NotificationMessage message_note_c5 = {0, 0};
-const NotificationMessage message_note_c6 = {0, 0};
-const NotificationMessage message_note_e4 = {0, 0};
-const NotificationMessage message_note_e5 = {0, 0};
-const NotificationMessage message_note_a5 = {0, 0};
-const NotificationMessage message_note_a2 = {0, 0};
-const NotificationMessage message_note_b3 = {0, 0};
-const NotificationMessage message_note_d5 = {0, 0};
-const NotificationMessage message_note_g5 = {0, 0};
-const NotificationMessage message_note_c4 = {0, 0};
-const NotificationMessage message_sound_off = {0, 0};
-const NotificationMessage message_delay_25 = {1, 25};
-const NotificationMessage message_delay_50 = {1, 50};
-const NotificationMessage message_delay_100 = {1, 100};
-static const NotificationMessage mock_dummy_msg = {0, 0};
-const NotificationSequence sequence_display_backlight_enforce_on = {&mock_dummy_msg, NULL};
-const NotificationSequence sequence_display_backlight_enforce_auto = {&mock_dummy_msg, NULL};
+#define MOCK_NOTE(name, hz) \
+    const NotificationMessage message_note_##name = { \
+        .type = NotificationMessageTypeSoundOn, \
+        .data.sound.frequency = (hz), \
+        .data.sound.volume = 1.0f, \
+    }
+MOCK_NOTE(c4, 261.63f);
+MOCK_NOTE(c5, 523.25f);
+MOCK_NOTE(c6, 1046.50f);
+MOCK_NOTE(e4, 329.63f);
+MOCK_NOTE(e5, 659.25f);
+MOCK_NOTE(a2, 110.00f);
+MOCK_NOTE(a5, 880.00f);
+MOCK_NOTE(b3, 246.94f);
+MOCK_NOTE(d5, 587.33f);
+MOCK_NOTE(g5, 783.99f);
+#undef MOCK_NOTE
+const NotificationMessage message_sound_off = {.type = NotificationMessageTypeSoundOff};
+const NotificationMessage message_vibro_on = {
+    .type = NotificationMessageTypeVibro,
+    .data.vibro.on = true,
+};
+const NotificationMessage message_vibro_off = {
+    .type = NotificationMessageTypeVibro,
+    .data.vibro.on = false,
+};
+#define MOCK_DELAY(name, ms) \
+    const NotificationMessage message_delay_##name = { \
+        .type = NotificationMessageTypeDelay, \
+        .data.delay.length = (ms), \
+    }
+MOCK_DELAY(1, 1u);
+MOCK_DELAY(10, 10u);
+MOCK_DELAY(25, 25u);
+MOCK_DELAY(50, 50u);
+MOCK_DELAY(100, 100u);
+MOCK_DELAY(250, 250u);
+MOCK_DELAY(500, 500u);
+MOCK_DELAY(1000, 1000u);
+#undef MOCK_DELAY
+const NotificationMessage message_display_backlight_enforce_on = {
+    .type = NotificationMessageTypeLedDisplayBacklightEnforceOn,
+};
+const NotificationMessage message_display_backlight_enforce_auto = {
+    .type = NotificationMessageTypeLedDisplayBacklightEnforceAuto,
+};
+const NotificationSequence sequence_display_backlight_enforce_on = {
+    &message_display_backlight_enforce_on,
+    NULL,
+};
+const NotificationSequence sequence_display_backlight_enforce_auto = {
+    &message_display_backlight_enforce_auto,
+    NULL,
+};
+const NotificationSequence sequence_reset_vibro = {&message_vibro_off, NULL};
 
 int g_sfx_calls = 0;
 int g_sfx_total_ms = 0;
 int g_sfx_max_queue = 0;
+/* Per-notification_message sequence recorder (host proof).  A sequence is a
+ * serial list of messages on the notification thread: a delay keeps the
+ * current speaker/vibrator state for its duration, so vibro and sound overlap
+ * in time exactly as notification_app.c:notification_process_notification_message
+ * executes them. */
+int g_sfx_pulses = 0; /* vibrator on-edges since reset */
+int g_sfx_vibro_on_ms = 0; /* total vibrator on-time since reset */
+int g_sfx_vibro_edges = 0; /* on-edges in all sequences since reset */
+int g_sfx_speaker_calls = 0; /* sequences that touched the speaker */
+int g_sfx_stuck = 0; /* sequences ending with vibro still on */
+int g_last_pulses = 0;
+int g_last_on_ms = 0;
+int g_last_total_ms = 0;
+int g_last_speaker = 0;
+int g_last_light = 0;
+int g_last_ends_vibro_off = 0;
+int g_vibro_state = 0;
+
+void mock_sfx_reset(void) {
+    g_sfx_calls = 0;
+    g_sfx_total_ms = 0;
+    g_sfx_max_queue = 0;
+    g_sfx_pulses = 0;
+    g_sfx_vibro_on_ms = 0;
+    g_sfx_vibro_edges = 0;
+    g_sfx_speaker_calls = 0;
+    g_sfx_stuck = 0;
+    g_last_pulses = 0;
+    g_last_on_ms = 0;
+    g_last_total_ms = 0;
+    g_last_speaker = 0;
+    g_last_light = 0;
+    g_last_ends_vibro_off = 0;
+    g_vibro_state = 0;
+}
+
 void notification_message(NotificationApp* app, const NotificationSequence* seq) {
     (void)app;
-    int dur = 0;
-    for(int i = 0; (*seq)[i] != NULL; i++) dur += (*seq)[i]->delay_ms;
+    int t = 0;
+    int pulses = 0, on_ms = 0, edges = 0;
+    int on_since = 0;
+    bool vib = false;
+    bool speaker = false, light = false;
+    int last_type = -1;
+    for(int i = 0; (*seq)[i] != NULL; i++) {
+        const NotificationMessage* m = (*seq)[i];
+        last_type = (int)m->type;
+        switch(m->type) {
+        case NotificationMessageTypeVibro:
+            if(m->data.vibro.on) {
+                if(!vib) {
+                    vib = true;
+                    pulses++;
+                    edges++;
+                    on_since = t;
+                }
+            } else {
+                if(vib) {
+                    on_ms += t - on_since;
+                    vib = false;
+                }
+            }
+            break;
+        case NotificationMessageTypeSoundOn:
+            speaker = true;
+            break;
+        case NotificationMessageTypeSoundOff:
+            break;
+        case NotificationMessageTypeDelay:
+            t += (int)m->data.delay.length;
+            break;
+        case NotificationMessageTypeLedRed:
+        case NotificationMessageTypeLedGreen:
+        case NotificationMessageTypeLedBlue:
+        case NotificationMessageTypeLedBlinkStart:
+        case NotificationMessageTypeLedBlinkStop:
+        case NotificationMessageTypeLedBlinkColor:
+        case NotificationMessageTypeLedDisplayBacklight:
+            light = true;
+            break;
+        default:
+            break;
+        }
+    }
+    if(vib) {
+        // A sequence that leaves the vibrator on (no trailing vibro_off): the
+        // firmware reset layer would stop it at the end of the sequence, but
+        // the app must never rely on that implicit reset.
+        on_ms += t - on_since;
+    }
+    int dur = t;
+    g_last_pulses = pulses;
+    g_last_on_ms = on_ms;
+    g_last_total_ms = dur;
+    g_last_speaker = speaker ? 1 : 0;
+    g_last_light = light ? 1 : 0;
+    g_last_ends_vibro_off = (last_type == (int)NotificationMessageTypeVibro && !vib && pulses > 0) ? 1 : 0;
+    g_vibro_state = vib ? 1 : 0;
     if(g_fw_mode) {
         // notification_app_api.c:6-13 puts with FuriWaitForever; the queue is
         // 8 messages (notification_app.c:517).  Block the APP thread when full.
@@ -369,6 +501,11 @@ void notification_message(NotificationApp* app, const NotificationSequence* seq)
     }
     g_sfx_calls++;
     g_sfx_total_ms += dur;
+    g_sfx_pulses += pulses;
+    g_sfx_vibro_edges += edges;
+    g_sfx_vibro_on_ms += on_ms;
+    if(speaker) g_sfx_speaker_calls++;
+    if(vib) g_sfx_stuck++;
     if(getenv("SOUND_BLOCK")) usleep((useconds_t)dur * 1000);
     if(dur > g_sfx_max_queue) g_sfx_max_queue = dur;
 }
