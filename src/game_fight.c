@@ -122,6 +122,7 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_coins = 0;
     state->result_new_species = false;
     state->result_new_best = false;
+    state->result_first_catch = false;
     state->result_perfect = state->cast_perfect;
     state->result_zone = 0;
     fish_on_escaped(state);
@@ -137,6 +138,7 @@ static void land_fish(GameState* state) {
     value = (value * (state->cast_perfect ? 11u : 10u)) / 10u;
 
     uint32_t bit = 1u << state->fish_index;
+    bool first_catch = state->save.total_catches == 0;
     bool new_species = (state->save.seen_mask & bit) == 0;
     uint16_t prev_best = state->save.species_best_cm[state->fish_index];
     state->save.seen_mask |= bit;
@@ -169,6 +171,7 @@ static void land_fish(GameState* state) {
     state->result_coins = value;
     state->result_new_species = new_species;
     state->result_new_best = !new_species && cm > prev_best;
+    state->result_first_catch = first_catch;
     state->result_perfect = state->cast_perfect;
     state->result_zone =
         state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;

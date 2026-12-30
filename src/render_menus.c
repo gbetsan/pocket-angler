@@ -603,7 +603,9 @@ static void draw_catch_band(Canvas* canvas, const GameState* state, CardMode mod
         canvas_draw_str(canvas, 5, 12, tag);
         int32_t tag_w = (int32_t)canvas_string_width(canvas, tag);
         span_left = 5 + tag_w + 4;
-        if(state->result_new_species) {
+        if(state->result_first_catch) {
+            title = "FIRST CATCH!";
+        } else if(state->result_new_species) {
             chip = "NEW!";
         } else if(state->result_new_best) {
             chip = "BEST!";
