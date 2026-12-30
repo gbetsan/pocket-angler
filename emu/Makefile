@@ -1,9 +1,10 @@
 # Pocket Angler host emulator (dev-only; NOT part of the FAP build).
 #
-#   make sim     build emu/build/sim with the system clang
-#   make dev     watcher + rebuild + browser at http://127.0.0.1:5173
-#   make smoke   headless smoke test (60 frames, fixed 16 ms dt, PBM dump)
-#   make clean   remove emu/build
+#   make sim      build emu/build/sim with the system clang
+#   make dev      watcher + rebuild + browser at http://127.0.0.1:5173
+#   make smoke    headless smoke test (60 frames, fixed 16 ms dt, PBM dump)
+#   make barcheck host check of the play top bar (rows 0..6)
+#   make clean    remove emu/build
 #
 # Overrides (e.g. to test against a mock game kept outside the repo):
 #   make sim GAME_SRC=/tmp/emu-mock/game.c GAME_INC=/tmp/emu-mock
@@ -25,6 +26,7 @@ endif
 BUILD_DIR ?= build
 
 SIM := $(BUILD_DIR)/sim
+BAR_CHECK := $(BUILD_DIR)/bar_check
 OBJ_DIR := $(BUILD_DIR)/u8g2
 LIBU8G2 := $(BUILD_DIR)/libu8g2.a
 
@@ -49,7 +51,7 @@ SIM_HDRS := include/gui/canvas.h include/input/input.h shim/canvas_host.h \
 CONFIG_STAMP := $(BUILD_DIR)/config.stamp
 CONFIG_LINE := GAME_SRCS=$(GAME_SRCS) GAME_INC=$(GAME_INC)
 
-.PHONY: all sim dev smoke clean FORCE
+.PHONY: all sim dev smoke barcheck clean FORCE
 
 all: sim
 
@@ -81,6 +83,12 @@ smoke: $(SIM)
 	@$(SIM) --headless 60 --seed 1 --dump-pbm $(BUILD_DIR)/smoke.pbm
 	@test -s $(BUILD_DIR)/smoke.pbm || { echo "smoke FAILED: no PBM written"; exit 1; }
 	@echo "smoke OK: 60 headless frames rendered; $(BUILD_DIR)/smoke.pbm $$(wc -c < $(BUILD_DIR)/smoke.pbm) bytes"
+
+$(BAR_CHECK): bar_check.c $(GAME_SRCS) $(SIM_HDRS) $(LIBU8G2) $(CONFIG_STAMP) | $(BUILD_DIR)
+	$(CC) $(CFLAGS) -o $@ $(GAME_SRCS) bar_check.c shim/canvas.c shim/input.c $(LIBU8G2) $(LDFLAGS)
+
+barcheck: $(BAR_CHECK)
+	@$(BAR_CHECK)
 
 clean:
 	rm -rf $(BUILD_DIR)

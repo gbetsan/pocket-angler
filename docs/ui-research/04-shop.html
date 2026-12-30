@@ -1,0 +1,1590 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,-apple-system,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>Pocket Angler shop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Four full-screen 128x64 1-bit shop designs for the Flipper Zero fishing game Pocket Angler, each built on a different Duskwick technique: a 2-px outlined hero, a Bayer spotlight, a flat frame ladder and a creeping-hatch card. Includes a live prototype, every state rendered, comparison, sprites, motion and spec. No bottom hint bar.">
+<style>
+/* Design plan
+   Colour: cool paper grey chrome, near-black ink, LCD amber (#fe8a2c) as the single accent and
+           backlight; a deep teal for secondary marks. Light and dark chrome both defined as tokens.
+   Type:   condensed uppercase display for headings, system sans for body, monospace for data and keys.
+   Layout: one 1080px column; live 128x64 prototype, four design options compared side by side,
+           state matrix, sprite sheet, motion reel and a two-column spec. One column at phone width. */
+:root {
+  color-scheme: light;
+  --bg: #e7e9e4;
+  --bg-2: #dfe2db;
+  --surface: #f8f9f5;
+  --ink: #11130f;
+  --ink-2: #363b33;
+  --muted: #5f665a;
+  --line: #c3c8bd;
+  --line-2: #979e90;
+  --accent: #a8500e;
+  --accent-2: #275a53;
+  --amber: #fe8a2c;
+  --amber-ink: #1a0e04;
+  --lcd-paper: #fbfbf7;
+  --lcd-ink: #0e0f0c;
+  --code-bg: #eef0ea;
+  --shadow: 0 1px 0 rgba(17, 19, 15, .08), 0 18px 34px -22px rgba(17, 19, 15, .55);
+  --font-display: "Avenir Next Condensed", "DIN Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111310;
+    --bg-2: #181b16;
+    --surface: #1d201a;
+    --ink: #eef0e8;
+    --ink-2: #c6cbbf;
+    --muted: #989f8f;
+    --line: #2f342b;
+    --line-2: #4c5346;
+    --accent: #fe8a2c;
+    --accent-2: #7cc4b8;
+    --code-bg: #141712;
+    --shadow: 0 1px 0 rgba(0, 0, 0, .4), 0 18px 34px -22px rgba(0, 0, 0, .9);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111310;
+  --bg-2: #181b16;
+  --surface: #1d201a;
+  --ink: #eef0e8;
+  --ink-2: #c6cbbf;
+  --muted: #989f8f;
+  --line: #2f342b;
+  --line-2: #4c5346;
+  --accent: #fe8a2c;
+  --accent-2: #7cc4b8;
+  --code-bg: #141712;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .4), 0 18px 34px -22px rgba(0, 0, 0, .9);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 22px 56px; }
+.masthead { display: grid; gap: 12px; padding-bottom: 22px; border-bottom: 2px solid var(--ink); }
+.topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.kicker { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.theme-btn {
+  appearance: none; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  padding: 5px 9px; cursor: pointer;
+}
+.theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1 {
+  font-family: var(--font-display); font-weight: 800; text-transform: uppercase;
+  font-size: clamp(40px, 9vw, 76px); line-height: .88; letter-spacing: -.005em; margin: 0; text-wrap: balance;
+}
+.dek { max-width: 66ch; margin: 0; font-size: 17px; color: var(--ink-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 2px 0 0; }
+.chips li {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .03em;
+  border: 1px solid var(--line-2); background: var(--surface); padding: 3px 7px; color: var(--ink-2);
+}
+.block { padding-top: 30px; margin-top: 30px; border-top: 1px solid var(--line); }
+.sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+h2 {
+  font-family: var(--font-display); text-transform: uppercase; font-weight: 800;
+  font-size: clamp(26px, 4.4vw, 38px); line-height: .95; margin: 0; letter-spacing: .005em;
+}
+.lede { max-width: 70ch; margin: 8px 0 18px; color: var(--ink-2); }
+h3 {
+  font-family: var(--font-display); text-transform: uppercase; font-size: 21px; letter-spacing: .02em;
+  margin: 28px 0 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px;
+}
+h3 small { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--muted); letter-spacing: .02em; text-transform: none; }
+h4 { font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+.deck { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .deck { grid-template-columns: minmax(0, 1.4fr) minmax(280px, .6fr); align-items: start; } }
+#protoDeck:focus { outline: none; }
+#protoDeck:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.stage { background: var(--bg-2); border: 1px solid var(--line-2); padding: 14px; box-shadow: var(--shadow); min-width: 0; }
+.screen-hold { display: flex; justify-content: center; }
+#proto {
+  display: block; width: calc(128px * var(--zoom, 2)); max-width: 100%; height: auto; aspect-ratio: 2 / 1;
+  image-rendering: pixelated; border: 1px solid var(--lcd-ink); background: var(--lcd-paper);
+}
+.bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-top: 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); background: var(--surface); }
+.seg button {
+  appearance: none; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--ink);
+  font-family: var(--font-mono); font-size: 12px; padding: 6px 10px; cursor: pointer; min-height: 32px;
+}
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.seg button:focus-visible, .key:focus-visible, .pill:focus-visible, .try-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg-label { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.pad { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.dpad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: ". up ." "left ok right" "back down ."; gap: 8px; }
+.key {
+  appearance: none; border: 1px solid var(--ink); background: var(--surface); color: var(--ink);
+  font-family: var(--font-mono); font-weight: 700; font-size: 13px; letter-spacing: .04em;
+  padding: 10px 6px; min-height: 46px; cursor: pointer; box-shadow: 0 2px 0 var(--ink); touch-action: manipulation;
+}
+.key:active { transform: translateY(1px); box-shadow: 0 1px 0 var(--ink); }
+.key.ok { grid-area: ok; background: var(--ink); color: var(--surface); }
+.key.up { grid-area: up; } .key.down { grid-area: down; } .key.left { grid-area: left; } .key.right { grid-area: right; }
+.key.back { grid-area: back; font-size: 12px; }
+.pill {
+  appearance: none; border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+  font-family: var(--font-mono); font-size: 12px; padding: 6px 9px; cursor: pointer; min-height: 34px;
+}
+.pill:hover { border-color: var(--ink); }
+.pill.accent { border-color: var(--accent); color: var(--accent); }
+.rowline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rowline .lbl { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); width: 100%; }
+.readout {
+  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; background: var(--code-bg);
+  border: 1px solid var(--line); padding: 10px 12px; margin: 0; color: var(--ink); overflow-x: auto;
+  white-space: pre-wrap;
+}
+.readout b { color: var(--accent); font-weight: 700; }
+.help { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+kbd {
+  font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--line-2); border-bottom-width: 2px;
+  padding: 1px 5px; background: var(--surface); color: var(--ink);
+}
+.grid-frames { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); gap: 14px; }
+.frame-card {
+  background: var(--surface); border: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column;
+  gap: 8px; min-width: 0; margin: 0;
+}
+.frame-card figcaption { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.frame-card canvas {
+  display: block; width: 256px; max-width: 100%; height: auto; aspect-ratio: 2 / 1;
+  image-rendering: pixelated; border: 1px solid var(--line-2); background: var(--lcd-paper);
+  align-self: center;
+}
+.frame-card strong { font-family: var(--font-mono); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; display: block; }
+.frame-card p { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
+.try-btn {
+  appearance: none; align-self: flex-start; border: 1px solid var(--line-2); background: transparent; color: var(--ink);
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  padding: 5px 8px; cursor: pointer; min-height: 30px;
+}
+.try-btn:hover { border-color: var(--accent); color: var(--accent); }
+.grid-sprites { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.spr-card {
+  background: var(--surface); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column;
+  gap: 10px; min-width: 0;
+}
+.spr-vis { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.spr-vis figure { margin: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.spr-vis canvas { image-rendering: pixelated; border: 1px solid var(--line-2); display: block; }
+.spr-vis .s2 { width: 128px; height: 128px; }
+.spr-vis .s1 { width: 64px; height: 64px; }
+.spr-vis figcaption { font-family: var(--font-mono); font-size: 10px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.spr-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.spr-title strong { font-family: var(--font-display); text-transform: uppercase; font-size: 22px; letter-spacing: .02em; }
+.spr-title span { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.spr-role { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.spr-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.spr-meta span { font-family: var(--font-mono); font-size: 10.5px; border: 1px solid var(--line); padding: 2px 6px; color: var(--ink-2); }
+details { border-top: 1px solid var(--line); padding-top: 8px; }
+summary { cursor: pointer; font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+pre.art {
+  margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px; line-height: 1.3; overflow-x: auto;
+  background: var(--code-bg); padding: 8px 10px; border: 1px solid var(--line);
+}
+.art-key { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.strip { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.strip figure { margin: 0; flex: 1 1 200px; max-width: 260px; min-width: 0; }
+.strip canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated;
+  border: 1px solid var(--line-2); background: var(--lcd-paper);
+}
+.strip figcaption { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.flow figure { margin: 0; flex: 1 1 220px; max-width: 300px; min-width: 0; }
+.flow canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated;
+  border: 1px solid var(--line-2); background: var(--lcd-paper);
+}
+.flow figcaption { font-family: var(--font-mono); font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+.flow .arrow { font-family: var(--font-mono); font-size: 20px; color: var(--muted); flex: 0 0 auto; }
+.spec-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 900px) { .spec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .span-all { grid-column: 1 / -1; } }
+.card { background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 20px; }
+.card p { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+.card ul, .card ol { margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
+.card li { margin: 5px 0; }
+.card li::marker { color: var(--accent); }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 380px; }
+th, td { text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; background: var(--bg-2); }
+tr:last-child td { border-bottom: 0; }
+td code, p code, li code, figcaption code { font-family: var(--font-mono); font-size: 12px; background: var(--code-bg); padding: 1px 4px; border: 1px solid var(--line); }
+pre.code {
+  font-family: var(--font-mono); font-size: 11.5px; line-height: 1.55; background: var(--code-bg);
+  border: 1px solid var(--line); padding: 10px 12px; overflow-x: auto; margin: 8px 0 0;
+}
+.layout-svg { width: 100%; max-width: 880px; height: auto; display: block; margin: 4px auto 0; }
+.layout-svg .panel { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+.layout-svg .guide { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 4 4; }
+.layout-svg .dashbox { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.layout-svg .circ { fill: none; stroke: var(--accent-2); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.layout-svg .lbl { font-family: var(--font-mono); font-size: 10px; fill: var(--muted); letter-spacing: .04em; }
+.layout-svg .lbl-b { font-family: var(--font-mono); font-size: 10px; fill: var(--ink); }
+.layout-svg .row-tick { stroke: var(--ink); stroke-width: 1; }
+.foot { margin-top: 34px; padding-top: 16px; border-top: 2px solid var(--ink); font-size: 13px; color: var(--muted); max-width: 80ch; }
+.foot p { margin: 0 0 8px; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+.rule { display: grid; gap: 6px; border: 1px solid var(--ink); border-left-width: 4px; background: var(--surface); padding: 12px 14px; margin: 0 0 16px; }
+.rule strong { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.rule p { margin: 0; font-size: 14px; color: var(--ink-2); }
+.rule p b { color: var(--ink); }
+.opt-badge { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 22px; line-height: 1; background: var(--surface); color: var(--ink); flex: 0 0 auto; }
+.opt-badge.rec { background: var(--ink); color: var(--surface); }
+.rec-badge { font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--accent); color: var(--accent); padding: 2px 6px; }
+.opt-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+@media (min-width: 880px) { .opt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.opt-card { background: var(--surface); border: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.opt-card.is-rec { border-color: var(--ink); box-shadow: var(--shadow); }
+.opt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.opt-head h3 { margin: 0; font-size: 21px; }
+.opt-head .sp { flex: 1 1 auto; }
+.opt-card canvas { display: block; width: 256px; max-width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 1px solid var(--line-2); background: var(--lcd-paper); align-self: center; }
+.opt-card p { margin: 0; font-size: 13.5px; color: var(--ink-2); }
+.tech-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.tech-list li { font-family: var(--font-mono); font-size: 10.5px; border: 1px solid var(--line); background: var(--bg-2); padding: 2px 6px; color: var(--ink-2); }
+.opt-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: auto; }
+.opt-geo { font-family: var(--font-mono); font-size: 11px; color: var(--muted); line-height: 1.5; }
+.tabbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
+.tabbar .seg button { padding: 8px 12px; min-height: 38px; }
+.tabbar .seg button small { font-size: 10px; opacity: .75; margin-left: 4px; }
+.opt-name { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); letter-spacing: .03em; }
+.callout { border: 1px solid var(--accent); background: var(--surface); padding: 12px 14px; margin: 14px 0 0; display: grid; gap: 6px; }
+.callout strong { font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.callout p { margin: 0; font-size: 14px; color: var(--ink-2); max-width: 80ch; }
+#animAll h4 { margin: 18px 0 8px; }
+#animAll h4:first-child { margin-top: 0; }
+.mini-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.mini-row figure { margin: 0; display: flex; flex-direction: column; gap: 3px; align-items: stretch; min-width: 0; }
+.mini-row canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; image-rendering: pixelated; border: 1px solid var(--line-2); background: var(--lcd-paper); }
+.mini-row figcaption { font-family: var(--font-mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-align: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+.legend span b { font-family: var(--font-mono); font-size: 11px; color: var(--ink); margin-right: 4px; }
+
+</style>
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="topline">
+      <span class="kicker">Pocket Angler &middot; UI direction 04 &middot; Flipper Zero 128&times;64 1-bit</span>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch colour theme">Theme: auto</button>
+    </div>
+    <h1>Full-screen shop</h1>
+    <p class="dek">Four full-screen shop designs for the 128&times;64 panel. Each is built on a different Duskwick rendering technique: a 2-px outlined hero, a radial Bayer spotlight, a flat frame ladder, and a creeping-hatch card. The frame carries no bottom hint bar and no button text.</p>
+    <ul class="chips">
+      <li>128&times;64 &middot; 1-bit</li>
+      <li>4 options &times; 8 states</li>
+      <li>9 sprites &middot; 576 B</li>
+      <li>3&times;5 stamp font &middot; 1-px outline</li>
+      <li>no hint bar &middot; 7 / 4 words</li>
+      <li>solid vs ghost price</li>
+    </ul>
+  </header>
+
+  <section class="block" id="prototype" aria-labelledby="protoTitle">
+    <div class="sec-head"><span class="tag">01 / Prototype</span><h2 id="protoTitle">Try the shop</h2></div>
+    <div class="rule">
+      <strong>Design rule &middot; no hint bar</strong>
+      <p><b>The 128&times;64 frame never explains its keys.</b> Left/Right switch ROD, LINE and BAIT, OK buys, Back returns to the dock, Up/Down previews a tier here. No bottom bar, no <code>OK:BUY</code>, no <code>BACK:DOCK</code>, no <code>NEED $N</code> text. Affordability is drawn at the price: solid digits + filled coin = affordable; 50% checker-ghosted digits + hollow coin ring = short; maxed swaps the price for a framed <b>MAX</b> / <b>FULL</b> tag.</p>
+    </div>
+    <p class="lede">Pick one of the four options and drive the live screen. The prototype runs the same renderer as every frame below, timed in real milliseconds: 400 ms chevron blink, 2-frame glint, the just-bought banner, the denied price shake/blink, and each option's own animated technique.</p>
+
+    <div class="deck" id="protoDeck" tabindex="0" aria-label="Interactive shop prototype">
+      <div class="stage">
+        <div class="screen-hold">
+          <canvas id="proto" width="128" height="64" aria-label="Live 128 by 64 shop screen"></canvas>
+        </div>
+        <div class="bar">
+          <div class="rowline">
+            <span class="seg-label" id="zoomLbl">Zoom</span>
+            <div class="seg" role="group" aria-labelledby="zoomLbl">
+              <button type="button" data-zoom="1" aria-pressed="false">1&times;</button>
+              <button type="button" data-zoom="2" aria-pressed="false">2&times;</button>
+              <button type="button" data-zoom="4" aria-pressed="false">4&times;</button>
+            </div>
+          </div>
+          <div class="rowline">
+            <span class="seg-label" id="palLbl">Screen</span>
+            <div class="seg" role="group" aria-labelledby="palLbl">
+              <button type="button" data-palette="day" aria-pressed="true">Daylight</button>
+              <button type="button" data-palette="amber" aria-pressed="false">Amber backlight</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pad">
+        <div class="rowline">
+          <span class="lbl">Shop option</span>
+          <div class="seg" role="group" aria-label="Shop design option" id="optSeg">
+            <button type="button" data-opt="0" aria-pressed="true">A <small>outline</small></button>
+            <button type="button" data-opt="1" aria-pressed="false">B <small>spotlight</small></button>
+            <button type="button" data-opt="2" aria-pressed="false">C <small>frames</small></button>
+            <button type="button" data-opt="3" aria-pressed="false">D <small>hatch</small></button>
+          </div>
+        </div>
+        <div class="dpad" role="group" aria-label="Flipper keys">
+          <button type="button" class="key up" data-act="up" aria-label="Up: preview next tier">&#9650;</button>
+          <button type="button" class="key left" data-act="left" aria-label="Left: previous item">&#9664;</button>
+          <button type="button" class="key ok" data-act="ok" aria-label="OK: buy">OK</button>
+          <button type="button" class="key right" data-act="right" aria-label="Right: next item">&#9654;</button>
+          <button type="button" class="key back" data-act="back" aria-label="Back: go to dock">BACK</button>
+          <button type="button" class="key down" data-act="down" aria-label="Down: preview previous tier">&#9660;</button>
+        </div>
+        <div class="rowline">
+          <span class="lbl">Coin presets</span>
+          <button type="button" class="pill" data-coins="0">$0</button>
+          <button type="button" class="pill" data-coins="40">$40</button>
+          <button type="button" class="pill" data-coins="150">$150</button>
+          <button type="button" class="pill" data-coins="520">$520</button>
+          <button type="button" class="pill" data-coins="1250">$1250</button>
+          <button type="button" class="pill accent" id="resetBtn">Reset</button>
+        </div>
+        <pre class="readout" id="readout" aria-live="polite">SHOP &middot; ROD I &middot; $520</pre>
+        <p class="help" id="optNote"></p>
+        <p class="help">Keyboard: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> item, <kbd>&uarr;</kbd> <kbd>&darr;</kbd> preview tier, <kbd>Enter</kbd> / <kbd>Space</kbd> = OK, <kbd>Backspace</kbd> / <kbd>Esc</kbd> = Back. Click the screen or pad first; Back opens the real dock frame, OK there plays the 120 ms row wipe into the selected option.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="options" aria-labelledby="optTitle">
+    <div class="sec-head"><span class="tag">02 / Options</span><h2 id="optTitle">Four directions, compared</h2></div>
+    <p class="lede">Each option keeps the same shell (status strip, 3-level 32&times;32 sprites, 50% checker cells for what a purchase adds, 400 ms chevrons, 2-frame glint) and spends its technique budget differently. The buyable state is shown at 2&times;; the state matrix below steps each option through buyable, poor, denied, bought and maxed.</p>
+    <div class="opt-grid" id="optGrid"></div>
+    <div class="callout" id="recommend"></div>
+    <h3>Comparison <small>buyable state &middot; words counted on the 128&times;64 frame</small></h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Option</th><th>Hero technique (Duskwick &sect;4)</th><th>State treatment</th><th>Words<br>buy / max</th><th>Geometry</th><th>Verdict</th></tr></thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="gallery" aria-labelledby="galTitle">
+    <div class="sec-head"><span class="tag">03 / State matrix</span><h2 id="galTitle">Every option, every state</h2></div>
+    <p class="lede">Each frame is a literal 128&times;64, 1-bit frame from the C renderer against the repo's Flipper Canvas shim. Choose an option to see its five core states &mdash; buyable, poor (short of coins), denied (OK pressed while short), bought (banner + flash) and maxed &mdash; plus LINE III maxed, BAIT 3/5 and BAIT 5/5. <strong>Try in prototype</strong> loads the frame's option and state into the live screen above.</p>
+    <div class="tabbar">
+      <span class="seg-label" id="galOptLbl">Option</span>
+      <div class="seg" role="group" aria-labelledby="galOptLbl" id="galTabs">
+        <button type="button" data-gopt="0" aria-pressed="true">A <small>outline</small></button>
+        <button type="button" data-gopt="1" aria-pressed="false">B <small>spotlight</small></button>
+        <button type="button" data-gopt="2" aria-pressed="false">C <small>frames</small></button>
+        <button type="button" data-gopt="3" aria-pressed="false">D <small>hatch</small></button>
+      </div>
+      <span class="opt-name" id="galOptName"></span>
+    </div>
+    <div id="galleryRoot"></div>
+  </section>
+
+  <section class="block" id="sprites" aria-labelledby="sprTitle">
+    <div class="sec-head"><span class="tag">04 / Sprites</span><h2 id="sprTitle">Item sprites</h2></div>
+    <p class="lede">Nine 14&times;14 native drawings, auto-outlined by one pixel on every side to 16&times;16 (ink / opaque white / clear), then doubled on the hero to 32&times;32. Each stores 16 rows of <code>uint16_t</code> ink and mask: 64 bytes, 576 bytes for the whole set. White (<code>-</code>) pixels stay white over any dither or hatch, which is what lets the same sprite sit on the Bayer spotlight (B) or the creeping hatch (D).</p>
+    <div class="grid-sprites" id="sprGrid"></div>
+    <h3>Drawn by code, zero bitmap bytes <small>anchored to the sprites above</small></h3>
+    <div class="spec-grid" id="codeBits">
+      <div class="card">
+        <h4>2-px contour &middot; 1-px keyline (A, C)</h4>
+        <p>Option A strokes a 2-px ink contour at Chebyshev distance 2 around the opaque mask, then draws the sprite on top, so the white halo reads as an inner highlight. Precompute the 34&times;34 contour rows per sprite in the generator (200 B each, 1.8 KB for nine) instead of testing neighbourhoods per frame.</p>
+      </div>
+      <div class="card">
+        <h4>Creeping hatch &amp; inverted flash (D)</h4>
+        <p>Option D fills the 36&times;34 hero pane with Duskwick's telegraph hatch: ink where <code>(x + y &minus; phase) &amp; 3 == 0</code>, phase = <code>now_ms / 100 % 4</code>, so the diagonal lines creep 1 px per 100 ms. For the first 100 ms of BOUGHT the pane fills solid ink and the sprite ink cells draw white &mdash; an inverted flash.</p>
+      </div>
+      <div class="card">
+        <h4>3&times;5 outlined stamp font (A, B)</h4>
+        <p>Uppercase A&ndash;Z, 0&ndash;9 and <code>! + - / .</code> on a 3&times;5 grid, 4 px advance &times; scale. Outlined mode draws a 1-px white halo under the ink for legibility over art. Banner width = <code>(n&minus;1)&middot;4&middot;scale + 3&middot;scale</code>: <code>BOUGHT!</code> at scale 2 is 54 px ink / 56 px outlined; full banner captions at scale 1 are 51&ndash;67 px.</p>
+      </div>
+      <div class="card">
+        <h4>Ghost price, hollow coin, max chip</h4>
+        <p>Poor state draws the BigNumbers price, then clears every other pixel of its box (<code>(x + y) &amp; 1 == 0</code>), turning solid digits into a 50% ghost; the coin becomes a 5&times;5 ring (<code>0E 11 11 11 0E</code>). Maxed swaps the price for a framed 13-row chip: 1-px frame, 5&times;5 star XBM <code>04 0E 1F 0E 0A</code>, FontPrimary <code>MAX</code> / <code>FULL</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="motion" aria-labelledby="motTitle">
+    <div class="sec-head"><span class="tag">05 / Motion</span><h2 id="motTitle">Cues and storyboard</h2></div>
+    <p class="lede">All four options share one timing sheet: chevrons blink on a 400 ms phase, the Rod III glint toggles two white pixels on 400 ms, the BOUGHT banner holds 1200 ms and the denied cue runs 400 ms on the price group. Only the hero technique differs in what moves: nothing in A and C beyond the shared glint, a 200 ms spotlight radius flicker in B, and a 100 ms hatch step plus a 100 ms inverted flash in D.</p>
+
+    <h3>Rod III at max <small>t = 0 / 200 / 400 / 600 ms &middot; one row per option</small></h3>
+    <div id="animAll"></div>
+
+    <h3>Denied at $40 <small>OK pressed while short &middot; option A shown, same cue on every option's price group</small></h3>
+    <div class="strip" id="deniedStrip"></div>
+
+    <h3>Option D: creeping hatch and inverted flash <small>hatch phase 0..3 at 100 ms steps &middot; buy flash 60 ms then banner</small></h3>
+    <div class="strip" id="dHatchStrip"></div>
+    <div class="strip" id="dFlashStrip"></div>
+
+    <h3>Dock &rarr; shop <small>entering and leaving the full-screen shop (option A shown; the prototype wipes into whichever option is selected)</small></h3>
+    <div class="flow" id="storyStrip"></div>
+
+    <h3>Timing</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Cue</th><th>Motion</th><th>Timing</th><th>Where</th></tr></thead>
+        <tbody>
+          <tr><td>Carousel cursor</td><td><code>&lt;</code> and <code>&gt;</code> blink on/off</td><td>400 ms phase (Duskwick <code>tick &amp; 8</code>)</td><td>All options; pager dots stay solid</td></tr>
+          <tr><td>Rod III glint</td><td>two 2&times;2 px white pixels toggle</td><td>400 ms phase</td><td>Lantern corner + blank grain (all options)</td></tr>
+          <tr><td>Spotlight flicker</td><td>radius 18 &harr; 19 px</td><td>200 ms phase, tier 3</td><td>Option B only</td></tr>
+          <tr><td>Creeping hatch</td><td>diagonal lines shift 1 px along x+y</td><td>100 ms step, 4-phase loop</td><td>Option D hero pane</td></tr>
+          <tr><td>Inverted flash</td><td>pane fills ink; sprite ink cells draw white</td><td>first 100 ms of BOUGHT</td><td>Option D</td></tr>
+          <tr><td>Just bought</td><td>banner swaps over the description / label line</td><td>1200 ms; OK ignored for first 250 ms</td><td>All options (three banner skins)</td></tr>
+          <tr><td>Denied</td><td>price group shakes &plusmn;1 px; blinks off/on</td><td>shake 50 ms steps &times; 250 ms; blink 100 ms &times; 300 ms; total 400 ms</td><td>Price group, every option</td></tr>
+          <tr><td>Dock &rarr; shop</td><td>1 px row wipe top to bottom</td><td>120 ms, then 120 ms input lockout</td><td>Whole screen</td></tr>
+          <tr><td>Shop &rarr; dock</td><td>hard cut, silent</td><td>immediate</td><td>Back</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="block" id="spec" aria-labelledby="specTitle">
+    <div class="sec-head"><span class="tag">06 / Spec</span><h2 id="specTitle">Build notes</h2></div>
+    <p class="lede">Coordinates are pixels, origin top-left, y down; baselines are <code>canvas_draw_str</code> baselines. Widths were measured with <code>canvas_string_width()</code> against the SDK fonts vendored in <code>emu/shim</code>.</p>
+
+    <div class="spec-grid">
+      <div class="card span-all">
+        <h3>Design rule: no hint bar, no instructions</h3>
+        <p>The shop frame carries no bottom hint bar and no button-instruction copy. <code>OK:BUY</code>, <code>BACK:DOCK</code>, <code>NEED $N</code>, <code>MAX LEVEL</code> and <code>FULL</code> are all gone; rows 48..63 hold only the item info, the banner, or whitespace. Controls are self-explanatory and consistent with the rest of the game: Left/Right switch the three items (pager dots at the top show position), OK buys, Back returns to the dock. State is drawn where the decision happens, at the price:</p>
+        <ul>
+          <li><b>Affordable:</b> solid FontBigNumbers price + filled 5&times;5 coin disc (white highlight pixel).</li>
+          <li><b>Short of coins:</b> the same digits cleared to a 50% checker ghost + a hollow 5&times;5 coin ring (<code>0E 11 11 11 0E</code>). No text.</li>
+          <li><b>Denied:</b> OK while short shakes the price group &plusmn;1 px on a 50 ms phase for 250 ms and blinks it off on a 100 ms phase for 300 ms (400 ms total).</li>
+          <li><b>Maxed / full:</b> the price is replaced by a framed 13-row chip holding a 5&times;5 star and FontPrimary <code>MAX</code> or <code>FULL</code>; the description switches to current stats (<code>REEL 190  STRIKE 1.4s</code> / <code>SNAP 960  MAX LINE</code> / <code>5 CHARGES READY</code>, or nothing in option C).</li>
+          <li><b>Just bought:</b> the framed BOUGHT banner replaces the description line for 1200 ms and names the stat delta; the hero, name, price/tag and tier track update on the same frame.</li>
+        </ul>
+      </div>
+
+      <div class="card span-all">
+        <h3>Per-option geometry</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Option</th><th>Hero / art</th><th>Text &amp; price</th><th>Banner</th><th>Words buy / max</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><b>A</b> outlined cover</td>
+                <td>Sprite 32&times;32 at (48,10) + 2-px ink contour at Chebyshev &le;2 around the mask; no spotlight. Pips at (52+5i, 31..34).</td>
+                <td>Name x 4, baseline 20. Tier track x 5+7i, y 35..39. Chevrons x 5 / right 123, baseline 33. Price digits right 124, baseline 25; coin (124&minus;w&minus;7, 16). Max chip right 124, y 11..23. Description centred 64, baseline 55.</td>
+                <td>14 rows, y 45..58: white panel + 1 px frame; 3&times;5 outlined stamp <code>BOUGHT!</code> scale 2 (ink y 47..56, 54 px wide) + Secondary delta at baseline 55; content centred as one group.</td>
+                <td>7 / 8</td>
+              </tr>
+              <tr>
+                <td><b>B</b> spotlight</td>
+                <td>Radial 4&times;4 Bayer spotlight centre (64,26), clipped rows 10..41, r 12/15/18 (+1 on 200 ms phase at tier 3); sprite 32&times;32 at (48,10); pips (52+5i, 31..34).</td>
+                <td>Same poster coordinates as A (name x 4 b20, track x 5+7i y 35..39, chevrons b33, price right 124 b25, chip y 11..23, desc centred b55).</td>
+                <td>13 rows, y 45..57: white panel + 1 px frame + inner frame inset 2 (4,47,120,9) + rivets (7,51), (120,51); 3&times;5 scale-1 caption <code>BOUGHT! &lt;delta&gt;</code> centred, rows 49..53.</td>
+                <td>7 / 8</td>
+              </tr>
+              <tr>
+                <td><b>C</b> frame ladder</td>
+                <td>Window 38&times;38 at (44,9); sprite 32&times;32 at (47,12). Buyable = 1 px frame. Poor = 7 px corner brackets on the 42..83 &times; 7..48 box. Maxed = inner frame inset 2 (46,11,34,34) + 4 rivets (45,10),(80,10),(45,45),(80,45). No dither. Pips (51+5i, 33..36).</td>
+                <td>No name in hero. Chevrons x 5 / right 123, baseline 33. Price right 124, baseline 25; coin (124&minus;w&minus;7, 16). Max chip right 124, y 11..23. Outlined name label: width = name+10, x = 64&minus;W/2, rows 50..61, text x0+5 baseline 60. No description.</td>
+                <td>12 rows, y 50..61: white panel + 1 px frame, Secondary text centred baseline 59; replaces the label.</td>
+                <td>4 / 4</td>
+              </tr>
+              <tr>
+                <td><b>D</b> hatched card</td>
+                <td>Card frame (12,10,104,38). Hero pane (16,12,36,34) with creeping hatch; sprite 32&times;32 at (18,13); pips (22+5i, 34..37). Flash: pane solid ink + sprite ink cells white for first 100 ms of BOUGHT.</td>
+                <td>Chevrons x 3 / right 124, baseline 33. Name x 58, baseline 21. Tier track x 58+7i, y 23..27. Price right 113, baseline 40; coin (113&minus;w&minus;7, 31). Max chip right 113, y 28..40. Description centred 64, baseline 56 (below card, row 48 clear).</td>
+                <td>14 rows, y 48..61: white panel + 1 px frame + inner frame (4,50,120,10) + rivets (7,55), (120,55); Secondary text centred baseline 59.</td>
+                <td>7 / 8</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Shared coordinates</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Element</th><th>Position</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>SHOP</code></td><td>x 4, baseline 9</td><td>FontPrimary, all options</td></tr>
+              <tr><td>Pager dots</td><td>x 53 + 9i, y 2; 5&times;5</td><td>selected box, else frame</td></tr>
+              <tr><td>Coins</td><td>right 124, baseline 9</td><td>FontSecondary <code>$520</code></td></tr>
+              <tr><td>Sprite</td><td>32&times;32 (16&times;16 ink/mask &times;2)</td><td>A (48,10) &middot; B (48,10) &middot; C (47,12) &middot; D (18,13)</td></tr>
+              <tr><td>Rod III glint</td><td>outlined cells (13,4) and (10,6), 2&times;2 px</td><td>white on 400 ms phase 0, ink on phase 1</td></tr>
+              <tr><td>Bait pips</td><td>px+4+5i, py+21; 4&times;4</td><td>filled vs 1 px frame, on the white label band</td></tr>
+              <tr><td>Tier track</td><td>5&times;5 cells, pitch 7</td><td>owned box, on-offer 50% checker, locked frame; 3 cells rod/line, 5 bait</td></tr>
+              <tr><td>Price</td><td>BigNumbers right-aligned, baseline B</td><td>coin 5&times;5 at (right&minus;w&minus;7, B&minus;9), 2 px gap</td></tr>
+              <tr><td>Bad / denied price</td><td>same box</td><td>50% checker clear over digits; hollow coin ring; shake &plusmn;1 px; blink</td></tr>
+              <tr><td>Max chip</td><td>W = labelWidth+16, x0 = right+1&minus;W, 13 rows</td><td>frame, star at (x0+4, y0+4), FontPrimary at (x0+12, y0+11)</td></tr>
+              <tr><td>Chevrons</td><td>FontPrimary, baseline 33 (all options)</td><td>&lt; x 5 (D: x 3), &gt; right 123 (D: right 124)</td></tr>
+              <tr><td>Description</td><td>FontSecondary centred 64</td><td>A/B baseline 55 &middot; D baseline 56 &middot; C none</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Layer order</h3>
+        <ol>
+          <li>Status strip: <code>SHOP</code>, pager dots, coins.</li>
+          <li>Hero ground: A contour &middot; B Bayer spotlight &middot; C window frame(s)/brackets &middot; D card frame + hatch pane (or solid flash pane).</li>
+          <li>Sprite at 2&times;: black boxes for ink, white boxes for mask (clears dither/hatch and cuts the halo).</li>
+          <li>Rod III glint pixels; bait pips.</li>
+          <li>Chevrons, name (or C's outlined label), tier track.</li>
+          <li>Price group / max chip. Denied shake/blink applies to the price group only.</li>
+          <li>Description, or the BOUGHT banner (option-styled) while <code>shop_feedback == Bought &amp;&amp; ms &lt; 1200</code>.</li>
+        </ol>
+        <p>No inverted bar anywhere. The only inversion is D's 100 ms negative flash inside its hero pane; the banners are framed white panels.</p>
+      </div>
+
+      <div class="card">
+        <h3>Data model (unchanged)</h3>
+        <ul>
+          <li><code>ROD_COST_2 120</code>, <code>ROD_COST_3 400</code>; reel <code>140 + 25&middot;(lv&minus;1)</code>/s, strike <code>1100 + 150&middot;(lv&minus;1)</code> ms.</li>
+          <li><code>LINE_COST_2 100</code>, <code>LINE_COST_3 350</code>; snap <code>900 + 30&middot;(lv&minus;1)</code>.</li>
+          <li><code>BAIT_PRICE 30</code> fills to <code>BAIT_MAX 5</code>; &minus;150 ms notice/settle in <code>game_fish.c</code>, one charge per landed fish or spook. <code>+1 LUCK</code> in the copy comes from PA &sect;3.8 and is not wired yet.</li>
+          <li><code>game_shop_price(state, item)</code> already returns the next price (120/400, 100/350, 30); <code>shop_cursor</code> 0..2 is the item.</li>
+          <li>Bait is the only consumable: maxed is <code>charges == BAIT_MAX</code> &rarr; <code>FULL</code> chip.</li>
+        </ul>
+      </div>
+
+      <div class="card span-all">
+        <h3>Copy and measured widths <small>no hint strings exist</small></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>String</th><th>Font</th><th>px</th><th>Use</th></tr></thead>
+            <tbody>
+              <tr><td><code>SHOP</code></td><td>Primary</td><td>28</td><td>status strip, x 4</td></tr>
+              <tr><td><code>ROD I / II / III</code></td><td>Primary</td><td>27 / 30 / 33</td><td>name</td></tr>
+              <tr><td><code>LINE I / II / III</code></td><td>Primary</td><td>28 / 31 / 34</td><td>name</td></tr>
+              <tr><td><code>BAIT 0/5 &hellip; 5/5</code></td><td>Primary</td><td>43</td><td>name</td></tr>
+              <tr><td><code>FASTER REEL + STRIKE</code></td><td>Secondary</td><td>103</td><td>rod description</td></tr>
+              <tr><td><code>HOLDS MORE TENSION</code></td><td>Secondary</td><td>97</td><td>line description</td></tr>
+              <tr><td><code>FASTER BITES, +1 LUCK</code></td><td>Secondary</td><td>103</td><td>bait description</td></tr>
+              <tr><td><code>REEL 190  STRIKE 1.4s</code></td><td>Secondary</td><td>93</td><td>rod maxed</td></tr>
+              <tr><td><code>SNAP 960  MAX LINE</code></td><td>Secondary</td><td>89</td><td>line maxed</td></tr>
+              <tr><td><code>5 CHARGES READY</code></td><td>Secondary</td><td>81</td><td>bait full</td></tr>
+              <tr><td><code>30 / 120 / 400</code></td><td>BigNumbers</td><td>22 / 34 / 34</td><td>price digits (solid or ghost)</td></tr>
+              <tr><td><code>MAX</code> / <code>FULL</code></td><td>Primary</td><td>25 / 24</td><td>max chip label (chip 41 / 40 px wide)</td></tr>
+              <tr><td><code>$0</code> / <code>$40</code> / <code>$520</code> / <code>$1250</code></td><td>Secondary</td><td>11 / 17 / 23 / 26</td><td>coins, right 124</td></tr>
+              <tr><td><code>BOUGHT!  REEL +25/s</code></td><td>Secondary</td><td>97</td><td>banner A/C/D text</td></tr>
+              <tr><td><code>BOUGHT!  SNAP +30</code></td><td>Secondary</td><td>85</td><td>banner A/C/D text</td></tr>
+              <tr><td><code>BOUGHT!  BAIT x5</code></td><td>Secondary</td><td>74</td><td>banner A/C/D text</td></tr>
+              <tr><td><code>BOUGHT! REEL +25/s</code></td><td>3&times;5 &times;1</td><td>67</td><td>banner B caption (17 chars)</td></tr>
+              <tr><td><code>BOUGHT! SNAP +30</code></td><td>3&times;5 &times;1</td><td>59</td><td>banner B caption (15 chars)</td></tr>
+              <tr><td><code>BOUGHT! BAIT x5</code></td><td>3&times;5 &times;1</td><td>51</td><td>banner B caption (13 chars)</td></tr>
+              <tr><td><code>BOUGHT!</code></td><td>3&times;5 &times;2</td><td>54 (56 outlined)</td><td>banner A stamp</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card span-all">
+        <h3>Implementation notes</h3>
+        <div class="spec-grid">
+          <div>
+            <h4>State and input</h4>
+            <ul>
+              <li>Add <code>ScreenShop</code> to <code>Screen</code>; keep <code>shop_cursor</code> as the selected item. New fields: <code>uint8_t shop_feedback</code> (None / Bought / Denied) and <code>uint16_t shop_feedback_ms</code>. No save format change.</li>
+              <li>Dock: OK on <code>DockTabShop</code> enters ScreenShop after the 120 ms row wipe; Back hard-cuts to the Dock. The old inline shop rows in <code>draw_dock</code> should go or become a summary.</li>
+              <li>Shop keys: Left/Right cycle items (wrap, clear feedback); OK calls the existing <code>shop_buy()</code>, changed to report Bought / Denied / Maxed; Back returns to the Dock. No hint strings are drawn anywhere.</li>
+              <li><code>game_update()</code> advances <code>shop_feedback_ms</code>; clear at 1200 ms (Bought) or 400 ms (Denied). Ignore OK for the first 250 ms of Bought and require a fresh Press edge.</li>
+              <li>Pick one option to ship (recommendation: A), or keep the option behind a compile-time <code>#define SHOP_STYLE</code> while playtesting.</li>
+            </ul>
+          </div>
+          <div>
+            <h4>Drawing</h4>
+            <ul>
+              <li>New pure module <code>src/render_shop.c</code> (Canvas only): shared chrome + four option functions + shared drawing order. Export from <code>render_internal.h</code>, call from <code>game_draw()</code>.</li>
+              <li>Sprites: 14&times;14 ASCII (<code>#</code> ink, <code>-</code> opaque white, <code>.</code> clear) with the Duskwick outline rule &rarr; <code>ShopSpr{uint16_t ink[16], mask[16]}</code> in <code>src/shop_sprites.h</code> (64 B each, 576 B).</li>
+              <li>3&times;5 font: 3&times;5 bitmaps, 15 bits per glyph &rarr; 2 bytes (192 B for 96 glyphs, Duskwick's budget); advance 4&middot;scale; outlined = white 1-px expansion pass, then ink pass. Need A&ndash;Z, 0&ndash;9, <code>! + - / .</code> and space.</li>
+              <li>Option A contour: precompute 2-px contour rows per sprite in the generator (or test Chebyshev &le;2 at runtime, ~1,600 px); Option C brackets are eight 1-px line calls; Option D hatch is 36&times;34 = 1,224 pixel tests with <code>(x+y&minus;phase)&amp;3 == 0</code>.</li>
+              <li>Ghost price: draw BigNumbers, then <code>canvas_set_color(ColorWhite)</code> and clear dots where <code>(x+y)&amp;1 == 0</code> in the digit box; the box sits clear of the spotlight/hatch (x &ge; 78 in A/B/C, inside the card in D). Do not ghost the max chip.</li>
+              <li>Spotlight (B) and price right-alignment use <code>canvas_string_width()</code> once per frame; strings are short. No XBM blits except the 5-byte star.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="card span-all">
+        <h3>Risks and open calls</h3>
+        <ul>
+          <li><strong>No hint bar means discovery relies on consistency.</strong> Left/Right is carried by the pager dots and blinking chevrons; OK and Back behave as in Dock/Pause lists. If playtests stall, teach it on the Dock, not with a bottom bar on every shop frame.</li>
+          <li><strong>Ghost price on the FSTN panel.</strong> Clearing every other pixel thins the 2 px BigNumbers strokes to ~50%; check it at arm's length. Fallback: clear only <code>(x&amp;1)&amp;&amp;(y&amp;1)</code> (25% lighter) or keep the hollow coin + brackets as the only cue.</li>
+          <li><strong>Option A contour weight.</strong> The 2-px contour is bold on the dense Rod III sprite and turns the silhouette into one heavy shape; if too heavy, drop to a 1-px keyline (same routine, distance 1). Precompute it.</li>
+          <li><strong>Option B caption size.</strong> The 3&times;5 scale-1 caption inside the Duskwick banner is 5 px tall; if it fails legibility on device, use A's 14-row banner with the scale-2 <code>BOUGHT!</code> stamp.</li>
+          <li><strong>Option C drops the description.</strong> Four words on screen; the upgrade effect is not stated. If players need it, add one Secondary line at baseline 62 or move the label up 2 px.</li>
+          <li><strong>Option D hatch shimmer.</strong> A 25% diagonal dither moving 1 px per 100 ms may shimmer on the slow FSTN panel; slow the phase to 200 ms or hold it static if needed. The 100 ms inverted flash is one phase; shorten it if it reads as a jump.</li>
+          <li><strong>No fourth tier.</strong> The $520 starter wallet buys Rod I&rarr;III exactly (120+400) and the 3-cell tier track matches <code>MAX_ROD_LEVEL</code>; a tier IV would need a fourth sprite, a 4-cell track and rebalanced prices.</li>
+          <li><strong>Up/Down is prototype-only</strong> (tier preview); ignore it in <code>ScreenShop</code> or map it to the same item cycle as Left/Right.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>Every 128&times;64 frame on this page was rendered by the C mock against the repo's Flipper Canvas shim (the same u8g2 fonts and 1-bit framebuffer layout the device uses). The live prototype is a JavaScript mirror of that renderer and matches all 51 option frames (4 options &times; 12 scenes plus D's hatch and flash frames) byte-for-byte in a Node check.</p>
+    <p>Sources: <code>src/render_menus.c</code>, <code>src/game.h</code>, <code>src/game.c</code>, <code>src/game_fight.c</code>, <code>src/game_fish.c</code>, <code>docs/ui-design-ideas.md</code> &sect;3.8, and <code>docs/ui-research/duskwick-research.md</code> &sect;4 (1 outlined sprites, 2 Bayer halo, 4 framed banner, 5 double frame + checker dim, 6 3&times;5 font, 8 telegraph hatch, 11 carousel cursor). No network requests; system fonts only.</p>
+  </footer>
+</div>
+
+<script>
+var SHOP_FONTS = {"P":{"g":{"32":[3,0,0],"33":[4,2,1,1,-8,2,8,[3,3,3,3,1,1,0,3]],"34":[5,3,1,1,-8,3,3,[5,5,5]],"35":[6,7,-1,-1,-7,7,7,[20,20,126,20,63,10,10]],"36":[6,5,0,0,-9,5,10,[4,14,21,7,14,28,20,21,14,4]],"37":[8,7,0,0,-8,7,8,[70,45,22,8,8,52,106,49]],"38":[8,7,0,0,-8,7,8,[14,27,27,14,123,51,59,110]],"39":[3,1,1,1,-8,1,3,[1,1,1]],"40":[4,3,0,0,-8,3,10,[4,6,2,3,3,3,3,2,6,4]],"41":[4,3,0,0,-8,3,10,[1,3,2,6,6,6,6,2,3,1]],"42":[4,3,0,0,-8,3,3,[5,2,5]],"43":[6,6,0,0,-6,6,5,[12,12,63,12,12]],"44":[3,2,0,0,-2,2,4,[3,3,2,1]],"45":[5,4,0,0,-4,4,1,[15]],"46":[3,2,0,0,-2,2,2,[3,3]],"47":[4,4,0,0,-8,4,8,[8,8,4,4,2,2,1,1]],"48":[6,5,0,0,-8,5,8,[14,27,27,27,27,27,27,14]],"49":[6,3,1,1,-8,3,8,[6,7,6,6,6,6,6,6]],"50":[6,5,0,0,-8,5,8,[14,27,24,24,12,6,3,31]],"51":[6,5,0,0,-8,5,8,[14,27,24,12,24,24,27,14]],"52":[6,6,0,0,-8,6,8,[16,24,28,26,25,63,24,24]],"53":[6,5,0,0,-8,5,8,[31,3,3,15,24,25,27,14]],"54":[6,5,0,0,-8,5,8,[14,27,3,15,27,27,27,14]],"55":[6,5,0,0,-8,5,8,[31,24,24,12,12,6,6,6]],"56":[6,5,0,0,-8,5,8,[14,27,27,14,27,27,27,14]],"57":[6,5,0,0,-8,5,8,[14,27,27,27,30,24,27,14]],"58":[3,2,0,0,-6,2,6,[3,3,0,0,3,3]],"59":[3,2,0,0,-6,2,8,[3,3,0,0,3,3,2,1]],"60":[5,4,0,0,-6,4,5,[12,6,3,6,12]],"61":[6,5,0,0,-5,5,3,[31,0,31]],"62":[5,4,0,0,-6,4,5,[3,6,12,6,3]],"63":[6,5,0,0,-8,5,8,[14,27,24,12,6,6,0,6]],"64":[11,10,0,0,-8,10,9,[248,262,690,585,581,293,217,2,124]],"65":[8,7,0,0,-8,7,8,[28,28,54,54,54,127,99,99]],"66":[7,6,0,0,-8,6,8,[31,51,51,31,51,51,51,31]],"67":[8,7,0,0,-8,7,8,[60,102,67,3,3,67,102,60]],"68":[7,6,0,0,-8,6,8,[15,27,51,51,51,51,27,15]],"69":[6,5,0,0,-8,5,8,[31,3,3,31,3,3,3,31]],"70":[6,5,0,0,-8,5,8,[31,3,3,15,3,3,3,3]],"71":[8,7,0,0,-8,7,8,[60,102,67,3,115,99,102,92]],"72":[7,6,0,0,-8,6,8,[51,51,51,63,51,51,51,51]],"73":[3,2,0,0,-8,2,8,[3,3,3,3,3,3,3,3]],"74":[6,5,0,0,-8,5,8,[24,24,24,24,24,24,27,14]],"75":[7,7,0,0,-8,7,8,[51,27,15,7,15,27,51,99]],"76":[6,5,0,0,-8,5,8,[3,3,3,3,3,3,3,31]],"77":[10,9,0,0,-8,9,8,[387,455,455,495,427,443,403,403]],"78":[8,7,0,0,-8,7,8,[99,103,103,107,107,115,115,99]],"79":[8,7,0,0,-8,7,8,[28,54,99,99,99,99,54,28]],"80":[7,6,0,0,-8,6,8,[31,51,51,51,31,3,3,3]],"81":[8,7,0,0,-8,7,9,[28,54,99,99,99,107,54,60,64]],"82":[7,6,0,0,-8,6,8,[31,51,51,51,31,51,51,51]],"83":[7,6,0,0,-8,6,8,[30,51,7,30,56,49,51,30]],"84":[7,6,0,0,-8,6,8,[63,12,12,12,12,12,12,12]],"85":[7,6,0,0,-8,6,8,[51,51,51,51,51,51,51,30]],"86":[8,7,0,0,-8,7,8,[99,99,54,54,54,28,28,8]],"87":[11,10,0,0,-8,10,8,[819,819,819,438,438,510,204,204]],"88":[8,7,0,0,-8,7,8,[99,99,54,28,28,54,99,99]],"89":[9,8,0,0,-8,8,8,[195,195,102,102,60,24,24,24]],"90":[7,6,0,0,-8,6,8,[63,48,24,12,14,6,3,63]],"91":[4,3,0,0,-8,3,10,[7,3,3,3,3,3,3,3,3,7]],"92":[4,4,0,0,-8,4,8,[1,1,2,2,4,4,8,8]],"93":[4,3,0,0,-8,3,10,[7,6,6,6,6,6,6,6,6,7]],"94":[5,4,0,0,-8,4,4,[6,15,9,9]],"95":[6,6,0,0,1,6,1,[63]],"96":[3,2,0,0,-9,2,2,[1,2]],"97":[6,6,0,0,-6,6,6,[14,25,30,27,27,54]],"98":[6,5,0,0,-8,5,8,[3,3,15,27,27,27,27,15]],"99":[5,4,0,0,-6,4,6,[14,11,3,3,11,14]],"100":[6,5,0,0,-8,5,8,[24,24,30,27,27,27,27,30]],"101":[6,5,0,0,-6,5,6,[14,27,31,3,27,14]],"102":[4,5,-1,-1,-8,5,8,[28,6,15,6,6,6,6,6]],"103":[6,5,0,0,-6,5,8,[22,27,27,27,27,30,24,14]],"104":[6,5,0,0,-8,5,8,[3,3,15,27,27,27,27,27]],"105":[3,2,0,0,-8,2,8,[3,0,3,3,3,3,3,3]],"106":[3,3,-1,-1,-8,3,10,[6,0,6,6,6,6,6,6,6,3]],"107":[6,6,0,0,-8,6,8,[3,3,27,15,7,15,27,51]],"108":[3,2,0,0,-8,2,8,[3,3,3,3,3,3,3,3]],"109":[9,8,0,0,-6,8,6,[109,219,219,219,219,219]],"110":[6,5,0,0,-6,5,6,[13,27,27,27,27,27]],"111":[6,5,0,0,-6,5,6,[14,27,27,27,27,14]],"112":[6,5,0,0,-6,5,8,[13,27,27,27,27,15,3,3]],"113":[6,5,0,0,-6,5,8,[22,27,27,27,27,30,24,24]],"114":[4,4,0,0,-6,4,6,[13,7,3,3,3,3]],"115":[6,5,0,0,-6,5,6,[14,27,14,24,27,14]],"116":[4,4,-1,-1,-8,4,8,[6,6,15,6,6,6,6,12]],"117":[6,5,0,0,-6,5,6,[27,27,27,27,27,22]],"118":[6,5,0,0,-6,5,6,[27,27,27,10,14,4]],"119":[8,7,0,0,-6,7,6,[107,107,107,54,54,54]],"120":[7,6,0,0,-6,6,6,[51,30,12,30,51,51]],"121":[6,5,0,0,-6,5,8,[27,27,27,27,30,12,12,6]],"122":[6,5,0,0,-6,5,6,[31,24,12,6,3,31]],"123":[5,4,0,0,-8,4,10,[12,6,6,6,3,6,6,6,6,12]],"124":[3,1,1,1,-8,1,10,[1,1,1,1,1,1,1,1,1,1]],"125":[5,4,0,0,-8,4,10,[3,6,6,6,12,6,6,6,6,3]],"126":[6,5,0,0,-5,5,2,[22,13]]}},"S":{"g":{"32":[2,0,0],"33":[2,1,0,0,-7,1,7,[1,1,1,1,1,0,1]],"34":[4,3,0,0,-7,3,3,[5,5,5]],"35":[6,5,0,0,-6,5,5,[10,31,10,31,10]],"36":[6,5,0,0,-8,5,9,[4,14,21,5,14,20,21,14,4]],"37":[8,7,0,0,-7,7,7,[66,37,18,8,36,82,33]],"38":[7,6,0,0,-7,6,7,[6,9,9,38,41,17,46]],"39":[2,1,0,0,-7,1,3,[1,1,1]],"40":[4,3,0,0,-8,3,9,[4,2,1,1,1,1,1,2,4]],"41":[4,3,0,0,-8,3,9,[1,2,4,4,4,4,4,2,1]],"42":[6,5,0,0,-7,5,5,[4,21,14,21,4]],"43":[6,5,0,0,-6,5,5,[4,4,31,4,4]],"44":[3,2,0,0,-2,2,3,[2,2,1]],"45":[6,5,0,0,-4,5,1,[31]],"46":[2,1,0,0,-1,1,1,[1]],"47":[8,7,0,0,-7,7,7,[64,32,16,8,4,2,1]],"48":[6,5,0,0,-7,5,7,[14,17,25,21,19,17,14]],"49":[3,2,0,0,-7,2,7,[2,3,2,2,2,2,2]],"50":[6,5,0,0,-7,5,7,[14,17,16,8,4,2,31]],"51":[6,5,0,0,-7,5,7,[14,17,16,12,16,17,14]],"52":[6,5,0,0,-7,5,7,[8,12,10,9,31,8,8]],"53":[6,5,0,0,-7,5,7,[31,1,15,16,16,17,14]],"54":[6,5,0,0,-7,5,7,[14,17,1,15,17,17,14]],"55":[6,5,0,0,-7,5,7,[31,16,16,8,8,4,4]],"56":[6,5,0,0,-7,5,7,[14,17,17,14,17,17,14]],"57":[6,5,0,0,-7,5,7,[14,17,17,30,16,17,14]],"58":[2,1,0,0,-5,1,4,[1,0,0,1]],"59":[3,2,0,0,-5,2,6,[2,0,0,2,2,1]],"60":[4,3,0,0,-6,3,5,[4,2,1,2,4]],"61":[6,5,0,0,-5,5,3,[31,0,31]],"62":[4,3,0,0,-6,3,5,[1,2,4,2,1]],"63":[6,5,0,0,-7,5,7,[14,17,16,8,4,0,4]],"64":[9,8,0,0,-8,8,8,[126,129,185,165,165,121,1,126]],"65":[6,5,0,0,-7,5,7,[14,17,17,31,17,17,17]],"66":[6,5,0,0,-7,5,7,[15,17,17,15,17,17,15]],"67":[6,5,0,0,-7,5,7,[14,17,1,1,1,17,14]],"68":[6,5,0,0,-7,5,7,[15,17,17,17,17,17,15]],"69":[6,5,0,0,-7,5,7,[31,1,1,15,1,1,31]],"70":[6,5,0,0,-7,5,7,[31,1,1,15,1,1,1]],"71":[6,5,0,0,-7,5,7,[14,17,1,25,17,17,14]],"72":[6,5,0,0,-7,5,7,[17,17,17,31,17,17,17]],"73":[2,1,0,0,-7,1,7,[1,1,1,1,1,1,1]],"74":[6,5,0,0,-7,5,7,[16,16,16,16,16,17,14]],"75":[6,5,0,0,-7,5,7,[17,9,5,3,5,9,17]],"76":[6,5,0,0,-7,5,7,[1,1,1,1,1,1,31]],"77":[8,7,0,0,-7,7,7,[65,99,85,73,65,65,65]],"78":[6,5,0,0,-7,5,7,[17,17,19,21,25,17,17]],"79":[6,5,0,0,-7,5,7,[14,17,17,17,17,17,14]],"80":[6,5,0,0,-7,5,7,[15,17,17,15,1,1,1]],"81":[6,5,0,0,-7,5,8,[14,17,17,17,17,17,14,16]],"82":[6,5,0,0,-7,5,7,[15,17,17,15,5,9,17]],"83":[6,5,0,0,-7,5,7,[14,17,1,14,16,17,14]],"84":[6,5,0,0,-7,5,7,[31,4,4,4,4,4,4]],"85":[6,5,0,0,-7,5,7,[17,17,17,17,17,17,14]],"86":[6,5,0,0,-7,5,7,[17,17,17,10,10,4,4]],"87":[8,7,0,0,-7,7,7,[73,73,73,73,73,73,54]],"88":[6,5,0,0,-7,5,7,[17,17,10,4,10,17,17]],"89":[6,5,0,0,-7,5,7,[17,17,10,4,4,4,4]],"90":[6,5,0,0,-7,5,7,[31,16,8,4,2,1,31]],"91":[4,3,0,0,-8,3,9,[7,1,1,1,1,1,1,1,7]],"92":[8,7,0,0,-7,7,7,[1,2,4,8,16,32,64]],"93":[4,3,0,0,-8,3,9,[7,4,4,4,4,4,4,4,7]],"94":[6,5,0,0,-7,5,3,[4,10,17]],"95":[6,5,0,0,-1,5,1,[31]],"96":[4,3,0,0,-7,3,3,[1,2,4]],"97":[5,4,0,0,-5,4,5,[14,9,9,9,14]],"98":[5,4,0,0,-7,4,7,[1,1,7,9,9,9,7]],"99":[5,4,0,0,-5,4,5,[6,9,1,9,6]],"100":[5,4,0,0,-7,4,7,[8,8,14,9,9,9,14]],"101":[5,4,0,0,-5,4,5,[6,9,15,1,6]],"102":[3,2,0,0,-7,2,7,[2,1,1,3,1,1,1]],"103":[5,4,0,0,-5,4,7,[14,9,9,9,14,8,6]],"104":[5,4,0,0,-7,4,7,[1,1,7,9,9,9,9]],"105":[2,1,0,0,-7,1,7,[1,0,1,1,1,1,1]],"106":[3,2,0,0,-7,2,9,[2,0,2,2,2,2,2,2,1]],"107":[5,4,0,0,-7,4,7,[1,1,9,5,3,5,9]],"108":[2,1,0,0,-7,1,7,[1,1,1,1,1,1,1]],"109":[8,7,0,0,-5,7,5,[55,73,73,73,73]],"110":[5,4,0,0,-5,4,5,[7,9,9,9,9]],"111":[5,4,0,0,-5,4,5,[6,9,9,9,6]],"112":[5,4,0,0,-5,4,7,[7,9,9,9,7,1,1]],"113":[5,4,0,0,-5,4,7,[14,9,9,9,14,8,8]],"114":[4,3,0,0,-5,3,5,[7,1,1,1,1]],"115":[4,3,0,0,-5,3,5,[6,1,2,4,3]],"116":[4,3,0,0,-7,3,7,[2,2,7,2,2,2,2]],"117":[5,4,0,0,-5,4,5,[9,9,9,9,14]],"118":[5,4,0,0,-5,4,5,[9,9,9,9,6]],"119":[8,7,0,0,-5,7,5,[73,73,73,73,54]],"120":[5,4,0,0,-5,4,5,[9,9,6,9,9]],"121":[5,4,0,0,-5,4,7,[9,9,9,9,14,8,6]],"122":[5,4,0,0,-5,4,5,[15,8,6,1,15]],"123":[4,3,0,0,-8,3,9,[4,2,2,2,1,2,2,2,4]],"124":[2,1,0,0,-8,1,9,[1,1,1,1,1,1,1,1,1]],"125":[4,3,0,0,-8,3,9,[1,2,2,2,4,2,2,2,1]],"126":[7,6,0,0,-5,6,2,[38,25]]}},"B":{"g":{"32":[12,0,0],"33":[0,0,0],"34":[0,0,0],"35":[0,0,0],"36":[0,0,0],"37":[0,0,0],"38":[0,0,0],"39":[0,0,0],"40":[0,0,0],"41":[0,0,0],"42":[12,10,0,0,-14,10,10,[48,48,819,1023,252,252,1023,819,48,48]],"43":[12,10,0,0,-12,10,10,[48,48,48,48,1023,1023,48,48,48,48]],"44":[12,5,2,2,-5,5,9,[12,30,30,28,24,28,14,7,2]],"45":[12,6,2,2,-8,6,2,[63,63]],"46":[12,4,3,3,-5,4,4,[6,15,15,6]],"47":[12,11,0,0,-16,11,20,[1536,1536,768,768,384,384,192,192,96,96,48,48,24,24,12,12,6,6,3,3]],"48":[12,10,0,0,-14,10,14,[252,510,903,899,963,995,883,827,799,783,775,903,510,252]],"49":[12,10,0,0,-14,10,14,[48,48,62,62,48,48,48,48,48,48,48,48,1023,1023]],"50":[12,10,0,0,-14,10,14,[252,510,903,771,768,896,448,224,112,56,28,14,1023,1023]],"51":[12,10,0,0,-14,10,14,[252,510,903,771,768,384,240,496,896,768,771,903,510,252]],"52":[12,10,0,0,-14,10,14,[192,224,240,248,220,206,199,195,1023,1023,192,192,1008,1008]],"53":[12,10,0,0,-14,10,14,[1023,1023,3,3,255,511,896,768,768,768,771,903,510,252]],"54":[12,10,0,0,-14,10,14,[252,254,7,3,255,511,899,771,771,771,771,903,510,252]],"55":[12,10,0,0,-14,10,14,[1023,1023,768,768,768,896,448,224,112,48,48,48,48,48]],"56":[12,10,0,0,-14,10,14,[252,510,903,771,771,390,252,510,903,771,771,903,510,252]],"57":[12,10,0,0,-14,10,14,[252,510,903,771,771,771,771,775,1022,1020,768,896,508,252]],"58":[12,4,3,3,-11,4,10,[6,15,15,6,0,0,6,15,15,6]],"59":[0,4,3],"60":[0,4,3],"61":[0,4,3],"62":[0,4,3],"63":[0,4,3],"64":[0,4,3],"65":[0,4,3],"66":[0,4,3],"67":[0,4,3],"68":[0,4,3],"69":[0,4,3],"70":[0,4,3],"71":[0,4,3],"72":[0,4,3],"73":[0,4,3],"74":[0,4,3],"75":[0,4,3],"76":[0,4,3],"77":[0,4,3],"78":[0,4,3],"79":[0,4,3],"80":[0,4,3],"81":[0,4,3],"82":[0,4,3],"83":[0,4,3],"84":[0,4,3],"85":[0,4,3],"86":[0,4,3],"87":[0,4,3],"88":[0,4,3],"89":[0,4,3],"90":[0,4,3],"91":[0,4,3],"92":[0,4,3],"93":[0,4,3],"94":[0,4,3],"95":[0,4,3],"96":[0,4,3],"97":[0,4,3],"98":[0,4,3],"99":[0,4,3],"100":[0,4,3],"101":[0,4,3],"102":[0,4,3],"103":[0,4,3],"104":[0,4,3],"105":[0,4,3],"106":[0,4,3],"107":[0,4,3],"108":[0,4,3],"109":[0,4,3],"110":[0,4,3],"111":[0,4,3],"112":[0,4,3],"113":[0,4,3],"114":[0,4,3],"115":[0,4,3],"116":[0,4,3],"117":[0,4,3],"118":[0,4,3],"119":[0,4,3],"120":[0,4,3],"121":[0,4,3],"122":[0,4,3],"123":[0,4,3],"124":[0,4,3],"125":[0,4,3],"126":[0,4,3]}}};
+var SHOP_SPRITES = {"ROD1":{"ink":[0,4096,6144,11264,9728,8960,8576,8384,8288,8240,8216,8204,24606,8210,30,0],"mask":[14336,15360,32256,32512,32640,32704,30688,29680,29176,28924,28798,61503,61503,61503,61503,63]},"ROD2":{"ink":[0,12288,14336,15360,11776,14080,9088,9152,8416,10224,10552,10524,26174,8226,62,0],"mask":[30720,31744,32256,32512,32640,32704,32736,30704,32760,32764,32766,65535,65535,65407,61567,127]},"ROD3":{"ink":[0,24576,30720,18432,18432,31744,11776,9472,9088,12224,12704,13680,12606,28194,8252,0],"mask":[61440,64512,64512,64512,65024,65280,65408,32704,32736,32752,32760,32767,65535,65535,65407,61567]},"LINE1":{"ink":[0,16380,16380,2016,2016,2016,2016,0,2016,2016,2016,2016,2016,16380,16380,0],"mask":[32766,32766,32766,32766,4080,4080,4080,4080,4080,4080,4080,4080,32766,32766,32766,32766]},"LINE2":{"ink":[0,16380,16380,2016,2016,2016,0,2016,2016,0,2016,2016,2016,16380,16380,0],"mask":[32766,32766,32766,32766,4080,4080,4080,4080,4080,4080,4080,4080,32766,32766,32766,32766]},"LINE3":{"ink":[0,16356,16380,1984,2016,0,2016,2016,0,2016,2016,0,992,16380,10236,0],"mask":[32766,32766,32766,32766,4080,4080,4080,4080,4080,4080,4080,4080,32766,32766,32766,32766]},"BAIT_EMPTY":{"ink":[0,0,0,0,0,0,16380,16962,24582,32766,16386,16386,16386,32766,32766,0],"mask":[0,0,0,0,0,32766,65535,65535,65535,65535,65535,65535,65535,65535,65535,65535]},"BAIT_OPEN":{"ink":[0,0,0,768,384,192,16380,16386,24582,32766,16386,16386,16386,32766,32766,0],"mask":[0,0,1920,1984,2016,32766,65535,65535,65535,65535,65535,65535,65535,65535,65535,65535]},"BAIT_FULL":{"ink":[0,0,0,6528,3136,1632,16380,16386,24582,32766,16386,16386,16386,32766,32766,0],"mask":[0,0,16320,16352,16368,32766,65535,65535,65535,65535,65535,65535,65535,65535,65535,65535]}};
+var SPR_ART = {"rod1":["...........#..","..........##..",".........##.#.","........##..#.",".......##...#.","......##....#.",".....##.....#.","....##......#.","...##.......#.","..##........#.",".##.........#.","####........##","#--#........#-","####.........."],"rod2":["...........##.","..........###.",".........####.","........###.#.",".......###.##.","......###...#.",".....####...#.","....###.....#.","...#######..#.","..###..#--#.#.",".###...#--#.#.","#####...##..##","#---#.......#-","#####........."],"rod3":["............##","..........####","..........#--#","..........#--#",".........#####","........###.#.",".......#-#..#.","......###...#.",".....######.#.","....#-##---##.","...###.#-#-##.","#####..#---##.","#---#...###.##","-####.......#-"],"line1":[".############.",".############.","....######....","....######....","....######....","....######....","....------....","....######....","....######....","....######....","....######....","....######....",".############.",".############."],"line2":[".############.",".############.","....######....","....######....","....######....","....------....","....######....","....######....","....------....","....######....","....######....","....######....",".############.",".############."],"line3":[".#--#########.",".############.","....-#####....","....######....","....------....","....######....","....######....","....------....","....######....","....######....","....------....","....#####-....",".############.",".#########--#."],"bait_empty":["..............","..............","..............","..............","..............",".############.","#----#--#----#","##----------##","##############","#------------#","#------------#","#------------#","##############","##############"],"bait_open":["..............","..............",".......##.....","......##-.....",".....##.......",".############.","#------------#","##----------##","##############","#------------#","#------------#","#------------#","##############","##############"],"bait_full":["..............","..............","......##..##..",".....#-..##-..","....##..##....",".############.","#------------#","##----------##","##############","#------------#","#------------#","#------------#","##############","##############"]};
+var FRAMES = {"A_anim_t200":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAH/gAADjnzgAAAAAAAAAAAD/8AAAQAAAAAAAAAAAAAAHwDAAAAAAAAAAAAAAAAAAD8Az//////4D4ceBtgAAAAwPMgAAAAACAzNmwbYAAAAMDzIAAAAAAgM2NmG2AAAADP8yADBjjGIDNjZhtgAAAAz/Mgg444xiA+Y2YbYAAAAcwzIcOObGwgM2NmG2AAAAPMMyPj3mw4IDM2bBtgAAAHDDMhw1ZsOCAzHHgbYAAADwwzIUN2/mwgAAAAAAAAABw/8yADJsbGIAAAAAAAAAA8P/MgAybGxiAAAAAAAAAAcMzDIAAAAAAgAAAAAAAAAPDMwz//////4AAAAAAAAAHDMM8AAAAAAAAAAAAAAAADwzDOAAAAAAAAAAAAAAAABw/AzAAAAAAAAAYAAAAAAA8PwMwAAAAABgAMAAAAAAAcP/zMAAAAAAMAGAAAAAAAPD/8zAAAAAABgAwAAAAAB/DPA8wAAAAAAwAGAAAAAA/wzwPMAAAAAAYAAAAAAAAMA/MzzgAAAAAAAAAAAAAADAPzM88AAAAAAAAAAAAAAAz/wwPDAAAAAAAAHz58AAAM/8MDwwAAAAAAAB8+fAAADMDA/PMAAAAAAAAfPnwAAAzAwPzzAAAAAAAAHz58AAAMP8wAwwAAAAAAAB8+fAAADD/MAMMAAAAAAAAAAAAAAAwAD/wDAAAAAAAAAAAAAAAMAA/8AwAAAAAAAAAAAAAAD//8D/8AAAAAAAAAAAAAAAf/+Af+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_anim_t400":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAH/gAADjnzgAAAAAAAAAAAD/8AAAQAAAAAAAAAAAAAAHwDAAAAAAAAAAAAAAAAAAD8Az//////4D4ceBtgAAAAwPMgAAAAACAzNmwbYAAAAMDzIAAAAAAgM2NmG2AAAADP8yADBjjGIDNjZhtgAAAAz/Mgg444xiA+Y2YbYAAAAcwzIcOObGwgM2NmG2AAAAPMMyPj3mw4IDM2bBtgAAAHDPMhw1ZsOCAzHHgbYAAADwzzIUN2/mwgAAAAAAAAABw/8yADJsbGIAAAAAAAAAA8P/MgAybGxiAAAAAAAAAAcPzDIAAAAAAgAAAAAAAAAPD8wz//////4AAAAAAAAAHDMM8AAAAAAAAAAAAAAAADwzDOAAAAAAAAAAAAAAAABw/AzAAAAAAAAAAAAAAAAA8PwMwAAAAAAAAAAAAAAAAcP/zMAAAAAAAAAAAAAAAAPD/8zAAAAAAAAAAAAAAAB/DPA8wAAAAAAAAAAAAAAA/wzwPMAAAAAAAAAAAAAAAMA/MzzgAAAAAAAAAAAAAADAPzM88AAAAAAAAAAAAAAAz/wwPDAAAAAAAAHz58AAAM/8MDwwAAAAAAAB8+fAAADMDA/PMAAAAAAAAfPnwAAAzAwPzzAAAAAAAAHz58AAAMP8wAwwAAAAAAAB8+fAAADD/MAMMAAAAAAAAAAAAAAAwAD/wDAAAAAAAAAAAAAAAMAA/8AwAAAAAAAAAAAAAAD//8D/8AAAAAAAAAAAAAAAf/+Af+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_anim_t600":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAH/gAADjnzgAAAAAAAAAAAD/8AAAQAAAAAAAAAAAAAAHwDAAAAAAAAAAAAAAAAAAD8Az//////4D4ceBtgAAAAwPMgAAAAACAzNmwbYAAAAMDzIAAAAAAgM2NmG2AAAADP8yADBjjGIDNjZhtgAAAAz/Mgg444xiA+Y2YbYAAAAcwzIcOObGwgM2NmG2AAAAPMMyPj3mw4IDM2bBtgAAAHDPMhw1ZsOCAzHHgbYAAADwzzIUN2/mwgAAAAAAAAABw/8yADJsbGIAAAAAAAAAA8P/MgAybGxiAAAAAAAAAAcPzDIAAAAAAgAAAAAAAAAPD8wz//////4AAAAAAAAAHDMM8AAAAAAAAAAAAAAAADwzDOAAAAAAAAAAAAAAAABw/AzAAAAAAAAAAAAAAAAA8PwMwAAAAAAAAAAAAAAAAcP/zMAAAAAAAAAAAAAAAAPD/8zAAAAAAAAAAAAAAAB/DPA8wAAAAAAAAAAAAAAA/wzwPMAAAAAAAAAAAAAAAMA/MzzgAAAAAAAAAAAAAADAPzM88AAAAAAAAAAAAAAAz/wwPDAAAAAAAAHz58AAAM/8MDwwAAAAAAAB8+fAAADMDA/PMAAAAAAAAfPnwAAAzAwPzzAAAAAAAAHz58AAAMP8wAwwAAAAAAAB8+fAAADD/MAMMAAAAAAAAAAAAAAAwAD/wDAAAAAAAAAAAAAAAMAA/8AwAAAAAAAAAAAAAAD//8D/8AAAAAAAAAAAAAAAf/+Af+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_bait3":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/A/AD4cb8HB+AAf+AAAAAf4f4AzHGMDYcAAP/wAAAAOHOHAMzZjAGLAAHAMAAAADAzBwD42YwDC8ADwDAAAAAAMw8AzNmMAZBgBw8wAAAOAGMfAM39jAGSYA8PMAAAFwPDOwDNjYwNo2f8PD/gAB8D43MA+Y2MByHP/Dw/8AAfAHPjAAAAAAAAHADwADgADgAzwwAAAAAAADwA8AA8AAAwM4MAAAAAAAAw////DAAAOHOHAAAAAAAAMP///wwAAB/h/gAAAAAAADMAAADMAAAPwPwAAAAAAAAzAAAAzAAAAAAAAAAAAAAAM8AAA8wAAAAAAAAYAAAAADPAAAPMAAAAABgAMAAAAAAz////zAAAAAAMAGAAAAAAM////8wAAAAABgAwAAAAADMAAADMAAAAAAwAGAAAAAAz973vzAAAAAAYAAAAAAAAM/e9KcwAAAAAAAAAAAAAADP3vSnMAAAAAAAAAAAAAAAz973vzAAAAAAAAHz58qVAMwAAAMwAAAAAAAB8+fFCgDP////MAAAAAAAAfPnypUAz////zAAAAAAAAHz58UKAM////8wAAAAAAAB8+fKlQDP////MAAAAAAAAAAAAAAAwAAAADAAAAAAAAAAAAAAAMAAAAAwAAAAAAAAAAAAAAD/////8AAAAAAAAAAAAAAAf////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHl984ABEETkQAAAEEUREERFEQRAIxBFFIAAABBFARBERREEACEQRQUAAAAefOEeeHkR44D5EEUGAAAAEEQREFBFEQBAIRBFBQAAABBFERBIRREESCEQRRSAAAAQROEfRHkR84gBHzjkQAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_bait_full":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//////4D4cb8Ph+AB//+AQAAAAACAzHGMDAcAA///wEAAAAAAgMzZjAwLAAcAAMBAB9mwwID42YwPC8APAADAQQYZsMCAzNmMAZBgHDw8wEOGGbDAgM39jAmSYDw8PMBHx5mwwIDNjYwNo2fwwPDgQ4YZsMCA+Y2MByHP8MDw8EKGGbDAgAAAAAAAHAPDwDhABhmwwIAAAAAAADwDw8A8QAYPPviAAAAAAAAw////DEAAAAAAgAAAAAAAMP///wx//////4AAAAAAADMAAADMAAAAAAAAAAAAAAAzAAAAzAAAAAAAAAAAAAAAM8AAA8wAAAAAAAAYAAAAADPAAAPMAAAAABgAMAAAAAAz////zAAAAAAMAGAAAAAAM////8wAAAAABgAwAAAAADMAAADMAAAAAAwAGAAAAAAz973vzAAAAAAYAAAAAAAAM/e978wAAAAAAAAAAAAAADP3ve/MAAAAAAAAAAAAAAAz973vzAAAAAAAAHz58+fAMwAAAMwAAAAAAAB8+fPnwDP////MAAAAAAAAfPnz58Az////zAAAAAAAAHz58+fAM////8wAAAAAAAB8+fPnwDP////MAAAAAAAAAAAAAAAwAAAADAAAAAAAAAAAAAAAMAAAAAwAAAAAAAAAAAAAAD/////8AAAAAAAAAAAAAAAf////+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+HInPHPnDz5zyIAAAAAAAICKKKKKCIigiiiAAAAAAADwgiiigggIoIolAAAAAAAACIPvvJvHDzz6IgAAAAAAAAiCKKiKAIogiiIAAAAAAACIiiikigiJIIoiAAAAAAAAcHIoonPnCL6LwgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_bought":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADgjjgDhmxswAAB8IhEAAABUZFEAefsbMAAAfCIRAAAAUKTTAB2bG+AAAHwiEQAAADklVQCNmxsAAAB8Ph8AAAAV9lkAzZmzAAAAAAAAAAAAVCRRAHmY4wAAAAAAf+AAADgjjgAAAAAAAAAAAP/wAAAQAAAAAAAAAAAAAAHAMAAAAAAAAAAAAAAAAAADwDAADA/A/AD4ceBsAAAABw8wABwf4f4AzNmwbAAAAA8PMAA8OHOHAM2NmGwAAAAcPzAAfDBzBwDNjZhsAAAAPD8wAOww8w8A+Y2YbAAAAHD/MOHMMfMfAM2NmGwAAADw/zFzjDOzOwDM2bBsAAABw/Mx8ww3M3MAzHHgbAAAA8PzMfP/PjPjAAAAAAAAAAcPzzDj/zwzwwAAAAAAAAAPD88wAAw4M4MAAAAAAAAAHD8DMAAMOHOHAAAAAAAAADw/AzAAPx/h/gAAAAAAAABw/zMwAD8PwPwAAAAAAAAA8P8zMAAAAAAAAAAAAAAAAcPwAzAAAAAAAAAYAAAAAAPD8AMwAAAAABgAMAAAAAAHD//DMAAAAAAMAGAAAAAADw//wzAAAAAABgAwAAAAABw/DDM4AAAAAAwAGAAAAAA8PwwzPAAAAAAYAAAAAAAAMPwMMwwAAAAAAAAAAAAAADD8DDMMAAAAAAAAAAAAAAAz/wPDzAAAAAAAAHz5UAAAM/8Dw8wAAAAAAAB8+KAAADMDMAMMAAAAAAAAfPlQAAAzAzADDAAAAAAAAHz4oAAAM/8/8AwAAAAAAAB8+VAAADP/P/AMAAAAAAAAAAAAAAAwADA//AAAAAAAAAAAAAAAMAAwH/gAAAAAAAAAAAAAAD//8AAAAAAAAAAAAAAAAAAf/+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////CAAAAAAAAAAAAAAAAAAAAQh4GGYeZn4YAAAAAAAAAAEIeBhmHmZ+GAPPvoABz4CBCGZmZmBmGBgCKCCAIigBAQhmZmZgZhgYAigggCAvAhkIeGZmZn4YGAPPPID4QIQhCHhmZmZ+GBgCiCCAIICIEQhmZmZmZhgAAkgggCEIkAkIZmZmZmYYAAIvvvgD5yAxCHgYfh5mGBgAAAAAAAAAAQh4GH4eZhgYAAAAAAAAAAEIAAAAAAAAAAAAAAAAAAABD////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_buyable":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAf4AAADjnzgAAAAAAAAAAAP/AAAAQAAAAAAAAAAAAAAHAwAAAAAAAAAAAAAAAAAADwMAAMA/A/AD4ceBgAAAABwzgADAf4f4AzNmwYAAAAA8M8AHwOHOHAM2NmGAAAAAcPDAB8DAzBwDNjZhgAAAAPDwwADAAMw8A+Y2YYAAAAHDzMOAwAHMfAM2NmGAAAADw8zFwMADjOwDM2bBgAAABw8Mx8DABw3MAzHHgYAAAA8PDMfAwA4PjAAAAAAAAAAcPAzDgMAcDwwAAAAAAAAAPDwMwADAOA4MAAAAAAAAAHDwzMAAwHAOHAAAAAAAAADw8MzAD/z/x/gAAAAAAAABw8PMwA/8/8PwAAAAAAAAA8PDzMAAAAAAAAAAAAAAAAcPD8zAAAAAAAAAYAAAAAAPDw7MwAAAAABgAMAAAAAAHDw8zMAAAAAAMAGAAAAAADw8OMzAAAAAABgAwAAAAABw8PDM4AAAAAAwAGAAAAAA8PDgzPAAAAAAYAAAAAAAAMPDwMwwAAAAAAAAAAAAAADDw4DMMAAAAAAAAAAAAAAAz/MAzzAAAAAAAAHyp8AAAM/zAM8wAAAAAAAB8URAAADMMwDMMAAAAAAAAfKkQAAAzDMAzDAAAAAAAAHxREAAAM/zAMAwAAAAAAAB8qfAAADP8wDAMAAAAAAAAAAAAAAAwAMA//AAAAAAAAAAAAAAAMADAH/gAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAAAAf/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_denied":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAf4AAAADgjgAAAAAAAAAAAP/AAAAAQAAAAAAAAAAAAAHAwAAAAAAAAAAAAAAAAAADwMAACAKgKgD4ceBgAAAABwzgABAFUFUAzNmwYAAAAA8M8ACoCCiCgM2NmGAAAAAcPDAAUBARAQDNjZhgAAAAPDwwAAgACIKA+Y2YYAAAAHDzMHAQABEFAM2NmGAAAADw8zCICAAgiIDM2bBgAAABw8MwiBAAQREAzHHgYAAAA8PDMIgIAICggAAAAAAAAAcPAzBwEAEBQQAAAAAAAAAPDwMwAAgCAICAAAAAAAAAHDwzMAAQBAFBAAAAAAAAADw8MzAAqoqoqgAAAAAAAABw8PMwAVUVUFQAAAAAAAAA8PDzMAAAAAAAAAAAAAAAAcPD8zAAAAAAAAAYAAAAAAPDw7MwAAAAABgAMAAAAAAHDw8zMAAAAAAMAGAAAAAADw8OMzAAAAAABgAwAAAAABw8PDM4AAAAAAwAGAAAAAA8PDgzPAAAAAAYAAAAAAAAMPDwMwwAAAAAAAAAAAAAADDw4DMMAAAAAAAAAAAAAAAz/MAzzAAAAAAAAHyp8AAAM/zAM8wAAAAAAAB8URAAADMMwDMMAAAAAAAAfKkQAAAzDMAzDAAAAAAAAHxREAAAM/zAMAwAAAAAAAB8qfAAADP8wDAMAAAAAAAAAAAAAAAwAMA//AAAAAAAAAAAAAAAMADAH/gAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAAAAf/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_denied_b":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAf4AAAADgjgAAAAAAAAAAAP/AAAAAQAAAAAAAAAAAAAHAwAAAAAAAAAAAAAAAAAADwMAAAAAAAAD4ceBgAAAABwzgAAAAAAAAzNmwYAAAAA8M8AAAAAAAAM2NmGAAAAAcPDAAAAAAAADNjZhgAAAAPDwwAAAAAAAA+Y2YYAAAAHDzMAAAAAAAAM2NmGAAAADw8zAAAAAAAADM2bBgAAABw8MwAAAAAAAAzHHgYAAAA8PDMAAAAAAAAAAAAAAAAAcPAzAAAAAAAAAAAAAAAAAPDwMwAAAAAAAAAAAAAAAAHDwzMAAAAAAAAAAAAAAAADw8MzAAAAAAAAAAAAAAAABw8PMwAAAAAAAAAAAAAAAA8PDzMAAAAAAAAAAAAAAAAcPD8zAAAAAAAAAYAAAAAAPDw7MwAAAAABgAMAAAAAAHDw8zMAAAAAAMAGAAAAAADw8OMzAAAAAABgAwAAAAABw8PDM4AAAAAAwAGAAAAAA8PDgzPAAAAAAYAAAAAAAAMPDwMwwAAAAAAAAAAAAAADDw4DMMAAAAAAAAAAAAAAAz/MAzzAAAAAAAAHyp8AAAM/zAM8wAAAAAAAB8URAAADMMwDMMAAAAAAAAfKkQAAAzDMAzDAAAAAAAAHxREAAAM/zAMAwAAAAAAAB8qfAAADP8wDAMAAAAAAAAAAAAAAAwAMA//AAAAAAAAAAAAAAAMADAH/gAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAAAAf/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_line3_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEPhEAAABVBFEAefsbMAAARD4RAAAAUeBTAB2bG+AAAEQ+EQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAB////+AAADjnzgAAAAAAAA/////wAAAQAAAAAAAAAAAMAAAAMAAAAAAAAAAAAAAADAAAADD//////4DDY3w2wAzD//8wgAAAAACAw3NgNsAMw///MIAAAAAAgMNzYDbADP///zCADBjjGIDDa3w2wAz///8wgg444xiAw2tgNsAMAP/AMIcOObGwgMNnYDbADAD/wDCPj3mw4IDDZ2A2wA/z/8/whw1ZsOCA+2N8NsAH8//P4IUN2/mwgAAAAAAAADAADACADJsbGIAAAAAAAAAwAAwAgAybGxiAAAAAAAAAM//MAIAAAAAAgAAAAAAAADP/zAD//////4AAAAAAAAAz/8wAAAAAAAAAAAAAAAAAM//MAAAAAAAAAAAAAAAAADAADAAAAAAAAAAYAAAAAAAwAAwAAAAAABgAMAAAAAAAM//MAAAAAAAMAGAAAAAAADP/zAAAAAAABgAwAAAAAAAz/8wAAAAAAAwAGAAAAAAAM//MAAAAAAAYAAAAAAAAB/AAD+AAAAAAAAAAAAAAAA/wAA/wAAAAAAAAAAAAAAAMA/8AMAAAAAAAAHz58AAADAP/ADAAAAAAAAB8+fAAAAz///8wAAAAAAAAfPnwAAAM////MAAAAAAAAHz58AAADP//wzAAAAAAAAB8+fAAAAz//8MwAAAAAAAAAAAAAAAMAAAAMAAAAAAAAAAAAAAADAAAADAAAAAAAAAAAAAAAA/////wAAAAAAAAAAAAAAAH////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHInPBxxwIJyIgovgAAAAACKKKIiiiDGiiIKKAAAAAAAgyiiIoJgqolCCygAAAAAAHKvvB7yoJL4ggqvAAAAAAAKaKACiyCCiUIKaAAAAAAAiiigIooggooiCigAAAAAAHIooBxxwIKKI+ovgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAH/gAADjnzgAAAAAAAAAAAD/8AAAQAAAAAAAAAAAAAAHwDAAAAAAAAAAAAAAAAAAD8Az//////4D4ceBtgAAAAwPMgAAAAACAzNmwbYAAAAMDzIAAAAAAgM2NmG2AAAADP8yADBjjGIDNjZhtgAAAAz/Mgg444xiA+Y2YbYAAAAcwzIcOObGwgM2NmG2AAAAPMMyPj3mw4IDM2bBtgAAAHDDMhw1ZsOCAzHHgbYAAADwwzIUN2/mwgAAAAAAAAABw/8yADJsbGIAAAAAAAAAA8P/MgAybGxiAAAAAAAAAAcMzDIAAAAAAgAAAAAAAAAPDMwz//////4AAAAAAAAAHDMM8AAAAAAAAAAAAAAAADwzDOAAAAAAAAAAAAAAAABw/AzAAAAAAAAAYAAAAAAA8PwMwAAAAABgAMAAAAAAAcP/zMAAAAAAMAGAAAAAAAPD/8zAAAAAABgAwAAAAAB/DPA8wAAAAAAwAGAAAAAA/wzwPMAAAAAAYAAAAAAAAMA/MzzgAAAAAAAAAAAAAADAPzM88AAAAAAAAAAAAAAAz/wwPDAAAAAAAAHz58AAAM/8MDwwAAAAAAAB8+fAAADMDA/PMAAAAAAAAfPnwAAAzAwPzzAAAAAAAAHz58AAAMP8wAwwAAAAAAAB8+fAAADD/MAMMAAAAAAAAAAAAAAAwAD/wDAAAAAAAAAAAAAAAMAA/8AwAAAAAAAAAAAAAAD//8D/8AAAAAAAAAAAAAAAf/+Af+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","A_poor":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAf4AAAADgjgAAAAAAAAAAAP/AAAAAQAAAAAAAAAAAAAHAwAAAAAAAAAAAAAAAAAADwMAAIAqAqAD4ceBgAAAABwzgABAVQVQAzNmwYAAAAA8M8ACgKCKCAM2NmGAAAAAcPDABUBARBQDNjZhgAAAAPDwwACAAIgoA+Y2YYAAAAHDzMOAQAFEVAM2NmGAAAADw8zEQIACiKgDM2bBgAAABw8MxEBABQVEAzHHgYAAAA8PDMRAgAoKiAAAAAAAAAAcPAzDgEAUBQQAAAAAAAAAPDwMwACAKAoIAAAAAAAAAHDwzMAAQFAEFAAAAAAAAADw8MzACqiqgqgAAAAAAAABw8PMwAVUVUFQAAAAAAAAA8PDzMAAAAAAAAAAAAAAAAcPD8zAAAAAAAAAYAAAAAAPDw7MwAAAAABgAMAAAAAAHDw8zMAAAAAAMAGAAAAAADw8OMzAAAAAABgAwAAAAABw8PDM4AAAAAAwAGAAAAAA8PDgzPAAAAAAYAAAAAAAAMPDwMwwAAAAAAAAAAAAAADDw4DMMAAAAAAAAAAAAAAAz/MAzzAAAAAAAAHyp8AAAM/zAM8wAAAAAAAB8URAAADMMwDMMAAAAAAAAfKkQAAAzDMAzDAAAAAAAAHxREAAAM/zAMAwAAAAAAAB8qfAAADP8wDAMAAAAAAAAAAAAAAAwAMA//AAAAAAAAAAAAAAAMADAH/gAAAAAAAAAAAAAAD//wAAAAAAAAAAAAAAAAAAf/4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_anim_t200":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAiogAAAAAAAAAAAAAAAAAAAAAAD//////4D4ceBtgAAKqgPAgAAAAACAzNmwbYAABVUDwIAAAAAAgM2NmG2AACqqP8CADBjjGIDNjZhtgAAVVT/Agg444xiA+Y2YbYAArv8wwIcOObGwgM2NmG2AAFVVMMCPj3mw4IDM2bBtgAKr/DDAhw1ZsOCAzHHgbYABVVQwwIUN2/mwgAAAAAAACu/w/8iADJsbGIAAAAAAAAFV0P/AgAybGxiAAAAAAAACv8MzAIAAAAAAgAAAAAAAAVdDMwD//////4AAAAAAAAr/DMMoAAAAAAAAAAAAAAAFXQzDAAAAAAAAAAAAAAAACrw/AygAAAAAAAAYAAAAAAFUPwMAAAAAABgAMAAAAAAK8P/zKAAAAAAMAGAAAAAABVD/8wAAAAAABgAwAAAAAAKDPA8gAAAAAAwAGAAAAAABQzwPAAAAAAAYAAAAAAAAAA/MzygAAAAAAAAAAAAAAAAPzM8AAAAAAAAAAAAAAAAD/wwPAAAAAAAAAHz58AAAA/8MDwAAAAAAAAB8+fAAAAMDA/PAAAAAAAAAfPnwAAADAwPzwAAAAAAAAHz58AAAAP8gAwAAAAAAAAB8+fAAAAD/EAMAAAAAAAAAAAAAAAAAACqgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_anim_t400":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAACIAAAAAAAAAAAAAAAAAAAAAAAD//////4D4ceBtgAAKqgPAgAAAAACAzNmwbYAABFUDwIAAAAAAgM2NmG2AACqqP8CADBjjGIDNjZhtgAARVT/Agg444xiA+Y2YbYAAqv4wwIcOObGwgM2NmG2AAFVVMMCPj3mw4IDM2bBtgAKr/DPAhw1ZsOCAzHHgbYAAFVQzwIUN2/mwgAAAAAAACq/w/8iADJsbGIAAAAAAAABV0P/AgAybGxiAAAAAAAACv8PzAIAAAAAAgAAAAAAAAVVD8wD//////4AAAAAAAAr/DMMoAAAAAAAAAAAAAAABVQzDAAAAAAAAAAAAAAAAArw/AyAAAAAAAAAAAAAAAAFUPwMAAAAAAAAAAAAAAAAK8P/zKAAAAAAAAAAAAAAAAVD/8wAAAAAAAAAAAAAAAAKDPA8gAAAAAAAAAAAAAAABQzwPAAAAAAAAAAAAAAAAAA/MzygAAAAAAAAAAAAAAAAPzM8AAAAAAAAAAAAAAAAD/wwPAAAAAAAAAHz58AAAA/8MDwAAAAAAAAB8+fAAAAMDA/PAAAAAAAAAfPnwAAADAwPzwAAAAAAAAHz58AAAAP8gAwAAAAAAAAB8+fAAAAD/EAMAAAAAAAAAAAAAAAAAACqgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_anim_t600":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAiogAAAAAAAAAAAAAAAAAAAAAAD//////4D4ceBtgAAKqgPAgAAAAACAzNmwbYAABVUDwIAAAAAAgM2NmG2AACqqP8CADBjjGIDNjZhtgAAVVT/Agg444xiA+Y2YbYAArv8wwIcOObGwgM2NmG2AAFVVMMCPj3mw4IDM2bBtgAKr/DPAhw1ZsOCAzHHgbYABVVQzwIUN2/mwgAAAAAAACu/w/8iADJsbGIAAAAAAAAFV0P/AgAybGxiAAAAAAAACv8PzAIAAAAAAgAAAAAAAAVdD8wD//////4AAAAAAAAr/DMMoAAAAAAAAAAAAAAAFXQzDAAAAAAAAAAAAAAAACrw/AygAAAAAAAAAAAAAAAFUPwMAAAAAAAAAAAAAAAAK8P/zKAAAAAAAAAAAAAAABVD/8wAAAAAAAAAAAAAAAAKDPA8gAAAAAAAAAAAAAAABQzwPAAAAAAAAAAAAAAAAAA/MzygAAAAAAAAAAAAAAAAPzM8AAAAAAAAAAAAAAAAD/wwPAAAAAAAAAHz58AAAA/8MDwAAAAAAAAB8+fAAAAMDA/PAAAAAAAAAfPnwAAADAwPzwAAAAAAAAHz58AAAAP8gAwAAAAAAAAB8+fAAAAD/EAMAAAAAAAAAAAAAAAAAACqgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_bait3":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/A/AD4cb8HB+AACAAAAAAf4f4AzHGMDYcAAAAAAAAAOHOHAMzZjAGLAAKAIAAAADAzBwD42YwDC8AAAAAAAAAAMw8AzNmMAZBgCg8oAAAOAGMfAM39jAGSYAUPAAAAFwPDOwDNjYwNo2AoPCoAAB8D43MA+Y2MByHAFDwQAAAfAHPjAAAAAAAAAADwAAAADgAzwwAAAAAAAAAA8AAAAAAwM4MAAAAAAAAA////AAAAOHOHAAAAAAAAAP///wAAAB/h/gAAAAAAAAMAAADAAAAPwPwAAAAAAAADAAAAwAAAAAAAAAAAAAAAA8AAA8AAAAAAAAAYAAAAAAPAAAPAAAAAABgAMAAAAAAD////wAAAAAAMAGAAAAAAA////8AAAAAABgAwAAAAAAMAAADAAAAAAAwAGAAAAAAD973vwAAAAAAYAAAAAAAAA/e9KcAAAAAAAAAAAAAAAAP3vSnAAAAAAAAAAAAAAAAD973vwAAAAAAAAHz58qVAAwAAAMAAAAAAAAB8+fFCgAP////AAAAAAAAAfPnypUAD////wAAAAAAAAHz58UKAA////8AAAAAAAAB8+fKlQAP////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHl984ABEETkQAAAEEUREERFEQRAIxBFFIAAABBFARBERREEACEQRQUAAAAefOEeeHkR44D5EEUGAAAAEEQREFBFEQBAIRBFBQAAABBFERBIRREESCEQRRSAAAAQROEfRHkR84gBHzjkQAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_bait_full":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAACIAAAAAAAAAAAAAAAAAAAAAAAB//////4D4cb8Ph+AKqqgAQAAAAACAzHGMDAcABFVAAEAAAAAAgMzZjAwLACoAAABAB9mwwID42YwPC8ARAAAAQQYZsMCAzNmMAZBgqDw8gEOGGbDAgM39jAmSYFQ8PABHx5mwwIDNjYwNo2KgwPCgQ4YZsMCA+Y2MByHAEMDwAEKGGbDAgAAAAAAACAPDwChABhmwwIAAAAAAAAADw8AAQAYPPviAAAAAAAAA////AEAAAAAAgAAAAAAAAP///wB//////4AAAAAAAAMAAADIAAAAAAAAAAAAAAADAAAAwAAAAAAAAAAAAAAAA8AAA8AAAAAAAAAYAAAAAAPAAAPAAAAAABgAMAAAAAAD////yAAAAAAMAGAAAAAAA////8AAAAAABgAwAAAAAAMAAADAAAAAAAwAGAAAAAAD973vwAAAAAAYAAAAAAAAA/e978gAAAAAAAAAAAAAAAP3ve/AAAAAAAAAAAAAAAAD973vwAAAAAAAAHz58+fAAwAAAMAAAAAAAAB8+fPnwAP////AAAAAAAAAfPnz58AD////wAAAAAAAAHz58+fAA////8AAAAAAAAB8+fPnwAP////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+HInPHPnDz5zyIAAAAAAAICKKKKKCIigiiiAAAAAAADwgiiigggIoIolAAAAAAAACIPvvJvHDzz6IgAAAAAAAAiCKKiKAIogiiIAAAAAAACIiiikigiJIIoiAAAAAAAAcHIoonPnCL6LwgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_bought":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADgjjgDhmxswAAB8IhEAAABUZFEAefsbMAAAfCIRAAAAUKTTAB2bG+AAAHwiEQAAADklVQCNmxsAAAB8Ph8AAAAV9lkAzZmzAAAAAAAAAAAAVCRRAHmY4wAAAAAAAAAAADgjjgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADA/A/AD4ceBsAAAACA8AABwf4f4AzNmwbAAAAAAPAAA8OHOHAM2NmGwAAAKoPwAAfDBzBwDNjZhsAAAAED8AAOww8w8A+Y2YbAAACqD/AOHMMfMfAM2NmGwAAAVQ/wFzjDOzOwDM2bBsAAAqg/MB8ww3M3MAzHHgbAAAFUPzAfP/PjPjAAAAAAAAAK8PzwDj/zwzwwAAAAAAAABVD88AAAw4M4MAAAAAAAAAqD8DAAAMOHOHAAAAAAAAABQ/AwAAPx/h/gAAAAAAAACg/zMAAD8PwPwAAAAAAAAAUP8TAAAAAAAAAAAAAAAAAoPwAyAAAAAAAAAYAAAAAAAD8AMAAAAAABgAMAAAAAAAD//DAAAAAAAMAGAAAAAAAA//wwAAAAAABgAwAAAAAAA/DDMAAAAAAAwAGAAAAAAAPwwzAAAAAAAYAAAAAAAAAPwMMwAAAAAAAAAAAAAAAAD8DDMAAAAAAAAAAAAAAAAD/wPDwAAAAAAAAHz5UAAAA/8Dw8AAAAAAAAB8+KAAAAMDIAMAAAAAAAAAfPlQAAADAxADAAAAAAAAAHz4oAAAA/8qoAAAAAAAAAB8+VAAAAP/AAAAAAAAAAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////////////////////CAAAAAAAAAAAAAAAAAAAAQv///////////////////0KAAAAAAAAAAAAAAAAAAAFCgAAAYlNXIGd0AHcTAAABQoAAAFVUUiBURAIUFAAAAUKQAABlVXIgZmQHdyIAAAlCgAAAVVVSAFREAkFBAAABQoAAAGJzUiBXdwB3RgAAAUKAAAAAAAAAAAAAAAAAAAFC////////////////////QgAAAAAAAAAAAAAAAAAAAEP////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_buyable":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMA/A/AD4ceBgAAAAAAwAADAf4f4AzNmwYAAAAAAMAAHwOHOHAM2NmGAAAAAAPAAB8DAzBwDNjZhgAAAAADwAADAAMw8A+Y2YYAAAAKDzAOAwAHMfAM2NmGAAAABA8wFwMADjOwDM2bBgAAACg8MB8DABw3MAzHHgYAAAAUPDAfAwA4PjAAAAAAAAAAoPAwDgMAcDwwAAAAAAAAAFDwMAADAOA4MAAAAAAAAAKDwjAAAwHAOHAAAAAAAAABQ8EwAD/z/x/gAAAAAAAAAg8OMAA/8/8PwAAAAAAAAAAPDTAAAAAAAAAAAAAAAAAAPD8wAAAAAAAAAYAAAAAAADw1MAAAAAABgAMAAAAAAADw/jAAAAAAAMAGAAAAAAAA8N0wAAAAAABgAwAAAAAAA8P6MAAAAAAAwAGAAAAAAAPBVTAAAAAAAYAAAAAAAAAPD/4wAAAAAAAAAAAAAAAADwVUMAAAAAAAAAAAAAAAAD/KqjwAAAAAAAAHyp8AAAA/wRA8AAAAAAAAB8URAAAAMMqoMAAAAAAAAAfKkQAAADDAADAAAAAAAAAHxREAAAA/wAAAAAAAAAAAB8qfAAAAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_denied":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAKgKgD4ceBgAAAAAAwAABAFUFUAzNmwYAAAAAAMAACoCCiCgM2NmGAAAAAAPAAAUBARAQDNjZhgAAAAADwAAAgACIKA+Y2YYAAAAKDzAHAQABEFAM2NmGAAAABA8wCICAAgiIDM2bBgAAACg8MAiBAAQREAzHHgYAAAAUPDAIgIAICggAAAAAAAAAoPAwBwEAEBQQAAAAAAAAAFDwMAAAgCAICAAAAAAAAAKDwjAAAQBAFBAAAAAAAAABQ8EwAAqoqoqgAAAAAAAAAg8OMAAVUVUFQAAAAAAAAAAPDTAAAAAAAAAAAAAAAAAAPD8wAAAAAAAAAYAAAAAAADw1MAAAAAABgAMAAAAAAADw/jAAAAAAAMAGAAAAAAAA8N0wAAAAAABgAwAAAAAAA8P6MAAAAAAAwAGAAAAAAAPBVTAAAAAAAYAAAAAAAAAPD/4wAAAAAAAAAAAAAAAADwVUMAAAAAAAAAAAAAAAAD/KqjwAAAAAAAAHyp8AAAA/wRA8AAAAAAAAB8URAAAAMMqoMAAAAAAAAAfKkQAAADDAADAAAAAAAAAHxREAAAA/wAAAAAAAAAAAB8qfAAAAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_denied_b":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4ceBgAAAAAAwAAAAAAAAAzNmwYAAAAAAMAAAAAAAAAM2NmGAAAAAAPAAAAAAAAADNjZhgAAAAADwAAAAAAAAA+Y2YYAAAAKDzAAAAAAAAAM2NmGAAAABA8wAAAAAAAADM2bBgAAACg8MAAAAAAAAAzHHgYAAAAUPDAAAAAAAAAAAAAAAAAAoPAwAAAAAAAAAAAAAAAAAFDwMAAAAAAAAAAAAAAAAAKDwjAAAAAAAAAAAAAAAAABQ8EwAAAAAAAAAAAAAAAAAg8OMAAAAAAAAAAAAAAAAAAPDTAAAAAAAAAAAAAAAAAAPD8wAAAAAAAAAYAAAAAAADw1MAAAAAABgAMAAAAAAADw/jAAAAAAAMAGAAAAAAAA8N0wAAAAAABgAwAAAAAAA8P6MAAAAAAAwAGAAAAAAAPBVTAAAAAAAYAAAAAAAAAPD/4wAAAAAAAAAAAAAAAADwVUMAAAAAAAAAAAAAAAAD/KqjwAAAAAAAAHyp8AAAA/wRA8AAAAAAAAB8URAAAAMMqoMAAAAAAAAAfKkQAAADDAADAAAAAAAAAHxREAAAA/wAAAAAAAAAAAB8qfAAAAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_line3_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEPhEAAABVBFEAefsbMAAARD4RAAAAUeBTAB2bG+AAAEQ+EQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////4DDY3w2wADD//8AgAAAAACAw3NgNsAAw///AIAAAAAAgMNzYDbAAP///wCADBjjGIDDa3w2wAD///8Agg444xiAw2tgNsAAAP/AAIcOObGwgMNnYDbAAAD/wACPj3mw4IDDZ2A2wAKj/8qghw1ZsOCA+2N8NsAAE//FAIUN2/mwgAAAAAAACqAADqiADJsbGIAAAAAAAABQAAVAgAybGxiAAAAAAAACs//KoIAAAAAAgAAAAAAAAVP/xQD//////4AAAAAAAArz/86oAAAAAAAAAAAAAAABU//FQAAAAAAAAAAAAAAAArAAD6AAAAAAAAAYAAAAAAFQAAUAAAAAABgAMAAAAAAK8//OqAAAAAAMAGAAAAAAAVP/xUAAAAAABgAwAAAAAAKz/8qgAAAAAAwAGAAAAAABU//FAAAAAAAYAAAAAAAACqAADqgAAAAAAAAAAAAAAABQAAVAAAAAAAAAAAAAAAAAA/8AIAAAAAAAAHz58AAAAAP/AAAAAAAAAAB8+fAAAAD///8AAAAAAAAAfPnwAAAA////AAAAAAAAAHz58AAAAP//wwAAAAAAAAB8+fAAAAD//8MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHInPBxxwIJyIgovgAAAAACKKKIiiiDGiiIKKAAAAAAAgyiiIoJgqolCCygAAAAAAHKvvB7yoJL4ggqvAAAAAAAKaKACiyCCiUIKaAAAAAAAiiigIooggooiCigAAAAAAHIooBxxwIKKI+ovgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAACIAAAAAAAAAAAAAAAAAAAAAAAD//////4D4ceBtgAAKqgPAgAAAAACAzNmwbYAABFUDwIAAAAAAgM2NmG2AACqqP8CADBjjGIDNjZhtgAARVT/Agg444xiA+Y2YbYAAqv4wwIcOObGwgM2NmG2AAFVVMMCPj3mw4IDM2bBtgAKr/DDAhw1ZsOCAzHHgbYAAFVQwwIUN2/mwgAAAAAAACq/w/8iADJsbGIAAAAAAAABV0P/AgAybGxiAAAAAAAACv8MzAIAAAAAAgAAAAAAAAVVDMwD//////4AAAAAAAAr/DMMoAAAAAAAAAAAAAAABVQzDAAAAAAAAAAAAAAAAArw/AyAAAAAAAAAYAAAAAAFUPwMAAAAAABgAMAAAAAAK8P/zKAAAAAAMAGAAAAAAAVD/8wAAAAAABgAwAAAAAAKDPA8gAAAAAAwAGAAAAAABQzwPAAAAAAAYAAAAAAAAAA/MzygAAAAAAAAAAAAAAAAPzM8AAAAAAAAAAAAAAAAD/wwPAAAAAAAAAHz58AAAA/8MDwAAAAAAAAB8+fAAAAMDA/PAAAAAAAAAfPnwAAADAwPzwAAAAAAAAHz58AAAAP8gAwAAAAAAAAB8+fAAAAD/EAMAAAAAAAAAAAAAAAAAACqgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8++gE44Dn3lF8IEAAAAAAIoIIDRRBERFSQGDAAAAAACKCCAUUwQERVEAhRgAAAAA888gE9UDhHlh4IkgAAAAAKIIIBBZAERRUQCPkAAAAACSCCAUUQRESUkAgQgAAAAAi+++E44DhEVF8KEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","B_poor":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAqAqAD4ceBgAAAAAAwAABAVQVQAzNmwYAAAAAAMAACgKCKCAM2NmGAAAAAAPAABUBARBQDNjZhgAAAAADwAACAAIgoA+Y2YYAAAAKDzAOAQAFEVAM2NmGAAAABA8wEQIACiKgDM2bBgAAACg8MBEBABQVEAzHHgYAAAAUPDARAgAoKiAAAAAAAAAAoPAwDgEAUBQQAAAAAAAAAFDwMAACAKAoIAAAAAAAAAKDwjAAAQFAEFAAAAAAAAABQ8EwACqiqgqgAAAAAAAAAg8OMAAVUVUFQAAAAAAAAAAPDTAAAAAAAAAAAAAAAAAAPD8wAAAAAAAAAYAAAAAAADw1MAAAAAABgAMAAAAAAADw/jAAAAAAAMAGAAAAAAAA8N0wAAAAAABgAwAAAAAAA8P6MAAAAAAAwAGAAAAAAAPBVTAAAAAAAYAAAAAAAAAPD/4wAAAAAAAAAAAAAAAADwVUMAAAAAAAAAAAAAAAAD/KqjwAAAAAAAAHyp8AAAA/wRA8AAAAAAAAB8URAAAAMMqoMAAAAAAAAAfKkQAAADDAADAAAAAAAAAHxREAAAA/wAAAAAAAAAAAB8qfAAAAP8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAfOOffeHn30AAOfeUXwAAAEEUREERFBBAEEREVJAAAABBFARBERQQQBBARFUQAAAAefOEeeHnnkB8OEeWHgAAAEEQREFBRBBAEARFFRAAAABBFERBISQQQBBERJSQAAAAQROEfREX33wAOERUXwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_anim_t200":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////T//////4AAAAAAAKAAAAAUgAAAAACAAAAAAACgAAAAFIAAAAAAgAAAAAAAoAAAB5SADBjjGIAAAAAAAKAAAAeUgg444xiAAAAAAACgAAB/lIcOObGwgAAAAAAAoAAAf5SPj3mw4IAAAAAAAKAAAGGUhw1ZsOCAAAAAAACgAABhlIUN2/mwgAAAAAAAoAAAYZSADJsbGIAAAAAAAKAAAGGUgAybGxiAAAAAAACgAAH/lIAAAAAAgAAAAAAAoAAB/5T//////4AAAAAAAKAABmYUAAAAAAAAAAAAAACgAAZmFAAAAAAAAAAAAAAAoAAZhhQAAAAAAAAYAAAAAKAAGYYUAAAAABgAMAAAAACgAH4GFAAAAAAMAGAAAAAAoAB+BhQAAAAABgAwAAAAAKAB/+YUAAAAAAwAGAAAAACgAf/mFAAAAAAYAAAAAAAAoAZ4HhQAAAAAAAAAAAAAAKAGeB4UAAAAAAAAAAAAAACgH5meFAAAAAAAAAAAAAAAoB+ZnhQAAAAAAAAAAAAAAKf+GB4UAAAAAAAAAAAAAACn/hgeFAAAAAAAAAAAAAAApgYH55QAAAAAAAAAAAAAAKYGB+eUAAAAAAAAAAAAAACh/gAGFAAAAAAAAAAAAAAAof4ABhQAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////AAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAEPhx4G2EAAAAAAAAAAAAABDM2bBthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEM2NmG2EAAAAAAAAAAAAABD5jZhthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEMzZsG2EAAAAAAAAAAAAABDMceBthAAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAH//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_anim_t400":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////T//////4AAAAAAAKAAAAAUgAAAAACAAAAAAACgAAAAFIAAAAAAgAAAAAAAoAAAB5SADBjjGIAAAAAAAKAAAAeUgg444xiAAAAAAACgAAB/lIcOObGwgAAAAAAAoAAAf5SPj3mw4IAAAAAAAKAAAGGUhw1ZsOCAAAAAAACgAABhlIUN2/mwgAAAAAAAoAAAZ5SADJsbGIAAAAAAAKAAAGeUgAybGxiAAAAAAACgAAH/lIAAAAAAgAAAAAAAoAAB/5T//////4AAAAAAAKAAB+YUAAAAAAAAAAAAAACgAAfmFAAAAAAAAAAAAAAAoAAZhhQAAAAAAAAAAAAAAKAAGYYUAAAAAAAAAAAAAACgAH4GFAAAAAAAAAAAAAAAoAB+BhQAAAAAAAAAAAAAAKAB/+YUAAAAAAAAAAAAAACgAf/mFAAAAAAAAAAAAAAAoAZ4HhQAAAAAAAAAAAAAAKAGeB4UAAAAAAAAAAAAAACgH5meFAAAAAAAAAAAAAAAoB+ZnhQAAAAAAAAAAAAAAKf+GB4UAAAAAAAAAAAAAACn/hgeFAAAAAAAAAAAAAAApgYH55QAAAAAAAAAAAAAAKYGB+eUAAAAAAAAAAAAAACh/gAGFAAAAAAAAAAAAAAAof4ABhQAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////AAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAEPhx4G2EAAAAAAAAAAAAABDM2bBthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEM2NmG2EAAAAAAAAAAAAABD5jZhthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEMzZsG2EAAAAAAAAAAAAABDMceBthAAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAH//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_anim_t600":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////T//////4AAAAAAAKAAAAAUgAAAAACAAAAAAACgAAAAFIAAAAAAgAAAAAAAoAAAB5SADBjjGIAAAAAAAKAAAAeUgg444xiAAAAAAACgAAB/lIcOObGwgAAAAAAAoAAAf5SPj3mw4IAAAAAAAKAAAGGUhw1ZsOCAAAAAAACgAABhlIUN2/mwgAAAAAAAoAAAZ5SADJsbGIAAAAAAAKAAAGeUgAybGxiAAAAAAACgAAH/lIAAAAAAgAAAAAAAoAAB/5T//////4AAAAAAAKAAB+YUAAAAAAAAAAAAAACgAAfmFAAAAAAAAAAAAAAAoAAZhhQAAAAAAAAAAAAAAKAAGYYUAAAAAAAAAAAAAACgAH4GFAAAAAAAAAAAAAAAoAB+BhQAAAAAAAAAAAAAAKAB/+YUAAAAAAAAAAAAAACgAf/mFAAAAAAAAAAAAAAAoAZ4HhQAAAAAAAAAAAAAAKAGeB4UAAAAAAAAAAAAAACgH5meFAAAAAAAAAAAAAAAoB+ZnhQAAAAAAAAAAAAAAKf+GB4UAAAAAAAAAAAAAACn/hgeFAAAAAAAAAAAAAAApgYH55QAAAAAAAAAAAAAAKYGB+eUAAAAAAAAAAAAAACh/gAGFAAAAAAAAAAAAAAAof4ABhQAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////AAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAEPhx4G2EAAAAAAAAAAAAABDM2bBthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEM2NmG2EAAAAAAAAAAAAABD5jZhthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEMzZsG2EAAAAAAAAAAAAABDMceBthAAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAH//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_bait3":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQAAA/A/AAAAAAAAIAAAAAEAAAf4f4AAAAAAACAAAAABAAAOHOHAAAAAAAAgAAAAAQAADAzBwAAAAAAAIAAAAAEAAAAMw8AAAAAAACAAAAABAAOAGMfAAAAAAAAgAAAAAQAFwPDOwAAAAAAAIAAHgAEAB8D43MAAAAAAACAAB4ABAAfAHPjAAAAAAAAgAB4AAQADgAzwwAAAAAAAIAAeAAEAAAwM4MAAAAAAACAAeAABAAAOHOHAAAAAAAAgAHgAAQAAB/h/gAAAAAAAIH///4EAAAPwPwAAAAAAACB///+BAAAAAAAAAAAAAAAhgAAAYQAAAAAAAAYAAAAAIYAAAGEAAAAABgAMAAAAACHgAAHhAAAAAAMAGAAAAAAh4AAB4QAAAAABgAwAAAAAIf///+EAAAAAAwAGAAAAACH////hAAAAAAYAAAAAAAAhgAAAYQAAAAAAAAAAAAAAIfve9+EAAAAAAAAAAAAAACH73pThAAAAAAAAAAAAAAAh+96U4QAAAAAAAAAAAAAAIfve9+EAAAAAAAAAAAAAACGAAABhAAAAAAAAAAAAAAAh////4QAAAAAAAAAAAAAAIf///+EAAAAAAAAAAAAAACH////hAAAAAAAAAAAAAAAh////4QAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////+AAAAAAAAAAAAIAAAAAAAAgAAAAAAAAAAACHw434OD8IAAAAAAAAAAAAhmOMYGw4CAAAAAAAAAAAAIZmzGAMWAgAAAAAAAAAAACHxsxgGF4IAAAAAAAAAAAAhmbMYAyDCAAAAAAAAAAAAIZv7GAMkwgAAAAAAAAAAACGbGxgbRsIAAAAAAAAAAAAh8xsYDkOCAAAAAAAAAAAAIAAAAAAAAgAAAAAAAAAAAD////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_bait_full":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////R//////4AAAAAAAKAAAAAUQAAAAACAAAAAAACgAAAAFEAAAAAAgAAAAAAAoAAAABRAB9mwwIAAAAAAAKAAAAAUQQYZsMCAAAAAAACgAAAAFEOGGbDAgAAAAAAAoAAAABRHx5mwwIAAAAAAAKAAeHgUQ4YZsMCAAAAAAACgAHh4FEKGGbDAgAAAAAAAoAGB4BRABhmwwIAAAAAAAKABgeAUQAYPPviAAAAAAACgB4eAFEAAAAAAgAAAAAAAoAeHgBR//////4AAAAAAAKH///4UAAAAAAAAAAAAAACh///+FAAAAAAAAAAAAAAApgAAAZQAAAAAAAAYAAAAAKYAAAGUAAAAABgAMAAAAACngAAHlAAAAAAMAGAAAAAAp4AAB5QAAAAABgAwAAAAAKf///+UAAAAAAwAGAAAAACn////lAAAAAAYAAAAAAAApgAAAZQAAAAAAAAAAAAAAKfve9+UAAAAAAAAAAAAAACn73vflAAAAAAAAAAAAAAAp+9735QAAAAAAAAAAAAAAKfve9+UAAAAAAAAAAAAAACmAAABlAAAAAAAAAAAAAAAp////5QAAAAAAAAAAAAAAKf///+UAAAAAAAAAAAAAACn////lAAAAAAAAAAAAAAAp////5QAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////+AAAAAAAAAAAAIAAAAAAAAgAAAAAAAAAAACHw434fD8IAAAAAAAAAAAAhmOMYGA4CAAAAAAAAAAAAIZmzGBgWAgAAAAAAAAAAACHxsxgeF4IAAAAAAAAAAAAhmbMYAyDCAAAAAAAAAAAAIZv7GBMkwgAAAAAAAAAAACGbGxgbRsIAAAAAAAAAAAAh8xsYDkOCAAAAAAAAAAAAIAAAAAAAAgAAAAAAAAAAAD////////4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_bought":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADgjjgDhmxswAAB8IhEAAABUZFEAefsbMAAAfCIRAAAAUKTTAB2bG+AAAHwiEQAAADklVQCNmxsAAAB8Ph8AAAAV9lkAzZmzAAAAAAAAAAAAVCRRAHmY4wAAAAAAAAAAADgjjgAAAAAAAP/////8AAAQAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQADA/A/AAAAAAAAIAAAAAEABwf4f4AAAAAAACAAAAABAA8OHOHAAAAAAAAgAAAHgQAfDBzBwAAAAAAAIAAAB4EAOww8w8AAAAAAACAAAB+BOHMMfMfAAAAAAAAgAAAfgVzjDOzOwAAAAAAAIAAAf4F8ww3M3MAAAAAAACAAAH+BfP/PjPjAAAAAAAAgAAH5gTj/zwzwwAAAAAAAIAAB+YEAAw4M4MAAAAAAACAAB+eBAAMOHOHAAAAAAAAgAAfngQAPx/h/gAAAAAAAIAAfgYEAD8PwPwAAAAAAACAAH4GBAAAAAAAAAAAAAAAgAH+BgQAAAAAAAAYAAAAAIAB/gYEAAAAABgAMAAAAACAB+AGBAAAAAAMAGAAAAAAgAfgBgQAAAAABgAwAAAAAIAf/4YEAAAAAAwAGAAAAACAH/+GBAAAAAAYAAAAAAAAgH4YZgQAAAAAAAAAAAAAAIB+GGYEAAAAAAAAAAAAAACB+BhmBAAAAAAAAAAAAAAAgfgYZgQAAAAAAAAAAAAAAIf+B4eEAAAAAAAAAAAAAACH/geHhAAAAAAAAAAAAAAAhgYABgQAAAAAAAAAAAAAAIYGAAYEAAAAAAAAAAAAAACH/gAABAAAAAAAAAAAAAAAh/4AAAQAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA////////////////////8IAAAAAAAAAAAAAAAAAAABCAA8cici+g8++gAHPgIAAQgAIooooiIIoIIAiKAEAAEIACKKKCIiCKCCAIC8CGABCAA8iim+Ig888gPhAhCAAQgAIooooiIKIIIAggIgQAEIACKKKKIgCSCCAIQiQCABCAA8ccciIgi+++APnIDAAQgAAAAAAAAAAAAAAAAAAAEIAAAAAAAAAAAAAAAAAAABD////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_buyable":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQAMA/A/AAAAAAAAIAAAAAEADAf4f4AAAAAAACAAAAABAHwOHOHAAAAAAAAgAAAGAQB8DAzBwAAAAAAAIAAABgEADAAMw8AAAAAAACAAAB4BOAwAHMfAAAAAAAAgAAAeAVwMADjOwAAAAAAAIAAAeYF8DABw3MAAAAAAACAAAHmBfAwA4PjAAAAAAAAgAAHhgTgMAcDwwAAAAAAAIAAB4YEADAOA4MAAAAAAACAAB4GBAAwHAOHAAAAAAAAgAAeBgQD/z/x/gAAAAAAAIAAeAYEA/8/8PwAAAAAAACAAHgGBAAAAAAAAAAAAAAAgAHgBgQAAAAAAAAYAAAAAIAB4AYEAAAAABgAMAAAAACAB4AGBAAAAAAMAGAAAAAAgAeABgQAAAAABgAwAAAAAIAeAAYEAAAAAAwAGAAAAACAHgAGBAAAAAAYAAAAAAAAgHgABgQAAAAAAAAAAAAAAIB4AAYEAAAAAAAAAAAAAACB4AAGBAAAAAAAAAAAAAAAgeAABgQAAAAAAAAAAAAAAIf4AAeEAAAAAAAAAAAAAACH+AAHhAAAAAAAAAAAAAAAhhgABgQAAAAAAAAAAAAAAIYYAAYEAAAAAAAAAAAAAACH+AAABAAAAAAAAAAAAAAAh/gAAAQAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAACAAAAABAAAAAAAAAAAAAAAgAAAAAQAAAAAAAAAAAAAAIAAAAAEAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////4AAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAAh8OPAwgAAAAAAAAAAAAAAIZmzYMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmxswwgAAAAAAAAAAAAAAIfMbMMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmbNgwgAAAAAAAAAAAAAAIZjjwMIAAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAA//////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_denied":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAP4AAAAfwAAAVCRAHmY4wACAAAAAAEAAADgjgAAAAAAAv/////9AAAAQAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUACAKgKgAAAAAAAoAAAAAFABAFUFUAAAAAAAKAAAAABQCoCCiCgAAAAAAAgAAAGAQAUBARAQAAAAAAAIAAABgEAAgACIKAAAAAAACAAAB4BHAQABEFAAAAAAAAgAAAeASICAAgiIAAAAAAAIAAAeYEiBAAQREAAAAAAACAAAHmBIgIAICggAAAAAAAgAAHhgRwEAEBQQAAAAAAAIAAB4YEAAgCAICAAAAAAACAAB4GBAAQBAFBAAAAAAAAgAAeBgQAqoqoqgAAAAAAAIAAeAYEAVUVUFQAAAAAAACAAHgGBAAAAAAAAAAAAAAAgAHgBgQAAAAAAAAYAAAAAIAB4AYEAAAAABgAMAAAAACAB4AGBAAAAAAMAGAAAAAAgAeABgQAAAAABgAwAAAAAIAeAAYEAAAAAAwAGAAAAACAHgAGBAAAAAAYAAAAAAAAgHgABgQAAAAAAAAAAAAAAIB4AAYEAAAAAAAAAAAAAACB4AAGBAAAAAAAAAAAAAAAgeAABgQAAAAAAAAAAAAAAIf4AAeEAAAAAAAAAAAAAACH+AAHhAAAAAAAAAAAAAAAhhgABgQAAAAAAAAAAAAAAIYYAAYEAAAAAAAAAAAAAACH+AAABAAAAAAAAAAAAAAAh/gAAAQAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAL//////QAAAAAAAAAAAAACAAAAAAEAAAAAAAAAAAAAA/gAAAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////4AAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAAh8OPAwgAAAAAAAAAAAAAAIZmzYMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmxswwgAAAAAAAAAAAAAAIfMbMMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmbNgwgAAAAAAAAAAAAAAIZjjwMIAAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAA//////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_denied_b":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAP4AAAAfwAAAVCRAHmY4wACAAAAAAEAAADgjgAAAAAAAv/////9AAAAQAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAKAAAAABQAAAAAAAAAAAAAAgAAAGAQAAAAAAAAAAAAAAIAAABgEAAAAAAAAAAAAAACAAAB4BAAAAAAAAAAAAAAAgAAAeAQAAAAAAAAAAAAAAIAAAeYEAAAAAAAAAAAAAACAAAHmBAAAAAAAAAAAAAAAgAAHhgQAAAAAAAAAAAAAAIAAB4YEAAAAAAAAAAAAAACAAB4GBAAAAAAAAAAAAAAAgAAeBgQAAAAAAAAAAAAAAIAAeAYEAAAAAAAAAAAAAACAAHgGBAAAAAAAAAAAAAAAgAHgBgQAAAAAAAAYAAAAAIAB4AYEAAAAABgAMAAAAACAB4AGBAAAAAAMAGAAAAAAgAeABgQAAAAABgAwAAAAAIAeAAYEAAAAAAwAGAAAAACAHgAGBAAAAAAYAAAAAAAAgHgABgQAAAAAAAAAAAAAAIB4AAYEAAAAAAAAAAAAAACB4AAGBAAAAAAAAAAAAAAAgeAABgQAAAAAAAAAAAAAAIf4AAeEAAAAAAAAAAAAAACH+AAHhAAAAAAAAAAAAAAAhhgABgQAAAAAAAAAAAAAAIYYAAYEAAAAAAAAAAAAAACH+AAABAAAAAAAAAAAAAAAh/gAAAQAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAL//////QAAAAAAAAAAAAACAAAAAAEAAAAAAAAAAAAAA/gAAAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////4AAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAAh8OPAwgAAAAAAAAAAAAAAIZmzYMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmxswwgAAAAAAAAAAAAAAIfMbMMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmbNgwgAAAAAAAAAAAAAAIZjjwMIAAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAA//////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_line3_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEPhEAAABVBFEAefsbMAAARD4RAAAAUeBTAB2bG+AAAEQ+EQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////T//////4AAAAAAAKAAAAAUgAAAAACAAAAAAACgAAAAFIAAAAAAgAAAAAAAoYf//hSADBjjGIAAAAAAAKGH//4Ugg444xiAAAAAAACh///+FIcOObGwgAAAAAAAof///hSPj3mw4IAAAAAAAKAB/4AUhw1ZsOCAAAAAAACgAf+AFIUN2/mwgAAAAAAAoAf/gBSADJsbGIAAAAAAAKAH/4AUgAybGxiAAAAAAACgAAAAFIAAAAAAgAAAAAAAoAAAABT//////4AAAAAAAKAH/4AUAAAAAAAAAAAAAACgB/+AFAAAAAAAAAAAAAAAoAf/gBQAAAAAAAAYAAAAAKAH/4AUAAAAABgAMAAAAACgAAAAFAAAAAAMAGAAAAAAoAAAABQAAAAABgAwAAAAAKAH/4AUAAAAAAwAGAAAAACgB/+AFAAAAAAYAAAAAAAAoAf/gBQAAAAAAAAAAAAAAKAH/4AUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAoAAAABQAAAAAAAAAAAAAAKAH/gAUAAAAAAAAAAAAAACgB/4AFAAAAAAAAAAAAAAAof///hQAAAAAAAAAAAAAAKH///4UAAAAAAAAAAAAAACh//+GFAAAAAAAAAAAAAAAof//hhQAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD///////AAAAAAAAAAAAAAgAAAAAAQAAAAAAAAAAAAAIYbG+G2EAAAAAAAAAAAAACGG5sBthAAAAAAAAAAAAAAhhubAbYQAAAAAAAAAAAAAIYbW+G2EAAAAAAAAAAAAACGG1sBthAAAAAAAAAAAAAAhhs7AbYQAAAAAAAAAAAAAIYbOwG2EAAAAAAAAAAAAACH2xvhthAAAAAAAAAAAAAAgAAAAAAQAAAAAAAAAAAAAP//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAP/////8AAAQAAAAAAAAAADAAAAADAAAAAAAAAAAAAAAv/////T//////4AAAAAAAKAAAAAUgAAAAACAAAAAAACgAAAAFIAAAAAAgAAAAAAAoAAAB5SADBjjGIAAAAAAAKAAAAeUgg444xiAAAAAAACgAAB/lIcOObGwgAAAAAAAoAAAf5SPj3mw4IAAAAAAAKAAAGGUhw1ZsOCAAAAAAACgAABhlIUN2/mwgAAAAAAAoAAAYZSADJsbGIAAAAAAAKAAAGGUgAybGxiAAAAAAACgAAH/lIAAAAAAgAAAAAAAoAAB/5T//////4AAAAAAAKAABmYUAAAAAAAAAAAAAACgAAZmFAAAAAAAAAAAAAAAoAAZhhQAAAAAAAAYAAAAAKAAGYYUAAAAABgAMAAAAACgAH4GFAAAAAAMAGAAAAAAoAB+BhQAAAAABgAwAAAAAKAB/+YUAAAAAAwAGAAAAACgAf/mFAAAAAAYAAAAAAAAoAZ4HhQAAAAAAAAAAAAAAKAGeB4UAAAAAAAAAAAAAACgH5meFAAAAAAAAAAAAAAAoB+ZnhQAAAAAAAAAAAAAAKf+GB4UAAAAAAAAAAAAAACn/hgeFAAAAAAAAAAAAAAApgYH55QAAAAAAAAAAAAAAKYGB+eUAAAAAAAAAAAAAACh/gAGFAAAAAAAAAAAAAAAof4ABhQAAAAAAAAAAAAAAKAAAAAUAAAAAAAAAAAAAACgAAAAFAAAAAAAAAAAAAAAv/////QAAAAAAAAAAAAAAMAAAAAMAAAAAAAAAAAAAAD//////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB///////AAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAEPhx4G2EAAAAAAAAAAAAABDM2bBthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEM2NmG2EAAAAAAAAAAAAABD5jZhthAAAAAAAAAAAAAAQzY2YbYQAAAAAAAAAAAAAEMzZsG2EAAAAAAAAAAAAABDMceBthAAAAAAAAAAAAAAQAAAAAAQAAAAAAAAAAAAAH//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","C_poor":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAP4AAAAfwAAAVCRAHmY4wACAAAAAAEAAADgjgAAAAAAAv/////9AAAAQAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUAIAqAqAAAAAAAAoAAAAAFABAVQVQAAAAAAAKAAAAABQCgKCKCAAAAAAAAgAAAGAQBUBARBQAAAAAAAIAAABgEACAAIgoAAAAAAACAAAB4BOAQAFEVAAAAAAAAgAAAeAUQIACiKgAAAAAAAIAAAeYFEBABQVEAAAAAAACAAAHmBRAgAoKiAAAAAAAAgAAHhgTgEAUBQQAAAAAAAIAAB4YEACAKAoIAAAAAAACAAB4GBAAQFAEFAAAAAAAAgAAeBgQCqiqgqgAAAAAAAIAAeAYEAVUVUFQAAAAAAACAAHgGBAAAAAAAAAAAAAAAgAHgBgQAAAAAAAAYAAAAAIAB4AYEAAAAABgAMAAAAACAB4AGBAAAAAAMAGAAAAAAgAeABgQAAAAABgAwAAAAAIAeAAYEAAAAAAwAGAAAAACAHgAGBAAAAAAYAAAAAAAAgHgABgQAAAAAAAAAAAAAAIB4AAYEAAAAAAAAAAAAAACB4AAGBAAAAAAAAAAAAAAAgeAABgQAAAAAAAAAAAAAAIf4AAeEAAAAAAAAAAAAAACH+AAHhAAAAAAAAAAAAAAAhhgABgQAAAAAAAAAAAAAAIYYAAYEAAAAAAAAAAAAAACH+AAABAAAAAAAAAAAAAAAh/gAAAQAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAKAAAAABQAAAAAAAAAAAAACgAAAAAUAAAAAAAAAAAAAAoAAAAAFAAAAAAAAAAAAAAL//////QAAAAAAAAAAAAACAAAAAAEAAAAAAAAAAAAAA/gAAAB/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/////4AAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAAh8OPAwgAAAAAAAAAAAAAAIZmzYMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmxswwgAAAAAAAAAAAAAAIfMbMMIAAAAAAAAAAAAAACGbGzDCAAAAAAAAAAAAAAAhmbNgwgAAAAAAAAAAAAAAIZjjwMIAAAAAAAAAAAAAACAAAAACAAAAAAAAAAAAAAA//////gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_anim_t200":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAgiIiIiIAAAAAAAAAAQAAAIREREQAA+HHgbYAAAEAAACIiIiIAAMzZsG2AAABAAAAgRERAPEDNjZhtgAAAQAAAIIiIgDyAzY2YbYAAAEAAACERERP8APmNmG2AAABAAAAiIiIj/ADNjZhtgAAAQAAAIEREQwxAzNmwbYAAAEAAACCIiIMMgMxx4G2AAABAAAAhEREDDAAAAAAAAAAAQAAAIiIiAwwAAAAAAAAAAEAAACBERA/8QPnz4AAAAABAAAAgiIgP/ID58+AAAAAAQAAAIREQMzAA+fPgAAAAAEAAACIiIDMwAPnz4AAAAABAABggREDMMED58+AAAAAAQwAwIIiAzDCAAAH//////0GAYCERA/AxAAABAAAAAAFAwDAiIgPwMgAAAQAAAAABQYAYIEQP/zBAAAEAGDHGMUMAACCID/8wgAABBBxxxjFAAAAhEDPA8QAAAQ4cc2NhQAAAIiAzwPIAAAEfHvNhwUAAACAA/MzwQAABDhqzYcFAAAAgAPzM8IAAAQobt/NhQAAAIT/wwPAAAAEAGTY2MUAAACI/8MDwAAABABk2NjFAAAAgMDA/PEAAAQAAAAABQAAAIDAwPzyAAAH//////0AAACEP8QAwAAAAAAAAAABAAAAiD/IAMAAAAAAAAAAAQAAAIAAARABAAAAAAAAAAEAAACAAAIgAgAAAAAAAAABAAAAhEREREQAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_anim_t400":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERABA+HHgbYAAAEAAACCIiIgAgMzZsG2AAABAAAAhEREQPADNjZhtgAAAQAAAIiIiIDwAzY2YbYAAAEAAACBEREP8QPmNmG2AAABAAAAgiIiD/IDNjZhtgAAAQAAAIREREwwAzNmwbYAAAEAAACIiIiMMAMxx4G2AAABAAAAgRERDPEAAAAAAAAAAQAAAIIiIgzyAAAAAAAAAAEAAACEREQ/8APnz4AAAAABAAAAiIiIP/AD58+AAAAAAQAAAIEREPzBA+fPgAAAAAEAAACCIiD8wgPnz4AAAAABAAAAhERDMMQD58+AAAAAAQAAAIiIgzDIAAAH//////0AAACBEQ/AwQAABAAAAAAFAAAAgiIPwMIAAAQAAAAABQAAAIREP/zEAAAEAGDHGMUAAACIiD/8yAAABBBxxxjFAAAAgRDPA8EAAAQ4cc2NhQAAAIIgzwPCAAAEfHvNhwUAAACEA/MzxAAABDhqzYcFAAAAiAPzM8gAAAQobt/NhQAAAID/wwPBAAAEAGTY2MUAAACA/8MDwgAABABk2NjFAAAAhMDA/PAAAAQAAAAABQAAAIjAwPzwAAAH//////0AAACAP8AAwQAAAAAAAAABAAAAgD/AAMIAAAAAAAAAAQAAAIQABEQAAAAAAAAAAAEAAACIAAiIAAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_anim_t600":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAgiIiIiIAAAAAAAAAAQAAAIREREQAA+HHgbYAAAEAAACIiIiIAAMzZsG2AAABAAAAgRERAPEDNjZhtgAAAQAAAIIiIgDyAzY2YbYAAAEAAACERERP8APmNmG2AAABAAAAiIiIj/ADNjZhtgAAAQAAAIEREQwxAzNmwbYAAAEAAACCIiIMMgMxx4G2AAABAAAAhEREDPAAAAAAAAAAAQAAAIiIiAzwAAAAAAAAAAEAAACBERA/8QPnz4AAAAABAAAAgiIgP/ID58+AAAAAAQAAAIREQPzAA+fPgAAAAAEAAACIiID8wAPnz4AAAAABAAAAgREDMMED58+AAAAAAQAAAIIiAzDCAAAH//////0AAACERA/AxAAABAAAAAAFAAAAiIgPwMgAAAQAAAAABQAAAIEQP/zBAAAEAGDHGMUAAACCID/8wgAABBBxxxjFAAAAhEDPA8QAAAQ4cc2NhQAAAIiAzwPIAAAEfHvNhwUAAACAA/MzwQAABDhqzYcFAAAAgAPzM8IAAAQobt/NhQAAAIT/wwPAAAAEAGTY2MUAAACI/8MDwAAABABk2NjFAAAAgMDA/PEAAAQAAAAABQAAAIDAwPzyAAAH//////0AAACEP8QAwAAAAAAAAAABAAAAiD/IAMAAAAAAAAAAAQAAAIAAARABAAAAAAAAAAEAAACAAAIgAgAAAAAAAAABAAAAhEREREQAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_bait3":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERERA+HG/BwfgAEAAACCIiIiIgMxxjA2HAABAAAAhEREREQDM2YwBiwAAQAAAIiIiIiIA+NmMAwvAAEAAACBERABEQMzZjAGQYABAAAAgiIgAiIDN/YwBkmAAQAAAIREQ8REAzY2MDaNgAEAAACIiIPIiAPmNjAchwABAAAAgREPAREAAAAAAAAAAQAAAIIiDwIiAAAAAAAAAAEAAACEADwABAPnz5UqAAABAAAAiAA8AAgD58+KFAAAAQAAAIA////BA+fPlSoAAAEAAACAP///wgPnz4oUfgfhAABghMAAADAD58+VKv8P8QwAwIjAAAAwAAAAAAHDnDkGAYCA8AAA8QAAAAABgZg5AwDAgPAAAPIAAAAAAAGYeQYAYIT////wAAAAAHADGPkMAACI////8AAAAAC4HhnZAAAAgMAAADEAAAAA+B8bmQAAAID973vyAAAAAPgDnxkAAACE/e9KcAAAAABwAZ4ZAAAAiP3vSnAAAAAAAYGcGQAAAID973vxAAAAAAHDnDkAAACAwAAAMgAAAAAA/w/xAAAAhP////AAAAAAAH4H4QAAAIj////wAAAAAAAAAAEAAACA////8QAAAAAAAAABAAAAgP////IAAAAAAAAAAQAAAIQAAAAAAAAAAAAAAAEAAACIAAAAAAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAHzjn33h5ffOAARBE5EAAABBFERBERREEQCMQRRSAAAAQRQEQREURBAAhEEUFAAAAHnzhHnh5EeOA+RBFBgAAABBEERBQRREAQCEQRQUAAAAQRREQSEURBEghEEUUgAAAEEThH0R5EfOIAR845EAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_bait_full":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEIh8AAABVBFEAefsbMAAARCIfAAAAUeBTAB2bG+AAAEQiHwAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERERA+HG/D4fgAEAAACCIiIiIgMxxjAwHAABAAAAhEREREQDM2YwMCwAAQAAAIiIiIiIA+NmMDwvAAEAAACBEQAAEQMzZjAGQYABAAAAgiIAACIDN/YwJkmAAQAAAIREDw8EAzY2MDaNgAEAAACIiA8PCAPmNjAchwABAAAAgRAwPBEAAAAAAAAAAQAAAIIgMDwiAAAAAAAAAAEAAACEAPDwBAPnz58+AAABAAAAiADw8AgD58+fPgAAAQAAAIA////BA+fPnz4AAAEAAACAP///wgPnz58+AAABAABghMAAADAD58+fPgAAAQwAwIjAAAAwAAAD//////0GAYCA8AAA8QAAAgAAAAAFAwDAgPAAAPIAAAIAAAAABQYAYIT////wAAACAD7NhgUMAACI////8AAAAggwzYYFAAAAgMAAADEAAAIcMM2GBQAAAID973vyAAACPjzNhgUAAACE/e978AAAAhwwzYYFAAAAiP3ve/AAAAIUMM2GBQAAAID973vxAAACADDNhgUAAACAwAAAMgAAAgAweffFAAAAhP////AAAAIAAAAABQAAAIj////wAAAD//////0AAACA////8QAAAAAAAAABAAAAgP////IAAAAAAAAAAQAAAIQAAAAAAAAAAAAAAAEAAACIAAAAAAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAPhyJzxz5w8+c8iAAAAAAACAiiiiigiIoIoogAAAAAAA8IIoooIICKCKJQAAAAAAAAiD77ybxw88+iIAAAAAAAAIgiioigCKIIoiAAAAAAAAiIoopIoIiSCKIgAAAAAAAHByKKJz5wi+i8IAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_bought":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADgjjgDhmxswAAB8IhEAAABUZFEAefsbMAAAfCIRAAAAUKTTAB2bG+AAAHwiEQAAADklVQCNmxsAAAB8Ph8AAAAV9lkAzZmzAAAAAAAAAAAAVCRRAHmY4wAAAAAAAAAAADgjjgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERABA+HHgbAAAAEAAACCIiIgAgMzZsGwAAABAAAAhEREQ8QDNjZhsAAAAQAAAIiIiIPIAzY2YbAAAAEAAACBEREPwQPmNmGwAAABAAAAgiIiD8IDNjZhsAAAAQAAAIRERD/EAzNmwbAAAAEAAACIiIg/yAMxx4GwAAABAAAAgREQ/MEAAAAAAAAAAQAAAIIiIPzCAAAAAAAAAAEAAACEREPzxAPnyoAAAAABAAAAiIiD88gD58UAAAAAAQAAAIERD8DBA+fKgAAAAAEAAACCIg/AwgPnxQBgfgfhAABghEQ/xMQD58qA4P8P8QwAwIiIP8jIAAAAAeHDnDkGAYCBEPwAwQAAAAPhg5g5AwDAgiD8AMIAAAAHYYeYeQYAYIRD//DEAAAHDmGPmPkMAACIg//wyAAAC5xhnZnZAAAAgQ/DDMEAAA+YYbmbmQAAAIIPwwzCAAAPn/nxnxkAAACEPwMMwAAABx/54Z4ZAAAAiD8DDMAAAAAAYcGcGQAAAID/wPDxAAAAAGHDnDkAAACA/8Dw8gAAAAH4/w/xAAAAhMDEAMAAAAAB+H4H4QAAAIjAyADAAAAAAAAAAAEAAACA/8EQAQAAAAAAAAABAAAAgP/CIAIAAAAAAAAAAQAAAIQABEREAAAAAAAAAAEAAACIAAiIiAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAP////////////////////CAAAAAAAAAAAAAAAAAAAAQv///////////////////0KAAAAAAAAAAAAAAAAAAAFCgA8cici+g8++gAHPgIABQoAIooooiIIoIIAiKAEAAUKACKKKCIiCKCCAIC8CGAFCkA8iim+Ig888gPhAhCAJQoAIooooiIKIIIAggIgQAUKACKKKKIgCSCCAIQiQCAFCgA8ccciIgi+++APnIDABQv///////////////////0IAAAAAAAAAAAAAAAAAAABD////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_bought_flash":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADgjjgDhmxswAAB8IhEAAABUZFEAefsbMAAAfCIRAAAAUKTTAB2bG+AAAHwiEQAAADklVQCNmxsAAAB8Ph8AAAAV9lkAzZmzAAAAAAAAAAAAVCRRAHmY4wAAAAAAAAAAADgjjgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAj/////8AAAAAAAAAAQAAAI//////A+HHgbAAAAEAAACP/////wMzZsGwAAABAAAAj////D8DNjZhsAAAAQAAAI////w/AzY2YbAAAAEAAACP///wPwPmNmGwAAABAAAAj///8D8DNjZhsAAAAQAAAI///8A/AzNmwbAAAAEAAACP///APwMxx4GwAAABAAAAj///Az8AAAAAAAAAAQAAAI///wM/AAAAAAAAAAEAAACP//wMPwPnyoAAAAABAAAAj//8DD8D58UAAAAAAQAAAI//8D8/A+fKgAAAAAEAAACP//A/PwPnxQBgfgfhAABgj//APz8D58qA4P8P8QwAwI//wD8/AAAAAeHDnDkGAYCP/wP/PwAAAAPhg5g5AwDAj/8D/z8AAAAHYYeYeQYAYI/8AA8/AAAHDmGPmPkMAACP/AAPPwAAC5xhnZnZAAAAj/A88z8AAA+YYbmbmQAAAI/wPPM/AAAPn/nxnxkAAACPwPzzPwAABx/54Z4ZAAAAj8D88z8AAAAAYcGcGQAAAI8APw8PAAAAAGHDnDkAAACPAD8PDwAAAAH4/w/xAAAAjz8//z8AAAAB+H4H4QAAAI8/P/8/AAAAAAAAAAEAAACPAD///wAAAAAAAAABAAAAjwA///8AAAAAAAAAAQAAAI//////AAAAAAAAAAEAAACP/////wAAAAAAAAABAAAAj/////8AAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAP////////////////////CAAAAAAAAAAAAAAAAAAAAQv///////////////////0KAAAAAAAAAAAAAAAAAAAFCgA8cici+g8++gAHPgIABQoAIooooiIIoIIAiKAEAAUKACKKKCIiCKCCAIC8CGAFCkA8iim+Ig888gPhAhCAJQoAIooooiIKIIIAggIgQAUKACKKKKIgCSCCAIQiQCAFCgA8ccciIgi+++APnIDABQv///////////////////0IAAAAAAAAAAAAAAAAAAABD////////////////////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_buyable":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERARA+HHgYAAAAEAAACCIiIgIgMzZsGAAAABAAAAhEREQwQDNjZhgAAAAQAAAIiIiIMIAzY2YYAAAAEAAACBEREPAQPmNmGAAAABAAAAgiIiDwIDNjZhgAAAAQAAAIRERDzEAzNmwYAAAAEAAACIiIg8yAMxx4GAAAABAAAAgREQ8MEAAAAAAAAAAQAAAIIiIPDCAAAAAAAAAAEAAACEREPAxAPlT4AAAAABAAAAiIiDwMgD4oiAAAAAAQAAAIERDwDBA+VIgAAAAAEAAACCIg8AwgPiiIGAfgfhAABghEQ8BMQD5U+BgP8P8QwAwIiIPAjIAAAAD4HDnDkGAYCBEPAQwQAAAA+BgZg5AwDAgiDwIMIAAAABgAGYeQYAYIRDwETEAAAHAYADmPkMAACIg8CIyAAAC4GABxnZAAAAgQ8BEMEAAA+BgA4bmQAAAIIPAiDCAAAPgYAcHxkAAACEPAREwAAABwGAOB4ZAAAAiDwIiMAAAAABgHAcGQAAAID/ERDxAAAAAYDgHDkAAACA/yIg8gAAAB/5/4/xAAAAhMMERMAAAAAf+f+H4QAAAIjDCIjAAAAAAAAAAAEAAACA/xEQAQAAAAAAAAABAAAAgP8iIAIAAAAAAAAAAQAAAIQABEREAAAAAAAAAAEAAACIAAiIiAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAHzjn33h599AADn3lF8AAABBFERBERQQQBBERFSQAAAAQRQEQREUEEAQQERVEAAAAHnzhHnh555AfDhHlh4AAABBEERBQUQQQBAERRUQAAAAQRREQSEkEEAQRESUkAAAAEEThH0RF998ADhEVF8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_denied":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERARA+HHgYAAAAEAAACCIiIgIgMzZsGAAAABAAAAhEREQwQDNjZhgAAAAQAAAIiIiIMIAzY2YYAAAAEAAACBEREPAQPmNmGAAAABAAAAgiIiDwIDNjZhgAAAAQAAAIRERDzEAzNmwYAAAAEAAACIiIg8yAMxx4GAAAABAAAAgREQ8MEAAAAAAAAAAQAAAIIiIPDCAAAAAAAAAAEAAACEREPAxAPlT4AAAAABAAAAiIiDwMgD4oiAAAAAAQAAAIERDwDBA+VIgAAAAAEAAACCIg8AwgPiiIBAFQFRAABghEQ8BMQD5U+AgCqCqQwAwIiIPAjIAAAABUBBRBUGAYCBEPAQwQAAAAKAgIgJAwDAgiDwIMIAAAAAQABEFQYAYIRDwETEAAADgIAAiCkMAACIg8CIyAAABEBAAQRFAAAAgQ8BEMEAAARAgAIIiQAAAIIPAiDCAAAEQEAEBQUAAACEPAREwAAAA4CACAoJAAAAiDwIiMAAAAAAQBAEBQAAAID/ERDxAAAAAIAgCgkAAACA/yIg8gAAAAVUVUVRAAAAhMMERMAAAAAKqKqCoQAAAIjDCIjAAAAAAAAAAAEAAACA/xEQAQAAAAAAAAABAAAAgP8iIAIAAAAAAAAAAQAAAIQABEREAAAAAAAAAAEAAACIAAiIiAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAHzjn33h599AADn3lF8AAABBFERBERQQQBBERFSQAAAAQRQEQREUEEAQQERVEAAAAHnzhHnh555AfDhHlh4AAABBEERBQUQQQBAERRUQAAAAQRREQSEkEEAQRESUkAAAAEEThH0RF998ADhEVF8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_denied_b":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERARA+HHgYAAAAEAAACCIiIgIgMzZsGAAAABAAAAhEREQwQDNjZhgAAAAQAAAIiIiIMIAzY2YYAAAAEAAACBEREPAQPmNmGAAAABAAAAgiIiDwIDNjZhgAAAAQAAAIRERDzEAzNmwYAAAAEAAACIiIg8yAMxx4GAAAABAAAAgREQ8MEAAAAAAAAAAQAAAIIiIPDCAAAAAAAAAAEAAACEREPAxAPlT4AAAAABAAAAiIiDwMgD4oiAAAAAAQAAAIERDwDBA+VIgAAAAAEAAACCIg8AwgPiiIAAAAABAABghEQ8BMQD5U+AAAAAAQwAwIiIPAjIAAAAAAAAAAEGAYCBEPAQwQAAAAAAAAABAwDAgiDwIMIAAAAAAAAAAQYAYIRDwETEAAAAAAAAAAEMAACIg8CIyAAAAAAAAAABAAAAgQ8BEMEAAAAAAAAAAQAAAIIPAiDCAAAAAAAAAAEAAACEPAREwAAAAAAAAAABAAAAiDwIiMAAAAAAAAAAAQAAAID/ERDxAAAAAAAAAAEAAACA/yIg8gAAAAAAAAABAAAAhMMERMAAAAAAAAAAAQAAAIjDCIjAAAAAAAAAAAEAAACA/xEQAQAAAAAAAAABAAAAgP8iIAIAAAAAAAAAAQAAAIQABEREAAAAAAAAAAEAAACIAAiIiAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAHzjn33h599AADn3lF8AAABBFERBERQQQBBERFSQAAAAQRQEQREUEEAQQERVEAAAAHnzhHnh555AfDhHlh4AAABBEERBQUQQQBAERRUQAAAAQRREQSEkEEAQRESUkAAAAEEThH0RF998ADhEVF8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_hatch_t100":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAhEREREQAAAAAAAAAAQAAAIiIiIgAA+HHgbYAAAEAAACBEREQAQMzZsG2AAABAAAAgiIiAPIDNjZhtgAAAQAAAIREREDwAzY2YbYAAAEAAACIiIiP8APmNmG2AAABAAAAgRERD/EDNjZhtgAAAQAAAIIiIgwyAzNmwbYAAAEAAACERERMMAMxx4G2AAABAAAAiIiIDDAAAAAAAAAAAQAAAIEREQwxAAAAAAAAAAEAAACCIiA/8gPnz4AAAAABAAAAhEREP/AD58+AAAAAAQAAAIiIgMzAA+fPgAAAAAEAAACBERDMwQPnz4AAAAABAABggiIDMMID58+AAAAAAQwAwIREQzDEAAAH//////0GAYCIiA/AyAAABAAAAAAFAwDAgREPwMEAAAQAAAAABQYAYIIgP/zCAAAEAGDHGMUMAACERD/8xAAABBBxxxjFAAAAiIDPA8gAAAQ4cc2NhQAAAIEQzwPBAAAEfHvNhwUAAACAA/MzwgAABDhqzYcFAAAAhAPzM8QAAAQobt/NhQAAAIj/wwPAAAAEAGTY2MUAAACA/8MDwQAABABk2NjFAAAAgMDA/PIAAAQAAAAABQAAAITAwPzwAAAH//////0AAACIP8gAwAAAAAAAAAABAAAAgD/AAMEAAAAAAAAAAQAAAIAAAiACAAAAAAAAAAEAAACEAAREAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_hatch_t300":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIIiIiACA+HHgbYAAAEAAACEREREAAMzZsG2AAABAAAAiIiIgPADNjZhtgAAAQAAAIEREQDxAzY2YbYAAAEAAACCIiIP8gPmNmG2AAABAAAAhERET/ADNjZhtgAAAQAAAIiIiIwwAzNmwbYAAAEAAACBEREMMQMxx4G2AAABAAAAgiIiDDIAAAAAAAAAAQAAAIRERAwwAAAAAAAAAAEAAACIiIg/8APnz4AAAAABAAAAgREQP/ED58+AAAAAAQAAAIIiIMzCA+fPgAAAAAEAAACEREDMwAPnz4AAAAABAABgiIiDMMgD58+AAAAAAQwAwIERAzDBAAAH//////0GAYCCIg/AwgAABAAAAAAFAwDAhEQPwMQAAAQAAAAABQYAYIiIP/zIAAAEAGDHGMUMAACBED/8wQAABBBxxxjFAAAAgiDPA8IAAAQ4cc2NhQAAAIRAzwPEAAAEfHvNhwUAAACIA/MzyAAABDhqzYcFAAAAgAPzM8EAAAQobt/NhQAAAID/wwPCAAAEAGTY2MUAAACE/8MDwAAABABk2NjFAAAAiMDA/PAAAAQAAAAABQAAAIDAwPzxAAAH//////0AAACAP8AAwgAAAAAAAAABAAAAhD/EAMAAAAAAAAAAAQAAAIgACIgAAAAAAAAAAAEAAACAAAEQAQAAAAAAAAABAAAAgiIiIiIAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_line3_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAABEPhEAAABVBFEAefsbMAAARD4RAAAAUeBTAB2bG+AAAEQ+EQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIEAAAABAw2N8NsAAAEAAACCAAAAAgMNzYDbAAABAAAAhDD//8QDDc2A2wAAAQAAAIgw///IAw2t8NsAAAEAAACBP///wQMNrYDbAAABAAAAgj///8IDDZ2A2wAAAQAAAIQAP/AEAw2dgNsAAAEAAACIAD/wCAPtjfDbAAABAAAAgRD/8REAAAAAAAAAAQAAAIIg//IiAAAAAAAAAAEAAACERAAARAPnz4AAAAABAAAAiIgAAIgD58+AAAAAAQAAAIEQ//ERA+fPgAAAAAEAAACCIP/yIgPnz4AAAAABAABghET/8EQD58+AAAAAAQwAwIiI//CIAAAH//////0GAYCBEAABEQAABAAAAAAFAwDAgiAAAiIAAAQAAAAABQYAYIRE//BEAAAEAGDHGMUMAACIiP/wiAAABBBxxxjFAAAAgRD/8REAAAQ4cc2NhQAAAIIg//IiAAAEfHvNhwUAAACERAAARAAABDhqzYcFAAAAiIgAAIgAAAQobt/NhQAAAIEA/8ABAAAEAGTY2MUAAACCAP/AAgAABABk2NjFAAAAhD///8QAAAQAAAAABQAAAIg////IAAAH//////0AAACBP//wwQAAAAAAAAABAAAAgj//8MIAAAAAAAAAAQAAAIQAAAAEAAAAAAAAAAEAAACIAAAACAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAByJzwcccCCciIKL4AAAAAAiiiiIoogxooiCigAAAAAAIMooiKCYKqJQgsoAAAAAAByr7we8qCS+IIKrwAAAAAACmigAosggolCCmgAAAAAAIoooCKKIIKKIgooAAAAAAByKKAcccCCiiPqL4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_max":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAAAAAADjnzgAAAAAAAAAAAAAAAAAQAAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERABA+HHgbYAAAEAAACCIiIgAgMzZsG2AAABAAAAhEREQPADNjZhtgAAAQAAAIiIiIDwAzY2YbYAAAEAAACBEREP8QPmNmG2AAABAAAAgiIiD/IDNjZhtgAAAQAAAIREREwwAzNmwbYAAAEAAACIiIiMMAMxx4G2AAABAAAAgRERDDEAAAAAAAAAAQAAAIIiIgwyAAAAAAAAAAEAAACEREQ/8APnz4AAAAABAAAAiIiIP/AD58+AAAAAAQAAAIEREMzBA+fPgAAAAAEAAACCIiDMwgPnz4AAAAABAABghERDMMQD58+AAAAAAQwAwIiIgzDIAAAH//////0GAYCBEQ/AwQAABAAAAAAFAwDAgiIPwMIAAAQAAAAABQYAYIREP/zEAAAEAGDHGMUMAACIiD/8yAAABBBxxxjFAAAAgRDPA8EAAAQ4cc2NhQAAAIIgzwPCAAAEfHvNhwUAAACEA/MzxAAABDhqzYcFAAAAiAPzM8gAAAQobt/NhQAAAID/wwPBAAAEAGTY2MUAAACA/8MDwgAABABk2NjFAAAAhMDA/PAAAAQAAAAABQAAAIjAwPzwAAAH//////0AAACAP8AAwQAAAAAAAAABAAAAgD/AAMIAAAAAAAAAAQAAAIQABEQAAAAAAAAAAAEAAACIAAiIAAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAPPvoBOOA595RfCBAAAAAACKCCA0UQRERUkBgwAAAAAAigggFFMEBEVRAIUYAAAAAPPPIBPVA4R5YeCJIAAAAACiCCAQWQBEUVEAj5AAAAAAkgggFFEERElJAIEIAAAAAIvvvhOOA4RFRfChMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","D_poor":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAAEAAAM2ZszAAAHw+HwAAAADgjgDhmxswAAB8IhEAAAABUZEAefsbMAAAfCIRAAAAAUKTAB2bG+AAAHwiEQAAAADklQCNmxsAAAB8Ph8AAAAAV9kAzZmzAAAAAAAAAAAAAVCRAHmY4wAAAAAAAAAAAADgjgAAAAAAAAAAAAAAAAAAQAAAAP////////////////8AAACAAAAAAAAAAAAAAAABAAAAiIiIiIgAAAAAAAAAAQAAAIERERARA+HHgYAAAAEAAACCIiIgIgMzZsGAAAABAAAAhEREQwQDNjZhgAAAAQAAAIiIiIMIAzY2YYAAAAEAAACBEREPAQPmNmGAAAABAAAAgiIiDwIDNjZhgAAAAQAAAIRERDzEAzNmwYAAAAEAAACIiIg8yAMxx4GAAAABAAAAgREQ8MEAAAAAAAAAAQAAAIIiIPDCAAAAAAAAAAEAAACEREPAxAPlT4AAAAABAAAAiIiDwMgD4oiAAAAAAQAAAIERDwDBA+VIgAAAAAEAAACCIg8AwgPiiIEAVAVBAABghEQ8BMQD5U+AgKoKoQwAwIiIPAjIAAAABQFBFBEGAYCBEPAQwQAAAAqAgIgpAwDAgiDwIMIAAAABAAEQUQYAYIRDwETEAAAHAIACiKkMAACIg8CIyAAACIEABRFRAAAAgQ8BEMEAAAiAgAoKiQAAAIIPAiDCAAAIgQAUFREAAACEPAREwAAABwCAKAoJAAAAiDwIiMAAAAABAFAUEQAAAID/ERDxAAAAAICgCCkAAACA/yIg8gAAABVRVQVRAAAAhMMERMAAAAAKqKqCoQAAAIjDCIjAAAAAAAAAAAEAAACA/xEQAQAAAAAAAAABAAAAgP8iIAIAAAAAAAAAAQAAAIQABEREAAAAAAAAAAEAAACIAAiIiAAAAAAAAAABAAAAgREREREAAAAAAAAAAQAAAIAAAAAAAAAAAAAAAAEAAAD/////////////////AAAAAAAAAAAAAAAAAAAAAAAAAHzjn33h599AADn3lF8AAABBFERBERQQQBBERFSQAAAAQRQEQREUEEAQQERVEAAAAHnzhHnh555AfDhHlh4AAABBEERBQUQQQBAERRUQAAAAQRREQSEkEEAQRESUkAAAAEEThH0RF998ADhEVF8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","dock_shop":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAD//////wAAAAAAAAAAAAAA//////8AAAAAAAAAccc+AP/G7GH/AAQOOAAAAIooiAD/uuuu/wAEEUQAAACCKAgA/77rrv8ABBFAAAAAg+cIAP/GC6H/AAQRTAAAAIIgiAD/+uuv/wAEEUQAAACKKIgA/7rrr/8ABBFEAAAAcicIAP/G7G//AAfOOAAAAAAAAAD//////wAAAAAAAAAAAAAA//////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHHKJw+ccAAAAEXjnjnnzgCKKiiIIogAAABFFFFFFBEAgisoDwKYAAAARRQRRRQQAIIqpwCEqAAAAEXk3n0XjgCCKmCAiMgAAABFBFRFFAEAiiooiJCIAAAARQRSRRQRAHHKJwc+cAAAADkDkUXnzgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//////////////////////w4w/992/Y4///////////9113/fdPl13///////////ddd/33b99Zn//////////w3Xf9+u/e1W//////////9d13/frv3c1///////////bdd/3979vdb//////////3Yw/8He/QY5///////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgovgIIkCccAAAAAAAAAAAIKKACCLBoogAAAAAAAAAACCygAgiQKaZgAAAAAAAAAAgqvAIFECqqkAAAAAAAAAAIKaACBRAssoAAAAAAAAAACCigAgIQKKKQAAAAAAAAAA+ovgPiECccYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADxy+BwC+BxwAAAAAAAAAAAiiiAiBIAiiAAAAAAAAAAAIoogJgjwApmAAAAAAAAAADz6ICoQCAyqQAAAAAAAAAAiiiAyIAgCygAAAAAAAAAAIoogIkCIIopAAAAAAAAAADyKIByAcBxxgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","wipe_A":"AAAAAAAAAAAAAAAAAAAAAAeZjj4AAAAAAAAAAAEAAAAM2ZszAAAHw+HwAAADnzjgDhmxswAAB8IhEAAABVBFEAefsbMAAAfCIRAAAAUeBTAB2bG+AAAHwiEQAAADgQlQCNmxsAAAB8Ph8AAAAUERkAzZmzAAAAAAAAAAAAVRIRAHmY4wAAAAAAf4AAADjnzgAAAAAAAAAAAP/AAAAQAAAAAAAAAAAAAAHAwAAAAAAAAAAAAAAAAAADwMAAMA/A/AD4ceBgAAAABwzgADAf4f4AzNmwYAAAAA8M8AHwOHOHAM2NmGAAAAAcPDAB8DAzBwDNjZhgAAAAPDwwADAAMw8A+Y2YYAAAAHDzMOAwAHMfAM2NmGAAAADw8zFwMADjOwDM2bBgAAABw8Mx8DABw3MAzHHgYAAAA8PDMfAwA4PjAAAAAAAAAAcPAzDgMAcDwwAAAAAAAAAPDwMwADAOA4MAAAAAAAAAHDwzMAAwHAOHAAAAAAAAADw8MzAD/z/x/gAAAAAAAABw8PMwA/8/8PwAAAAAAAAA8PDzMAAAAAAAAAAAAAAAAcPD8zAAAAAAAAAYAAAAAAPDw7MwAAAAABgAMAAAAAAHDw8zMAAAAAAMAGAAAAAADw8OMzAAAAAABgAwAAAAABw8PDM4AAAAAAwAGAAAAAA8PDgzPAAAAAAYD///////////////////////////////////////////////////////////////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgovgIIkCccAAAAAAAAAAAIKKACCLBoogAAAAAAAAAACCygAgiQKaZgAAAAAAAAAAgqvAIFECqqkAAAAAAAAAAIKaACBRAssoAAAAAAAAAACCigAgIQKKKQAAAAAAAAAA+ovgPiECccYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADxy+BwC+BxwAAAAAAAAAAAiiiAiBIAiiAAAAAAAAAAAIoogJgjwApmAAAAAAAAAADz6ICoQCAyqQAAAAAAAAAAiiiAyIAgCygAAAAAAAAAAIoogIkCIIopAAAAAAAAAADyKIByAcBxxgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="};
+// JS mirror of shop_v3.c: four 128x64 shop options into a 1024-byte packed fb.
+function makeFb() { return new Uint8Array(1024); }
+function fbSet(fb, x, y, on) {
+  if (x < 0 || y < 0 || x >= 128 || y >= 64) return;
+  const i = y * 16 + (x >> 3), m = 0x80 >> (x & 7);
+  if (on) fb[i] |= m; else fb[i] &= ~m;
+}
+function fbClear(fb, x, y) { fbSet(fb, x, y, 0); }
+function fbBox(fb, x, y, w, h, on = true) {
+  for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) fbSet(fb, xx, yy, on);
+}
+function fbFrame(fb, x, y, w, h) {
+  fbBox(fb, x, y, w, 1); fbBox(fb, x, y + h - 1, w, 1);
+  fbBox(fb, x, y, 1, h); fbBox(fb, x + w - 1, y, 1, h);
+}
+function fbDot(fb, x, y, on = true) { fbSet(fb, x, y, on); }
+function fbDisc2(fb, cx, cy) {
+  const ext = [1, 2, 2, 2, 1];
+  for (let k = 0; k < 5; k++) for (let dx = -ext[k]; dx <= ext[k]; dx++) fbSet(fb, cx + dx, cy + k - 2, true);
+}
+const SHOP_RING2 = [0x0E, 0x11, 0x11, 0x11, 0x0E];
+const SHOP_STAR = [0x04, 0x0E, 0x1F, 0x0E, 0x0A];
+function shopStrWidth(font, str) {
+  const g = SHOP_FONTS[font].g;
+  let w = 0, lastDx = 0, lastGw = 0, lastOx = 0, lastCh = 32;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    const e = g[ch] || g[32];
+    w += e[0]; lastDx = e[0]; lastGw = e[1]; lastOx = e[2]; lastCh = ch;
+  }
+  if (str.length === 0) return 0;
+  return w - lastDx + (lastCh === 32 ? lastDx : lastGw + lastOx);
+}
+function shopDrawStr(fb, font, x, baseline, str) {
+  const g = SHOP_FONTS[font].g;
+  let pen = x;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    const e = g[ch] || g[32];
+    if (e.length > 3) {
+      const gx = pen + e[3], gy = baseline + e[4], w = e[5], h = e[6], rows = e[7];
+      for (let r = 0; r < h; r++) {
+        const bits = rows[r];
+        if (!bits) continue;
+        for (let c = 0; c < w; c++) if ((bits >> c) & 1) fbSet(fb, gx + c, gy + r, true);
+      }
+    }
+    pen += e[0];
+  }
+}
+function shopDrawStrAligned(fb, font, x, baseline, align, str) {
+  const w = shopStrWidth(font, str);
+  if (align === 'R') x -= w;
+  else if (align === 'C') x -= Math.floor(w / 2);
+  shopDrawStr(fb, font, x, baseline, str);
+}
+
+// ---- 3x5 pixel font (same table as shop_v3.c)
+const F35 = {
+  ' ': [0, 0, 0, 0, 0], '!': [2, 2, 2, 0, 2], '+': [0, 2, 7, 2, 0], '-': [0, 0, 7, 0, 0],
+  '/': [4, 4, 2, 1, 1], '.': [0, 0, 0, 0, 2],
+  A: [2, 5, 7, 5, 5], B: [3, 5, 3, 5, 3], C: [6, 1, 1, 1, 6], D: [3, 5, 5, 5, 3],
+  E: [7, 1, 3, 1, 7], F: [7, 1, 3, 1, 1], G: [6, 1, 5, 5, 6], H: [5, 5, 7, 5, 5],
+  I: [7, 2, 2, 2, 7], J: [4, 4, 4, 5, 2], K: [5, 5, 3, 5, 5], L: [1, 1, 1, 1, 7],
+  M: [5, 7, 7, 5, 5], N: [7, 5, 5, 5, 5], O: [2, 5, 5, 5, 2], P: [3, 5, 3, 1, 1],
+  Q: [2, 5, 5, 3, 6], R: [3, 5, 3, 5, 5], S: [6, 1, 2, 4, 3], T: [7, 2, 2, 2, 2],
+  U: [5, 5, 5, 5, 7], V: [5, 5, 5, 5, 2], W: [5, 5, 7, 7, 5], X: [5, 5, 2, 5, 5],
+  Y: [5, 5, 2, 2, 2], Z: [7, 4, 2, 1, 7],
+  '0': [7, 5, 5, 5, 7], '1': [2, 3, 2, 2, 7], '2': [7, 4, 7, 1, 7], '3': [7, 4, 3, 4, 7],
+  '4': [5, 5, 7, 4, 4], '5': [7, 1, 7, 4, 7], '6': [7, 1, 7, 5, 7], '7': [7, 4, 2, 2, 2],
+  '8': [7, 5, 7, 5, 7], '9': [7, 5, 7, 4, 7]
+};
+function glyph35(ch) {
+  const u = ch.toUpperCase();
+  return F35[u] || F35[' '];
+}
+function stampWidth(s, scale) {
+  const n = s.length;
+  return n <= 0 ? 0 : (n - 1) * 4 * scale + 3 * scale;
+}
+function drawStamp(fb, x, y, s, scale, outlined) {
+  if (outlined) {
+    let pen = x;
+    for (let i = 0; i < s.length; i++, pen += 4 * scale) {
+      const rows = glyph35(s[i]);
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++)
+        if ((rows[r] >> k) & 1) fbBox(fb, pen + k * scale - 1, y + r * scale - 1, scale + 2, scale + 2, false);
+    }
+  }
+  let pen = x;
+  for (let i = 0; i < s.length; i++, pen += 4 * scale) {
+    const rows = glyph35(s[i]);
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++)
+      if ((rows[r] >> k) & 1) fbBox(fb, pen + k * scale, y + r * scale, scale, scale, true);
+  }
+}
+
+const SHOP_BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+const SHOP_ROMAN = ['', 'I', 'II', 'III'];
+const SHOP_ITEM_ROD = 0, SHOP_ITEM_LINE = 1, SHOP_ITEM_BAIT = 2;
+const SHOP_FEED_NONE = 0, SHOP_FEED_BOUGHT = 1, SHOP_FEED_DENIED = 2;
+const SHOP_BOUGHT_MS = 1200, SHOP_FLASH_MS = 100;
+
+function shopPrice(v) {
+  if (v.item === SHOP_ITEM_ROD) return v.rod === 1 ? 120 : 400;
+  if (v.item === SHOP_ITEM_LINE) return v.line === 1 ? 100 : 350;
+  return 30;
+}
+function shopMaxed(v) {
+  if (v.item === SHOP_ITEM_ROD) return v.rod >= 3;
+  if (v.item === SHOP_ITEM_LINE) return v.line >= 3;
+  return v.bait >= 5;
+}
+function shopTier(v) {
+  if (v.item === SHOP_ITEM_ROD) return v.rod;
+  if (v.item === SHOP_ITEM_LINE) return v.line;
+  return v.bait >= 5 ? 3 : (v.bait > 0 ? 2 : 1);
+}
+function shopItemName(v) {
+  if (v.item === SHOP_ITEM_ROD) return 'ROD ' + SHOP_ROMAN[v.rod];
+  if (v.item === SHOP_ITEM_LINE) return 'LINE ' + SHOP_ROMAN[v.line];
+  return 'BAIT ' + v.bait + '/5';
+}
+function shopSpriteName(v) {
+  if (v.item === SHOP_ITEM_ROD) return v.rod === 1 ? 'ROD1' : v.rod === 2 ? 'ROD2' : 'ROD3';
+  if (v.item === SHOP_ITEM_LINE) return v.line === 1 ? 'LINE1' : v.line === 2 ? 'LINE2' : 'LINE3';
+  return v.bait === 0 ? 'BAIT_EMPTY' : v.bait < 5 ? 'BAIT_OPEN' : 'BAIT_FULL';
+}
+function shopDesc(v) {
+  const maxed = shopMaxed(v);
+  if (v.item === SHOP_ITEM_ROD) return maxed ? 'REEL 190  STRIKE 1.4s' : 'FASTER REEL + STRIKE';
+  if (v.item === SHOP_ITEM_LINE) return maxed ? 'SNAP 960  MAX LINE' : 'HOLDS MORE TENSION';
+  return maxed ? '5 CHARGES READY' : 'FASTER BITES, +1 LUCK';
+}
+function shopBoughtDelta(v) {
+  if (v.item === SHOP_ITEM_ROD) return 'REEL +25/s';
+  if (v.item === SHOP_ITEM_LINE) return 'SNAP +30';
+  return 'BAIT x5';
+}
+
+function shopSpotlight(fb, cx, cy, r, y0, y1) {
+  const r2 = r * r;
+  for (let y = y0; y <= y1; y++) for (let x = 0; x < 128; x++) {
+    const dx = x - cx, dy = y - cy, d2 = dx * dx + dy * dy;
+    if (d2 >= r2) continue;
+    const val = Math.floor(((r2 - d2) * 16) / r2);
+    if (val > SHOP_BAYER[y & 3][x & 3]) fbSet(fb, x, y, true);
+  }
+}
+function shopSpr2x(fb, name, px, py) {
+  const s = SHOP_SPRITES[name];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const bit = 1 << x;
+    if (s.ink[y] & bit) fbBox(fb, px + x * 2, py + y * 2, 2, 2, true);
+    else if (s.mask[y] & bit) fbBox(fb, px + x * 2, py + y * 2, 2, 2, false);
+  }
+}
+function shopSprOpaque(s, sx, sy) {
+  if (sx < 0 || sy < 0 || sx >= 32 || sy >= 32) return 0;
+  return (s.mask[sy >> 1] & (1 << (sx >> 1))) ? 1 : 0;
+}
+function shopSprContour2(fb, name, px, py) {
+  const s = SHOP_SPRITES[name];
+  for (let y = py - 2; y <= py + 33; y++) for (let x = px - 2; x <= px + 33; x++) {
+    if (shopSprOpaque(s, x - px, y - py)) continue;
+    let hit = 0;
+    for (let dy = -2; dy <= 2 && !hit; dy++) for (let dx = -2; dx <= 2 && !hit; dx++)
+      if (dx * dx + dy * dy <= 5 && shopSprOpaque(s, x + dx - px, y + dy - py)) hit = 1;
+    if (hit) fbDot(fb, x, y);
+  }
+  shopSpr2x(fb, name, px, py);
+}
+function shopSprNegative(fb, name, px, py) {
+  const s = SHOP_SPRITES[name];
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++)
+    if (s.ink[y] & (1 << x)) fbBox(fb, px + x * 2, py + y * 2, 2, 2, false);
+}
+function shopCoinFilled(fb, x, y) {
+  fbDisc2(fb, x + 2, y + 2);
+  fbClear(fb, x + 1, y + 1);
+}
+function shopCoinHollow(fb, x, y) {
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 5; k++)
+    if ((SHOP_RING2[r] >> k) & 1) fbDot(fb, x + k, y + r);
+}
+function shopStar(fb, x, y) {
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if ((SHOP_STAR[r] >> c) & 1) fbSet(fb, x + c, y + r, true);
+}
+function shopChevrons(fb, v, xl, xr, baseline) {
+  if ((Math.floor(v.now / 400) & 1) === 0) {
+    shopDrawStr(fb, 'P', xl, baseline, '<');
+    shopDrawStrAligned(fb, 'P', xr, baseline, 'R', '>');
+  }
+}
+function shopRivet(fb, x, y) { fbDot(fb, x, y); }
+
+function shopStatus(fb, v) {
+  shopDrawStr(fb, 'P', 4, 9, 'SHOP');
+  for (let i = 0; i < 3; i++) {
+    const x = 53 + i * 9;
+    if (i === v.item) fbBox(fb, x, 2, 5, 5, true); else fbFrame(fb, x, 2, 5, 5);
+  }
+  shopDrawStrAligned(fb, 'S', 124, 9, 'R', '$' + v.coins);
+}
+function shopPriceGroup(fb, rightX, baseline, v) {
+  const price = shopPrice(v);
+  const poor = v.coins < price;
+  const feed = v.feed | 0, feedMs = v.feed_ms | 0;
+  const hidden = (feed === SHOP_FEED_DENIED && feedMs < 300 && ((Math.floor(feedMs / 100) & 1) === 1));
+  if (hidden) return;
+  let dx = 0;
+  if (feed === SHOP_FEED_DENIED && feedMs < 250) dx = (Math.floor(feedMs / 50) & 1) ? 1 : -1;
+  const ps = String(price);
+  const w = shopStrWidth('B', ps);
+  const rx = rightX + dx;
+  shopDrawStrAligned(fb, 'B', rx, baseline, 'R', ps);
+  if (poor) {
+    for (let y = baseline - 14; y <= baseline - 1; y++)
+      for (let x = rx - w; x <= rx - 1; x++)
+        if (((x + y) & 1) === 0) fbClear(fb, x, y);
+    shopCoinHollow(fb, rx - w - 7, baseline - 9);
+  } else {
+    shopCoinFilled(fb, rx - w - 7, baseline - 9);
+  }
+}
+function shopMaxChip(fb, rightX, y0, v) {
+  const label = v.item === SHOP_ITEM_BAIT ? 'FULL' : 'MAX';
+  const w = shopStrWidth('P', label);
+  const W = w + 16;
+  const x0 = rightX + 1 - W;
+  fbFrame(fb, x0, y0, W, 13);
+  shopStar(fb, x0 + 4, y0 + 4);
+  shopDrawStr(fb, 'P', x0 + 12, y0 + 11, label);
+}
+function shopBannerPlain(fb, Y, v) {
+  const buf = 'BOUGHT!  ' + shopBoughtDelta(v);
+  fbBox(fb, 2, Y, 124, 12, false);
+  fbFrame(fb, 2, Y, 124, 12);
+  shopDrawStrAligned(fb, 'S', 64, Y + 9, 'C', buf);
+}
+function shopBannerStamp(fb, Y, v) {
+  const delta = shopBoughtDelta(v);
+  fbBox(fb, 2, Y, 124, 14, false);
+  fbFrame(fb, 2, Y, 124, 14);
+  const wd = shopStrWidth('S', delta);
+  const sw = 56;
+  const total = sw + 6 + wd;
+  const start = 64 - Math.floor(total / 2);
+  drawStamp(fb, start + 1, Y + 2, 'BOUGHT!', 2, 1);
+  shopDrawStr(fb, 'S', start + sw + 6, Y + 10, delta);
+}
+function shopBannerDusk(fb, Y, v) {
+  const buf = 'BOUGHT! ' + shopBoughtDelta(v);
+  fbBox(fb, 2, Y, 124, 13, false);
+  fbFrame(fb, 2, Y, 124, 13);
+  fbFrame(fb, 4, Y + 2, 120, 9);
+  shopRivet(fb, 7, Y + 6);
+  shopRivet(fb, 120, Y + 6);
+  const w = stampWidth(buf, 1);
+  drawStamp(fb, 64 - Math.floor(w / 2), Y + 4, buf, 1, 0);
+}
+function shopBannerModal(fb, Y, v) {
+  const buf = 'BOUGHT!  ' + shopBoughtDelta(v);
+  fbBox(fb, 2, Y, 124, 14, false);
+  fbFrame(fb, 2, Y, 124, 14);
+  fbFrame(fb, 4, Y + 2, 120, 10);
+  shopRivet(fb, 7, Y + 7);
+  shopRivet(fb, 120, Y + 7);
+  shopDrawStrAligned(fb, 'S', 64, Y + 11, 'C', buf);
+}
+function shopTierTrack(fb, v, x0, y) {
+  const cells = v.item === SHOP_ITEM_BAIT ? 5 : 3;
+  const owned = v.item === SHOP_ITEM_ROD ? v.rod : v.item === SHOP_ITEM_LINE ? v.line : v.bait;
+  const maxed = shopMaxed(v);
+  for (let i = 0; i < cells; i++) {
+    const cx = x0 + i * 7;
+    if (i < owned) fbBox(fb, cx, y, 5, 5, true);
+    else if (!maxed && (v.item === SHOP_ITEM_BAIT || i === owned)) {
+      for (let yy = 0; yy < 5; yy++) for (let xx = 0; xx < 5; xx++) if (((xx + yy) & 1) === 0) fbSet(fb, cx + xx, y + yy, true);
+    } else fbFrame(fb, cx, y, 5, 5);
+  }
+}
+function shopDescLine(fb, v, baseline) {
+  shopDrawStrAligned(fb, 'S', 64, baseline, 'C', shopDesc(v));
+}
+function shopHeroExtras(fb, v, px, py) {
+  if (v.item === SHOP_ITEM_ROD && v.rod === 3) {
+    const phase = Math.floor(v.now / 400) & 1;
+    fbBox(fb, px + 26, py + 8, 2, 2, phase !== 0);
+    fbBox(fb, px + 20, py + 12, 2, 2, phase !== 0);
+  }
+  if (v.item === SHOP_ITEM_BAIT) {
+    for (let i = 0; i < 5; i++) {
+      const x = px + 4 + i * 5, y = py + 21;
+      if (i < v.bait) fbBox(fb, x, y, 4, 4, true); else fbFrame(fb, x, y, 4, 4);
+    }
+  }
+}
+
+function drawShopA(fb, v) {
+  shopStatus(fb, v);
+  shopSprContour2(fb, shopSpriteName(v), 48, 10);
+  shopHeroExtras(fb, v, 48, 10);
+  shopChevrons(fb, v, 5, 123, 33);
+  shopDrawStr(fb, 'P', 4, 20, shopItemName(v));
+  shopTierTrack(fb, v, 5, 35);
+  if (shopMaxed(v)) shopMaxChip(fb, 124, 11, v); else shopPriceGroup(fb, 124, 25, v);
+  if ((v.feed | 0) === SHOP_FEED_BOUGHT && (v.feed_ms | 0) < SHOP_BOUGHT_MS) shopBannerStamp(fb, 45, v);
+  else shopDescLine(fb, v, 55);
+}
+function drawShopB(fb, v) {
+  shopStatus(fb, v);
+  const tier = shopTier(v);
+  let r = tier === 1 ? 12 : tier === 2 ? 15 : 18;
+  if (tier === 3) r += Math.floor(v.now / 200) & 1;
+  shopSpotlight(fb, 64, 26, r, 10, 41);
+  shopSpr2x(fb, shopSpriteName(v), 48, 10);
+  shopHeroExtras(fb, v, 48, 10);
+  shopChevrons(fb, v, 5, 123, 33);
+  shopDrawStr(fb, 'P', 4, 20, shopItemName(v));
+  shopTierTrack(fb, v, 5, 35);
+  if (shopMaxed(v)) shopMaxChip(fb, 124, 11, v); else shopPriceGroup(fb, 124, 25, v);
+  if ((v.feed | 0) === SHOP_FEED_BOUGHT && (v.feed_ms | 0) < SHOP_BOUGHT_MS) shopBannerDusk(fb, 45, v);
+  else shopDescLine(fb, v, 55);
+}
+function drawShopC(fb, v) {
+  shopStatus(fb, v);
+  const maxed = shopMaxed(v);
+  const poor = !maxed && v.coins < shopPrice(v);
+  fbFrame(fb, 44, 9, 38, 38);
+  if (maxed) {
+    fbFrame(fb, 46, 11, 34, 34);
+    shopRivet(fb, 45, 10); shopRivet(fb, 80, 10);
+    shopRivet(fb, 45, 45); shopRivet(fb, 80, 45);
+  } else if (poor) {
+    fbBox(fb, 42, 7, 7, 1, true); fbBox(fb, 42, 7, 1, 7, true);
+    fbBox(fb, 77, 7, 7, 1, true); fbBox(fb, 83, 7, 1, 7, true);
+    fbBox(fb, 42, 48, 7, 1, true); fbBox(fb, 42, 42, 1, 7, true);
+    fbBox(fb, 77, 48, 7, 1, true); fbBox(fb, 83, 42, 1, 7, true);
+  }
+  shopSpr2x(fb, shopSpriteName(v), 47, 12);
+  shopHeroExtras(fb, v, 47, 12);
+  shopChevrons(fb, v, 5, 123, 33);
+  if (maxed) shopMaxChip(fb, 124, 11, v); else shopPriceGroup(fb, 124, 25, v);
+  if ((v.feed | 0) === SHOP_FEED_BOUGHT && (v.feed_ms | 0) < SHOP_BOUGHT_MS) shopBannerPlain(fb, 50, v);
+  else {
+    const name = shopItemName(v);
+    const W = shopStrWidth('P', name) + 10;
+    const x0 = 64 - Math.floor(W / 2);
+    fbFrame(fb, x0, 50, W, 12);
+    shopDrawStr(fb, 'P', x0 + 5, 60, name);
+  }
+}
+function drawShopD(fb, v) {
+  shopStatus(fb, v);
+  fbFrame(fb, 12, 10, 104, 38);
+  shopChevrons(fb, v, 3, 124, 33);
+  const feed = v.feed | 0, feedMs = v.feed_ms | 0;
+  const flash = (feed === SHOP_FEED_BOUGHT && feedMs < SHOP_FLASH_MS);
+  if (flash) {
+    fbBox(fb, 16, 12, 36, 34, true);
+    shopSprNegative(fb, shopSpriteName(v), 18, 13);
+  } else {
+    const phase = Math.floor(v.now / 100) % 4;
+    for (let y = 12; y <= 45; y++) for (let x = 16; x <= 51; x++)
+      if (((x + y - phase + 1024) & 3) === 0) fbDot(fb, x, y);
+    shopSpr2x(fb, shopSpriteName(v), 18, 13);
+    shopHeroExtras(fb, v, 18, 13);
+  }
+  shopDrawStr(fb, 'P', 58, 21, shopItemName(v));
+  shopTierTrack(fb, v, 58, 23);
+  if (shopMaxed(v)) shopMaxChip(fb, 113, 28, v); else shopPriceGroup(fb, 113, 40, v);
+  if (feed === SHOP_FEED_BOUGHT && feedMs < SHOP_BOUGHT_MS) shopBannerModal(fb, 48, v);
+  else shopDescLine(fb, v, 56);
+}
+function drawShopOption(fb, v, opt) {
+  fb.fill(0);
+  if (opt === 0) drawShopA(fb, v);
+  else if (opt === 1) drawShopB(fb, v);
+  else if (opt === 2) drawShopC(fb, v);
+  else drawShopD(fb, v);
+}
+
+
+(function () {
+  'use strict';
+
+  var PALETTES = {
+    day:   { paper: [251, 251, 247], ink: [14, 15, 12] },
+    amber: { paper: [254, 138, 44],  ink: [26, 14, 4] }
+  };
+  var palette = 'day';
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  function decodeB64(b64) {
+    var bin = atob(b64), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  var frameCache = {};
+  function frameBytes(name) {
+    if (!frameCache[name]) frameCache[name] = decodeB64(FRAMES[name]);
+    return frameCache[name];
+  }
+  function paintPacked(canvas, bytes) {
+    var ctx = canvas.getContext('2d');
+    var img = ctx.createImageData(128, 64);
+    var d = img.data, pal = PALETTES[palette];
+    for (var y = 0; y < 64; y++) {
+      for (var x = 0; x < 128; x++) {
+        var on = (bytes[y * 16 + (x >> 3)] >> (7 - (x & 7))) & 1;
+        var c = on ? pal.ink : pal.paper;
+        var k = (y * 128 + x) * 4;
+        d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function paintSprite(canvas, key, scale) {
+    var s = SHOP_SPRITES[key];
+    var W = 16 * scale, H = 16 * scale;
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+    var img = ctx.createImageData(W, H);
+    var d = img.data, pal = PALETTES[palette];
+    for (var y = 0; y < H; y++) {
+      for (var x = 0; x < W; x++) {
+        var nx = Math.floor(x / scale), ny = Math.floor(y / scale);
+        var ink = !!(s.ink[ny] & (1 << nx));
+        var c = ink ? pal.ink : pal.paper;
+        var k = (y * W + x) * 4;
+        d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function el(tag, cls, html) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function frameCanvas(name, label) {
+    var cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 64; cv.className = 'frame-canvas'; cv.dataset.frame = name;
+    cv.setAttribute('aria-label', label);
+    return cv;
+  }
+  function frameFigure(name, caption) {
+    var f = el('figure');
+    f.appendChild(frameCanvas(name, caption.replace(/&middot;/g, '-')));
+    f.appendChild(el('figcaption', null, caption));
+    return f;
+  }
+
+  // ------------------------------------------------------------------ options
+  var OPTIONS = [
+    { id: 'A', name: 'Outlined cover', short: 'outline', rec: true,
+      frame: 'A_buyable',
+      thesis: 'The sprite gains an inked 2-px contour around its silhouette and the spotlight is dropped; the brand-new BOUGHT stamp is set in the 3&times;5 pixel font at scale 2.',
+      tech: ['3-level outlined sprite', '2-px ink contour', '3&times;5 outlined stamp &times;2', '50% checker tier cells', '2-frame glint', '400 ms chevrons'],
+      geo: 'sprite (48,10) + 2 px contour &middot; desc baseline 55 &middot; 14-row stamp banner y 45..58',
+      words: '7 / 8',
+      note: 'Direct answer to the outline idea: same poster layout, no dither, the item gets a bold contour; banner uses the Duskwick 3&times;5 font at scale 2.',
+      stateNote: 'contour holds through every state; poor adds the ghost price, maxed adds the framed chip.' },
+    { id: 'B', name: 'Spotlight poster', short: 'spotlight', rec: false,
+      frame: 'B_buyable',
+      thesis: 'The current direction: a radial 4&times;4-Bayer spotlight whose radius follows the tier, plus Duskwick&rsquo;s framed banner strip with inner frame, rivets and a 3&times;5 caption.',
+      tech: ['radial 4&times;4 Bayer halo', 'r 12/15/18 + 200 ms flicker', 'framed banner strip', 'inner frame inset 2 + rivets', '3&times;5 caption &times;1', '50% checker tier cells'],
+      geo: 'spotlight centre (64,26), rows 10..41 &middot; desc baseline 55 &middot; 13-row banner y 45..57',
+      words: '7 / 8',
+      note: 'The most alive hero: the halo grows with the tier and flickers at max. The scale-1 banner caption is the smallest text on the sheet.',
+      stateNote: 'spotlight radius carries the tier; poor keeps the halo and ghosts only the price; maxed flickers at r 19.' },
+    { id: 'C', name: 'Frame ladder', short: 'frames', rec: false,
+      frame: 'C_buyable',
+      thesis: 'Flat, dither-free outline only: the hero window changes frame across the states &mdash; 1 px frame when buyable, corner brackets when short, double frame with rivet dots when maxed &mdash; and the name sits in an outlined label.',
+      tech: ['1 px window frame', '7 px corner brackets', 'double frame inset 2 + rivets', 'outlined name label', '3-level outlined sprite', 'no dither'],
+      geo: 'window (44,9,38,38) &middot; sprite (47,12) &middot; label y 50..61 &middot; 12-row banner y 50..61',
+      words: '4 / 4',
+      note: 'Quietest option: four words on the buyable frame and no description. The outline grammar itself reports availability and state.',
+      stateNote: 'poor uses corner brackets, maxed uses the double frame + rivets; no description line, so the name label carries identity.' },
+    { id: 'D', name: 'Hatched card', short: 'hatch', rec: false,
+      frame: 'D_buyable',
+      thesis: 'One outlined card holds the whole upgrade: sprite over a creeping diagonal hatch, name, tier track and price. Bought adds a double-frame modal banner and a 100 ms inverted flash over the pane.',
+      tech: ['outlined 104&times;38 card', 'creeping hatch (25%, 100 ms)', 'inverted flash 100 ms', 'double-frame modal banner + rivets', '50% checker tier cells', '2-frame glint'],
+      geo: 'card (12,10,104,38) &middot; pane (16,12,36,34) &middot; sprite (18,13) &middot; 14-row banner y 48..61',
+      words: '7 / 8',
+      note: 'Most Duskwick technique in one frame (hatch, modal frame, inverted flash, rivets) and the clearest &ldquo;selected upgrade&rdquo; object; the moving hatch is the one ambient risk on FSTN.',
+      stateNote: 'hatch keeps creeping in every state; poor ghosts the price inside the card; maxed swaps it for the chip; bought flashes the pane and opens the modal banner.' }
+  ];
+
+  var COMPARE = [
+    ['A', '2-px ink contour around the 3-level sprite (no spotlight) + 3&times;5 outlined stamp banner.',
+     'Ghost price + hollow coin; framed MAX chip; contour constant.',
+     '7 / 8', 'Sprite (48,10) &middot; contour +2 px &middot; desc b55 &middot; banner y 45..58',
+     '<b>Recommended.</b> Closest to the requested outline, keeps the proven poster layout and all copy, no dither to shimmer.'],
+    ['B', 'Radial 4&times;4 Bayer spotlight r 12/15/18 + 200 ms flicker; Duskwick banner with inner frame, rivets and 3&times;5 caption.',
+     'Spotlight radius follows tier; ghost price; framed chip.',
+     '7 / 8', 'Spotlight (64,26) &middot; sprite (48,10) &middot; desc b55 &middot; banner y 45..57',
+     'The current hero direction. Most atmospheric; busiest ground; scale-1 caption is the legibility risk.'],
+    ['C', 'Flat dither-free frame ladder: 1 px frame &rarr; corner brackets &rarr; double frame + rivets; outlined name label.',
+     'Brackets = short; double frame + rivets = maxed; ghost price.',
+     '4 / 4', 'Window (44,9,38,38) &middot; sprite (47,12) &middot; label / banner y 50..61',
+     'Quietest and most outline-pure; drops the description line, so it relies on the sprite and price alone.'],
+    ['D', 'Outlined card with creeping 25% hatch behind the sprite; inverted 100 ms flash; double-frame modal banner with rivets.',
+     'Ghost price inside card; chip right 113; pane flash on buy.',
+     '7 / 8', 'Card (12,10,104,38) &middot; pane (16,12,36,34) &middot; sprite (18,13) &middot; banner y 48..61',
+     'Most Duskwick vocabulary and the clearest single &ldquo;upgrade card&rdquo;; watch hatch shimmer on the FSTN panel.']
+  ];
+
+  function buildOptions() {
+    var grid = document.getElementById('optGrid');
+    OPTIONS.forEach(function (o) {
+      var card = el('article', 'opt-card' + (o.rec ? ' is-rec' : ''));
+      var head = el('div', 'opt-head');
+      head.appendChild(el('span', 'opt-badge' + (o.rec ? ' rec' : ''), o.id));
+      head.appendChild(el('h3', null, o.name));
+      head.appendChild(el('span', 'sp'));
+      if (o.rec) head.appendChild(el('span', 'rec-badge', 'Recommended'));
+      card.appendChild(head);
+      var cv = frameCanvas(o.frame, 'Option ' + o.id + ' ' + o.name + ' buyable state');
+      card.appendChild(cv);
+      var tech = el('ul', 'tech-list');
+      o.tech.forEach(function (t) { tech.appendChild(el('li', null, t)); });
+      card.appendChild(tech);
+      card.appendChild(el('p', null, o.thesis));
+      card.appendChild(el('div', 'opt-geo', 'Words buy/max ' + o.words + ' &middot; ' + o.geo));
+      var foot = el('div', 'opt-foot');
+      var btn = el('button', 'try-btn', 'Use option ' + o.id + ' in prototype');
+      btn.type = 'button';
+      btn.addEventListener('click', function () { setOption(OPTIONS.indexOf(o)); document.getElementById('prototype').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); });
+      foot.appendChild(btn);
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+    var rec = document.getElementById('recommend');
+    rec.appendChild(el('strong', null, 'Recommendation'));
+    rec.appendChild(el('p', null, '<b>Option A (outlined cover)</b> as the shippable default: it answers the outline request with the least new chrome, keeps the proven poster layout and all seven words of copy, adds the 3&times;5 outlined stamp to the BOUGHT banner, and has no moving dither. <b>Option D</b> is the pick if you want the fullest Duskwick showcase (outlined card + creeping hatch + modal banner + inverted flash); <b>C</b> is the quietest (four words, no description); <b>B</b> keeps the spotlight hero. All four share the same state logic, price treatment and timings, so switching is a renderer swap only.'));
+    var body = document.getElementById('compareBody');
+    COMPARE.forEach(function (r) {
+      var tr = el('tr');
+      tr.appendChild(el('td', null, '<b>' + r[0] + '</b>'));
+      tr.appendChild(el('td', null, r[1]));
+      tr.appendChild(el('td', null, r[2]));
+      tr.appendChild(el('td', null, r[3]));
+      tr.appendChild(el('td', null, r[4]));
+      tr.appendChild(el('td', null, r[5]));
+      body.appendChild(tr);
+    });
+  }
+
+  // ------------------------------------------------------------------ gallery
+  function L(item, rod, line, bait, coins, feed, ms) {
+    return { item: item, rod: rod, line: line, bait: bait, coins: coins, feed: feed || 0, feed_ms: ms || 0 };
+  }
+  var STATES_MAIN = [
+    { suffix: 'buyable', frame: 'buyable', title: 'Buyable', load: L(0, 1, 1, 0, 520, 0, 0),
+      note: 'ROD I &middot; $520. Solid price 120 + filled coin = affordable. Tier track: I owned, II on offer (50% checker), III locked.' },
+    { suffix: 'poor', frame: 'poor', title: 'Poor &middot; short $80', load: L(0, 1, 1, 0, 40, 0, 0),
+      note: 'ROD I &middot; $40. The price digits are a 50% checker ghost and the coin is a hollow ring; no text explains it.' },
+    { suffix: 'denied', frame: 'denied', title: 'Denied', load: L(0, 1, 1, 0, 40, 2, 50),
+      note: 'OK pressed while short: price group shifted &minus;1 px at ms 50, then blinks off at ms 150 and repeats for 400 ms.' },
+    { suffix: 'bought', frame: 'bought', title: 'Just bought', load: L(0, 2, 1, 0, 400, 1, 400),
+      note: 'ROD II bought ($520 &rarr; $400). Hero, name, price and track already updated; the banner names REEL +25/s for 1.2 s.' },
+    { suffix: 'max', frame: 'max', title: 'Maxed', load: L(0, 3, 1, 0, 520, 0, 0),
+      note: 'ROD III &middot; $520. Price swaps for the framed star MAX chip; description switches to current stats.' }
+  ];
+  var STATES_EXTRA = [
+    { frame: 'line3_max', title: 'LINE III &middot; maxed', load: L(1, 1, 3, 0, 520, 0, 0),
+      note: 'Three-wrap spool, star MAX chip, description SNAP 960 MAX LINE.' },
+    { frame: 'bait3', title: 'BAIT 3/5 &middot; buyable', load: L(2, 1, 1, 3, 520, 0, 0),
+      note: 'Open tin, 3 filled pips, 3 owned + 2 checker cells, $30 solid price.' },
+    { frame: 'bait_full', title: 'BAIT 5/5 &middot; full', load: L(2, 1, 1, 5, 520, 0, 0),
+      note: 'Lure heap, 5 filled pips, star FULL chip, description 5 CHARGES READY.' }
+  ];
+  var opt = 0;
+
+  function buildGallery() {
+    var root = document.getElementById('galleryRoot');
+    root.innerHTML = '';
+    var o = OPTIONS[opt];
+    document.getElementById('galOptName').innerHTML = 'Option ' + o.id + ' &middot; ' + o.name + ' &mdash; ' + o.note;
+    var h = el('h3', null, o.id + ' &middot; ' + o.name + ' <small>' + o.geo + '</small>');
+    root.appendChild(h);
+    var grid = el('div', 'grid-frames');
+    STATES_MAIN.forEach(function (st) {
+      grid.appendChild(makeStateCard(o.id + '_' + st.suffix, st.title, st.note, st.load, opt));
+    });
+    root.appendChild(grid);
+    root.appendChild(el('h3', null, 'More items <small>same option, LINE III and BAIT states</small>'));
+    var grid2 = el('div', 'grid-frames');
+    STATES_EXTRA.forEach(function (st) {
+      grid2.appendChild(makeStateCard(o.id + '_' + st.frame, st.title, st.note, st.load, opt));
+    });
+    root.appendChild(grid2);
+    repaintStatic();
+  }
+  function makeStateCard(frame, title, note, load, option) {
+    var card = el('figure', 'frame-card');
+    card.appendChild(frameCanvas(frame, title));
+    var cap = el('figcaption');
+    cap.appendChild(el('strong', null, title));
+    cap.appendChild(el('p', null, note));
+    var btn = el('button', 'try-btn', 'Try in prototype');
+    btn.type = 'button';
+    btn.addEventListener('click', function () {
+      setOption(option, true);
+      loadIntoProto(load);
+    });
+    cap.appendChild(btn);
+    card.appendChild(cap);
+    return card;
+  }
+
+  // ------------------------------------------------------------------ sprites (static)
+  var SPRITE_CARDS = [
+    { key: 'ROD1', art: 'rod1', name: 'Rod I', role: 'Plain stick, grip band and float.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'ROD2', art: 'rod2', name: 'Rod II', role: 'Thicker 3 px blank, 4&times;4 reel with white hub, guide nubs, float.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'ROD3', art: 'rod3', name: 'Rod III', role: 'Dark wood grain, 5&times;5 reel and a lantern on the tip; glint pixels blink 400 ms.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B', '+2 code pixels'] },
+    { key: 'LINE1', art: 'line1', name: 'Line I', role: 'Spool with one wrap.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'LINE2', art: 'line2', name: 'Line II', role: 'Spool with two wraps.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'LINE3', art: 'line3', name: 'Line III', role: 'Spool with three wraps and white glint pixels on the flanges.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'BAIT_EMPTY', art: 'bait_empty', name: 'Bait tin &middot; empty', role: 'Closed-interior tin, 0 charges; the white label band carries the five code-drawn pips.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'BAIT_OPEN', art: 'bait_open', name: 'Bait tin &middot; open', role: 'Open tin with one lure, 1&ndash;4 charges; pips and tier track carry the exact count.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] },
+    { key: 'BAIT_FULL', art: 'bait_full', name: 'Bait tin &middot; full', role: 'Lure heap with glint pixels, 5 charges.', meta: ['14&times;14 native', '16&times;16 outlined', '32&times;32 hero', '64 B'] }
+  ];
+  function buildSprites() {
+    var root = document.getElementById('sprGrid');
+    SPRITE_CARDS.forEach(function (c) {
+      var card = el('article', 'spr-card');
+      var vis = el('div', 'spr-vis');
+      var f2 = el('figure');
+      var c2 = document.createElement('canvas');
+      c2.className = 's2 spr-canvas'; c2.dataset.sprite = c.key; c2.dataset.scale = '2';
+      c2.width = 32; c2.height = 32; c2.setAttribute('aria-label', c.name + ' at 2x');
+      f2.appendChild(c2); f2.appendChild(el('figcaption', null, 'screen 2&times; &middot; 32&times;32'));
+      var f1 = el('figure');
+      var c1 = document.createElement('canvas');
+      c1.className = 's1 spr-canvas'; c1.dataset.sprite = c.key; c1.dataset.scale = '1';
+      c1.width = 16; c1.height = 16; c1.setAttribute('aria-label', c.name + ' at 1x');
+      f1.appendChild(c1); f1.appendChild(el('figcaption', null, '1&times; &middot; 16&times;16'));
+      vis.appendChild(f2); vis.appendChild(f1);
+      card.appendChild(vis);
+      card.appendChild(el('div', 'spr-title', '<strong>' + c.name + '</strong><span>ink + mask 64 B</span>'));
+      card.appendChild(el('p', 'spr-role', c.role));
+      var meta = el('div', 'spr-meta');
+      c.meta.forEach(function (m) { meta.appendChild(el('span', null, m)); });
+      card.appendChild(meta);
+      var det = el('details');
+      det.appendChild(el('summary', null, 'ASCII art &middot; 14&times;14 native'));
+      var pre = el('pre', 'art');
+      pre.textContent = (SPR_ART[c.art] || []).join('\n');
+      det.appendChild(pre);
+      det.appendChild(el('p', 'art-key', '# ink &middot; - opaque white &middot; . clear'));
+      card.appendChild(det);
+      root.appendChild(card);
+    });
+  }
+
+  // ------------------------------------------------------------------ motion strips
+  function buildMotion() {
+    var anim = document.getElementById('animAll');
+    OPTIONS.forEach(function (o) {
+      anim.appendChild(el('h4', null, 'Option ' + o.id + ' &middot; ' + o.name));
+      var row = el('div', 'strip');
+      row.appendChild(frameFigure(o.id + '_max', 't = 0 &middot; chevrons on &middot; glint on' + (o.id === 'B' ? ' &middot; r 18' : '') + (o.id === 'D' ? ' &middot; hatch phase 0' : '')));
+      row.appendChild(frameFigure(o.id + '_anim_t200', 't = 200 &middot; chevrons on' + (o.id === 'B' ? ' &middot; r 19' : '') + (o.id === 'D' ? ' &middot; hatch phase 2' : '')));
+      row.appendChild(frameFigure(o.id + '_anim_t400', 't = 400 &middot; chevrons off &middot; glint off' + (o.id === 'B' ? ' &middot; r 18' : '') + (o.id === 'D' ? ' &middot; hatch phase 0' : '')));
+      row.appendChild(frameFigure(o.id + '_anim_t600', 't = 600 &middot; chevrons off' + (o.id === 'B' ? ' &middot; r 19' : '') + (o.id === 'D' ? ' &middot; hatch phase 2' : '')));
+      anim.appendChild(row);
+    });
+    var den = document.getElementById('deniedStrip');
+    den.appendChild(frameFigure('A_denied', 'ms 50 &middot; ghost price shifted &minus;1 px, hollow coin visible'));
+    den.appendChild(frameFigure('A_denied_b', 'ms 150 &middot; price group blinked off, ghost hidden'));
+    var hatch = document.getElementById('dHatchStrip');
+    hatch.appendChild(frameFigure('D_max', 't = 0 ms &middot; hatch phase 0'));
+    hatch.appendChild(frameFigure('D_hatch_t100', 't = 100 ms &middot; phase 1 &middot; lines creep 1 px'));
+    hatch.appendChild(frameFigure('D_anim_t200', 't = 200 ms &middot; phase 2'));
+    hatch.appendChild(frameFigure('D_hatch_t300', 't = 300 ms &middot; phase 3'));
+    var flash = document.getElementById('dFlashStrip');
+    flash.appendChild(frameFigure('D_bought_flash', '60 ms into BOUGHT &middot; inverted flash: pane ink, sprite ink cells white'));
+    flash.appendChild(frameFigure('D_bought', '400 ms into BOUGHT &middot; normal pane returns, modal banner holds to 1200 ms'));
+    var st = document.getElementById('storyStrip');
+    var steps = [
+      ['dock_shop', '1 &middot; Dock, SHOP tab. OK opens the full-screen shop.'],
+      ['wipe_A', '2 &middot; 120 ms row wipe: top half is option A, 1 px wipe line, bottom half the dock.'],
+      ['A_buyable', '3 &middot; ScreenShop option A: ROD selected, 2-px contour hero. Back hard-cuts to the Dock.']
+    ];
+    steps.forEach(function (s, i) {
+      if (i) st.appendChild(el('span', 'arrow', '&rarr;'));
+      st.appendChild(frameFigure(s[0], s[1]));
+    });
+  }
+
+  // ------------------------------------------------------------------ prototype
+  var S = { mode: 'shop', item: 0, rod: 1, line: 1, bait: 0, coins: 520, feed: 0, feed_ms: 0, feedStart: 0, wipeStart: 0 };
+  var protoFb = makeFb();
+  var protoCanvas = document.getElementById('proto');
+  var deck = document.getElementById('protoDeck');
+  var rafId = null, feedTimer = null, t0 = performance.now();
+
+  function clearFeedback() { S.feed = 0; S.feed_ms = 0; }
+  function nowMs() { return reduceMotion ? 0 : Math.floor(performance.now() - t0); }
+  function nextLabel(v) {
+    if (v.item === 0) return 'ROD ' + SHOP_ROMAN[Math.min(3, v.rod + 1)];
+    if (v.item === 1) return 'LINE ' + SHOP_ROMAN[Math.min(3, v.line + 1)];
+    return 'BAIT 5/5';
+  }
+  function syncFeedback() {
+    if (!S.feed || reduceMotion) return;
+    var elapsed = performance.now() - S.feedStart;
+    if ((S.feed === 1 && elapsed >= 1200) || (S.feed === 2 && elapsed >= 400)) { S.feed = 0; S.feed_ms = 0; updateReadout(); }
+    else S.feed_ms = Math.min(elapsed, 2000);
+  }
+  function viewState() {
+    return { item: S.item, rod: S.rod, line: S.line, bait: S.bait, coins: S.coins, now: nowMs(), feed: S.feed, feed_ms: Math.floor(S.feed_ms) };
+  }
+  function renderProto() {
+    if (S.mode === 'dock') { paintPacked(protoCanvas, frameBytes('dock_shop')); return; }
+    syncFeedback();
+    var v = viewState();
+    drawShopOption(protoFb, v, opt);
+    if (S.mode === 'wipe') {
+      var p = Math.min(1, (performance.now() - S.wipeStart) / 120);
+      if (p >= 1) { S.mode = 'shop'; paintPacked(protoCanvas, protoFb); updateReadout(); return; }
+      var y = Math.floor(p * 64);
+      var dock = frameBytes('dock_shop');
+      var comp = new Uint8Array(1024);
+      for (var yy = 0; yy < 64; yy++) {
+        if (yy < y) comp.set(protoFb.subarray(yy * 16, yy * 16 + 16), yy * 16);
+        else if (yy === y) comp.fill(0xFF, yy * 16, yy * 16 + 16);
+        else comp.set(dock.subarray(yy * 16, yy * 16 + 16), yy * 16);
+      }
+      paintPacked(protoCanvas, comp);
+      return;
+    }
+    paintPacked(protoCanvas, protoFb);
+  }
+  function updateReadout() {
+    var elr = document.getElementById('readout');
+    var o = OPTIONS[opt];
+    var txt;
+    if (S.mode === 'dock') txt = '<b>DOCK</b> &middot; SHOP tab &middot; OK opens option ' + o.id;
+    else if (S.mode === 'wipe') txt = '<b>120 ms row wipe</b> &middot; dock &rarr; option ' + o.id;
+    else {
+      txt = 'Option ' + o.id + ' &middot; <b>' + shopItemName(S) + '</b> &middot; coins $' + S.coins;
+      if (shopMaxed(S)) txt += ' &middot; ' + (S.item === 2 ? 'full' : 'maxed') + ' &middot; ' + (S.item === 2 ? 'FULL' : 'MAX') + ' chip';
+      else {
+        var price = shopPrice(S);
+        if (S.coins >= price) txt += ' &middot; price $' + price + ' solid &middot; <b>OK</b> buys ' + nextLabel(S);
+        else txt += ' &middot; price $' + price + ' ghost &middot; <b>short $' + (price - S.coins) + '</b>';
+      }
+      if (S.feed === 1) txt += ' &middot; bought' + (opt === 3 && Math.floor(S.feed_ms) < 100 ? ' (flash)' : '');
+      if (S.feed === 2) txt += ' &middot; <b>denied</b>';
+    }
+    elr.innerHTML = txt;
+  }
+  function updateOptNote() {
+    var o = OPTIONS[opt];
+    document.getElementById('optNote').innerHTML = '<b>Option ' + o.id + ' &middot; ' + o.name + ':</b> ' + o.thesis + ' <em>' + o.geo + ' &middot; ' + o.words + ' words.</em>';
+    document.querySelectorAll('[data-opt]').forEach(function (b) { b.setAttribute('aria-pressed', parseInt(b.dataset.opt, 10) === opt ? 'true' : 'false'); });
+    document.querySelectorAll('[data-gopt]').forEach(function (b) { b.setAttribute('aria-pressed', parseInt(b.dataset.gopt, 10) === opt ? 'true' : 'false'); });
+  }
+  function setOption(i, skipGallery) {
+    opt = i;
+    updateOptNote();
+    if (!skipGallery) buildGallery();
+    kick();
+  }
+  function kick() {
+    updateReadout();
+    if (reduceMotion) {
+      if (S.mode === 'wipe') S.mode = 'shop';
+      renderProto();
+      if (S.feed) {
+        clearTimeout(feedTimer);
+        feedTimer = setTimeout(function () { S.feed = 0; S.feed_ms = 0; renderProto(); updateReadout(); }, S.feed === 1 ? 1200 : 400);
+      }
+      return;
+    }
+    if (rafId) cancelAnimationFrame(rafId);
+    var step = function () {
+      renderProto();
+      if (S.mode === 'dock' && !S.feed) { rafId = null; return; }
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+  }
+  function act(kind) {
+    if (S.mode === 'wipe') return;
+    if (S.mode === 'dock') {
+      if (kind === 'ok') {
+        clearTimeout(feedTimer);
+        if (reduceMotion) S.mode = 'shop';
+        else { S.mode = 'wipe'; S.wipeStart = performance.now(); }
+        kick();
+      }
+      return;
+    }
+    if (kind === 'left' || kind === 'right') {
+      S.item = (S.item + (kind === 'right' ? 1 : 2)) % 3;
+      clearFeedback();
+    } else if (kind === 'up' || kind === 'down') {
+      var d = kind === 'up' ? 1 : -1;
+      if (S.item === 0) S.rod = ((S.rod - 1 + d + 3) % 3) + 1;
+      else if (S.item === 1) S.line = ((S.line - 1 + d + 3) % 3) + 1;
+      else S.bait = (S.bait + d + 6) % 6;
+      clearFeedback();
+    } else if (kind === 'ok') {
+      var t = performance.now();
+      if (S.feed && !reduceMotion && (t - S.feedStart) < 250) return;
+      if (!shopMaxed(S)) {
+        var price = shopPrice(S);
+        if (S.coins >= price) {
+          S.coins -= price;
+          if (S.item === 0) S.rod = Math.min(3, S.rod + 1);
+          else if (S.item === 1) S.line = Math.min(3, S.line + 1);
+          else S.bait = 5;
+          S.feed = 1;
+        } else S.feed = 2;
+        if (S.feed) {
+          S.feedStart = t;
+          S.feed_ms = reduceMotion ? (S.feed === 1 ? 400 : 100) : 0;
+        }
+      }
+    } else if (kind === 'back') {
+      S.mode = 'dock';
+      clearFeedback();
+      clearTimeout(feedTimer);
+      kick();
+      return;
+    }
+    kick();
+  }
+  function loadIntoProto(load) {
+    if (S.mode === 'wipe') return;
+    S.mode = 'shop';
+    S.item = load.item; S.rod = load.rod; S.line = load.line; S.bait = load.bait; S.coins = load.coins;
+    S.feed = load.feed || 0;
+    S.feed_ms = reduceMotion && S.feed ? (S.feed === 1 ? 400 : 100) : (load.feed_ms || 0);
+    S.feedStart = performance.now() - (load.feed_ms || 0);
+    clearTimeout(feedTimer);
+    kick();
+    document.getElementById('prototype').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  }
+
+  // ------------------------------------------------------------------ wiring
+  function repaintStatic() {
+    document.querySelectorAll('.frame-canvas').forEach(function (cv) { paintPacked(cv, frameBytes(cv.dataset.frame)); });
+    document.querySelectorAll('.spr-canvas').forEach(function (cv) { paintSprite(cv, cv.dataset.sprite, parseInt(cv.dataset.scale, 10)); });
+  }
+  function setPalette(p) {
+    palette = p;
+    document.querySelectorAll('[data-palette]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.palette === p ? 'true' : 'false'); });
+    repaintStatic();
+    kick();
+  }
+  function setZoom(z) {
+    protoCanvas.style.setProperty('--zoom', String(z));
+    document.querySelectorAll('[data-zoom]').forEach(function (b) { b.setAttribute('aria-pressed', parseInt(b.dataset.zoom, 10) === z ? 'true' : 'false'); });
+  }
+
+  buildOptions();
+  buildSprites();
+  buildMotion();
+  buildGallery();
+  updateOptNote();
+  repaintStatic();
+  setZoom(window.innerWidth >= 760 ? 4 : 2);
+
+  document.querySelectorAll('[data-act]').forEach(function (b) {
+    b.addEventListener('click', function () { act(b.dataset.act); });
+  });
+  document.querySelectorAll('[data-coins]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (S.mode === 'wipe') return;
+      if (S.mode === 'dock') S.mode = 'shop';
+      S.coins = parseInt(b.dataset.coins, 10);
+      clearFeedback();
+      kick();
+    });
+  });
+  document.getElementById('resetBtn').addEventListener('click', function () {
+    S.mode = 'shop'; S.item = 0; S.rod = 1; S.line = 1; S.bait = 0; S.coins = 520;
+    clearFeedback(); clearTimeout(feedTimer); kick();
+  });
+  document.querySelectorAll('[data-zoom]').forEach(function (b) {
+    b.addEventListener('click', function () { setZoom(parseInt(b.dataset.zoom, 10)); });
+  });
+  document.querySelectorAll('[data-palette]').forEach(function (b) {
+    b.addEventListener('click', function () { setPalette(b.dataset.palette); });
+  });
+  document.querySelectorAll('[data-opt]').forEach(function (b) {
+    b.addEventListener('click', function () { setOption(parseInt(b.dataset.opt, 10)); });
+  });
+  document.querySelectorAll('[data-gopt]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      setOption(parseInt(b.dataset.gopt, 10), true);
+      buildGallery();
+    });
+  });
+  protoCanvas.addEventListener('click', function () { deck.focus({ preventScroll: true }); });
+  deck.addEventListener('keydown', function (e) {
+    if (e.target && e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) return;
+    var map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'ok', ' ': 'ok', Backspace: 'back', Escape: 'back' };
+    var k = map[e.key];
+    if (!k) return;
+    e.preventDefault();
+    act(k);
+  });
+
+  var themeBtn = document.getElementById('themeBtn');
+  var themeOrder = ['auto', 'light', 'dark'];
+  var theme = 'auto';
+  try { theme = localStorage.getItem('pa-shop-theme') || 'auto'; } catch (err) {}
+  if (themeOrder.indexOf(theme) < 0) theme = 'auto';
+  function applyTheme() {
+    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', theme);
+    themeBtn.textContent = 'Theme: ' + theme;
+  }
+  themeBtn.addEventListener('click', function () {
+    theme = themeOrder[(themeOrder.indexOf(theme) + 1) % 3];
+    try { localStorage.setItem('pa-shop-theme', theme); } catch (err) {}
+    applyTheme();
+  });
+  applyTheme();
+
+  kick();
+})();
+
+</script>
+</body>
+</html>

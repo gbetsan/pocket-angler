@@ -27,6 +27,7 @@
 
 #include "canvas_host.h"
 #include "game.h"
+#include "sprites.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -398,6 +399,10 @@ static int run_interactive(Sim* sim, const char* dump_path) {
 }
 
 static int run_headless(Sim* sim, unsigned frames, const char* dump_path) {
+    if(!sprites_self_check()) {
+        fprintf(stderr, "sim: sprite self-check FAILED\n");
+        return 1;
+    }
     canvas_host_init(&sim->canvas);
     reset_app(sim, sim->seed);
 

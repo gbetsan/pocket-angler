@@ -70,7 +70,11 @@ void hook_fish(GameState* state) {
 
     state->fish_index = species;
     state->fish_cm = cm;
-    // Freeze the lure depth the fish took as the fight's starting depth.
+    // Freeze the lure position the fish took as the fight's starting point.
+    int32_t hook_x = (state->lure_x_milli + 500) / MILLI;
+    if(hook_x < 0) hook_x = 0;
+    if(hook_x > 127) hook_x = 127;
+    state->fight_x = hook_x;
     int32_t depth = (state->lure_y_milli + 500) / MILLI;
     if(depth < WATER_Y + 4) depth = WATER_Y + 4;
     if(depth > LURE_Y_MAX) depth = LURE_Y_MAX;
@@ -117,7 +121,10 @@ static void lose_fish(GameState* state, ResultKind kind) {
     state->result_cm = state->fish_cm;
     state->result_coins = 0;
     state->result_new_species = false;
+    state->result_new_best = false;
+    state->result_first_catch = false;
     state->result_perfect = state->cast_perfect;
+    state->result_zone = 0;
     fish_on_escaped(state);
     queue_sfx(state, kind == ResultSnap ? GameSfxSnap : GameSfxEscape);
     finish_cast(state);
@@ -131,7 +138,9 @@ static void land_fish(GameState* state) {
     value = (value * (state->cast_perfect ? 11u : 10u)) / 10u;
 
     uint32_t bit = 1u << state->fish_index;
+    bool first_catch = state->save.total_catches == 0;
     bool new_species = (state->save.seen_mask & bit) == 0;
+    uint16_t prev_best = state->save.species_best_cm[state->fish_index];
     state->save.seen_mask |= bit;
     if(cm > state->save.species_best_cm[state->fish_index]) {
         state->save.species_best_cm[state->fish_index] = cm;
@@ -142,6 +151,7 @@ static void land_fish(GameState* state) {
 
     state->save.coins += value;
     state->save.total_catches++;
+    state->save.species_caught[state->fish_index]++;
     state->save_dirty = true;
 
     uint32_t score = value;
@@ -160,7 +170,11 @@ static void land_fish(GameState* state) {
     state->result_cm = cm;
     state->result_coins = value;
     state->result_new_species = new_species;
+    state->result_new_best = !new_species && cm > prev_best;
+    state->result_first_catch = first_catch;
     state->result_perfect = state->cast_perfect;
+    state->result_zone =
+        state->bite_fish < MAX_FISH ? state->fish[state->bite_fish].zone : 0;
 
     // The caught fish leaves the tank; a fresh one is already swimming in
     // from an edge to take its place.

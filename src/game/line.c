@@ -13,40 +13,6 @@
 #define FIGHT_SLACK_PX 7 // sag (px) at zero tension; 0 when the line is loaded
 #define LINE_ITERATIONS 16 // constraint relaxation passes per step
 
-// Exact integer square root. The common rope case fits in 32 bits (a segment
-// is at most ~135 px = 135000 milli-units), so keep that path in 32-bit math
-// and seed Newton's method from the bit length. Cortex-M4 has hardware 32-bit
-// divide, so three Newton steps + an exact correction beat the 16-pass
-// bit-by-bit loop; the result is still floor(sqrt(n)) bit-for-bit.
-static uint32_t isqrt_u32(uint32_t n) {
-    if(n == 0) return 0;
-    uint32_t b = 31u - (uint32_t)__builtin_clz(n);
-    uint32_t r = 1u << ((b + 2u) >> 1);
-    r = (r + n / r) >> 1;
-    r = (r + n / r) >> 1;
-    r = (r + n / r) >> 1;
-    // Starting from r >= sqrt(n), integer Newton stays at or above the floor,
-    // so only downward correction is ever needed.
-    while((uint64_t)r * r > n) r--;
-    return r;
-}
-
-static uint32_t isqrt_u64(uint64_t n) {
-    if(n <= 0xFFFFFFFFull) return isqrt_u32((uint32_t)n);
-    uint64_t res = 0;
-    uint64_t bit = 1ull << ((63u - (uint32_t)__builtin_clzll(n)) & ~1u);
-    while(bit != 0) {
-        if(n >= res + bit) {
-            n -= res + bit;
-            res = (res >> 1) + bit;
-        } else {
-            res >>= 1;
-        }
-        bit >>= 2;
-    }
-    return (uint32_t)res;
-}
-
 static int32_t clamp_i(int32_t v, int32_t lo, int32_t hi) {
     if(v < lo) return lo;
     if(v > hi) return hi;
@@ -66,19 +32,25 @@ static void line_targets(
     *ay = ROD_TIP_Y * MILLI;
     if(state->screen == ScreenFight) {
         int32_t d = game_distance(state);
-        int32_t cx = ROD_TIP_X + ((state->float_x - ROD_TIP_X) * d) / 1000;
+        int32_t cx = ROD_TIP_X + ((state->fight_x - ROD_TIP_X) * d) / 1000;
         int32_t cy = WATER_Y + ((state->lure_depth_y - WATER_Y) * d) / 1000;
         *bx = cx * MILLI;
         *by = cy * MILLI;
         *slack = (1000 - game_tension(state)) * FIGHT_SLACK_PX;
-    } else if(state->screen == ScreenRetrieve) {
-        *bx = state->ret_x_milli;
-        *by = state->lure_y_milli;
-        *slack = WAIT_SLACK_MILLI;
     } else {
         *bx = state->lure_x_milli;
         *by = state->lure_y_milli;
-        *slack = WAIT_SLACK_MILLI;
+        if(state->lure_wet) {
+            // Fixed line length out: whatever the taut line does not cover is
+            // side/water slack that sags (never negative).
+            int64_t dx = (int64_t)*bx - *ax;
+            int64_t dy = (int64_t)*by - *ay;
+            int32_t dist = (int32_t)isqrt_u64((uint64_t)(dx * dx + dy * dy));
+            int32_t spare = state->lure_line_len_milli - dist;
+            *slack = spare > 0 ? spare : 0;
+        } else {
+            *slack = WAIT_SLACK_MILLI;
+        }
     }
 }
 

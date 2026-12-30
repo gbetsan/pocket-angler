@@ -31,5 +31,7 @@
   ufbt's source glob is not recursive. `emu/Makefile` globs `*.c` and `*/*.c`
   under `GAME_DIR` and adds `-I$(GAME_INC)/game -I$(GAME_INC)/render`.
 - Stay inside the files needed for the task; don't rework unrelated screens.
-- Keep the 128x64 1-bit layout: no bottom hint bar; status line rows 0..6,
-  waterline rows 18.., water column to row 57, seabed 58..63, HUD panel 52..63.
+- Keep the 128x64 1-bit layout: no bottom hint bar and no on-screen
+  button-instruction text (`OK:...`, `BACK:...`, `KEY:VERB`) - controls are
+  self-explanatory; status line rows 0..6, waterline rows 18.., water column to
+  row 57, seabed 58..63, HUD panel 52..63.

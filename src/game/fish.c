@@ -132,7 +132,7 @@ void fish_cancel_focus(GameState* state) {
 
 static void fish_go_leaving(GameState* state, Fish* f, int32_t timer_ms) {
     f->state = FishLeaving;
-    f->dir = (f->x_milli >= state->float_x * MILLI) ? 1 : -1; // flee away from the lure
+    f->dir = (f->x_milli >= state->lure_x_milli) ? 1 : -1; // flee away from the lure
     f->timer_ms = timer_ms;
     f->nibbles_left = -1;
     f->cooldown_ms = FISH_LEAVE_COOLDOWN_MS;
@@ -233,18 +233,12 @@ static uint8_t lure_zone_bits(int32_t lx, int32_t ly) {
     return bits;
 }
 
-// Can this fish start paying attention to a lure at (lx, ly)?  zone_bits is
-// the habitat mask at the lure, computed once per step instead of per fish.
-static bool fish_can_notice(
-    const GameState* state,
-    const Fish* f,
-    int32_t lx,
-    int32_t ly,
-    uint8_t zone_bits) {
+// Can this fish start paying attention to a lure at (lx, ly)?
+static bool fish_can_notice(const GameState* state, const Fish* f, int32_t lx, int32_t ly) {
     const SpeciesInfo* sp = &SPECIES[f->species];
     if(state->easy_first && sp->rarity != RarityCommon) return false;
     if(sp->rarity == RarityLegendary && !state->cast_perfect) return false;
-    if(!state->easy_first && !(sp->zone_mask & zone_bits)) return false;
+    if(!state->easy_first && !(sp->zone_mask & lure_zone_bits(lx, ly))) return false;
     int32_t cx = (f->x_milli + 500) / MILLI;
     int32_t cy = (f->y_milli + 500) / MILLI;
     return abs_i(cx - lx) <= FISH_NOTICE_DX && abs_i(cy - ly) <= FISH_NOTICE_DY;
@@ -252,12 +246,12 @@ static bool fish_can_notice(
 
 // Once a fish is interested, it keeps coming as long as the lure stays in a
 // habitat it likes (and the water is quiet).
-static bool fish_keeps_interest(const GameState* state, const Fish* f, uint8_t zone_bits) {
+static bool fish_keeps_interest(const GameState* state, const Fish* f, int32_t lx, int32_t ly) {
     if(state->quiet_ms > 0) return false;
     const SpeciesInfo* sp = &SPECIES[f->species];
     if(sp->rarity == RarityLegendary && !state->cast_perfect) return false;
     if(state->easy_first && sp->rarity != RarityCommon) return false;
-    if(!state->easy_first && !(sp->zone_mask & zone_bits)) return false;
+    if(!state->easy_first && !(sp->zone_mask & lure_zone_bits(lx, ly))) return false;
     return true;
 }
 
@@ -275,27 +269,18 @@ static void fish_cruise_step(GameState* state, Fish* f, int32_t dt) {
 
 void fish_update(GameState* state, int32_t dt) {
     bool waiting = state->screen == ScreenWait;
+    int32_t lure_x = (state->lure_x_milli + 500) / MILLI;
+    int32_t lure_y = (state->lure_y_milli + 500) / MILLI;
+    bool lure_ready = waiting && state->lure_age_ms >= CAST_FLIGHT_MS && !state->biting &&
+                      state->quiet_ms <= 0;
     bool lure_in_water = waiting && state->lure_age_ms >= CAST_FLIGHT_MS;
-    int32_t lure_x = state->float_x;
-    // lure_y and the habitat mask are only meaningful once the lure is in the
-    // water (ScreenWait after the cast arc); on every other screen they are
-    // unused, so skip the rounding division and habitat checks entirely.
-    int32_t lure_y = 0;
-    uint8_t zone_bits = 0;
-    if(lure_in_water) {
-        lure_y = (state->lure_y_milli + 500) / MILLI;
-        zone_bits = lure_zone_bits(lure_x, lure_y);
-    }
-    bool lure_ready = lure_in_water && !state->biting && state->quiet_ms <= 0;
 
     bool has_focus = false;
-    if(lure_ready) {
-        for(uint8_t i = 0; i < MAX_FISH; i++) {
-            const Fish* f = &state->fish[i];
-            if(f->active && fish_is_focus(f)) {
-                has_focus = true;
-                break;
-            }
+    for(uint8_t i = 0; i < MAX_FISH; i++) {
+        const Fish* f = &state->fish[i];
+        if(f->active && fish_is_focus(f)) {
+            has_focus = true;
+            break;
         }
     }
 
@@ -308,7 +293,7 @@ void fish_update(GameState* state, int32_t dt) {
         case FishCruise:
             fish_cruise_step(state, f, dt);
             if(lure_ready && !has_focus && f->cooldown_ms <= 0 &&
-               fish_can_notice(state, f, lure_x, lure_y, zone_bits)) {
+               fish_can_notice(state, f, lure_x, lure_y)) {
                 f->state = FishInterested;
                 int32_t ms = 500 + (int32_t)(rng_next(state) % 250u);
                 if(state->save.bait_charges > 0) ms -= 150;
@@ -322,7 +307,7 @@ void fish_update(GameState* state, int32_t dt) {
             break;
 
         case FishInterested:
-            if(!lure_in_water || !fish_keeps_interest(state, f, zone_bits)) {
+            if(!lure_in_water || !fish_keeps_interest(state, f, lure_x, lure_y)) {
                 fish_abort_focus(state, f, false);
                 break;
             }
@@ -336,7 +321,7 @@ void fish_update(GameState* state, int32_t dt) {
             break;
 
         case FishApproach: {
-            if(!lure_in_water || !fish_keeps_interest(state, f, zone_bits)) {
+            if(!lure_in_water || !fish_keeps_interest(state, f, lure_x, lure_y)) {
                 fish_abort_focus(state, f, false);
                 break;
             }
@@ -355,7 +340,7 @@ void fish_update(GameState* state, int32_t dt) {
         }
 
         case FishHover: {
-            if(!lure_in_water || !fish_keeps_interest(state, f, zone_bits)) {
+            if(!lure_in_water || !fish_keeps_interest(state, f, lure_x, lure_y)) {
                 fish_abort_focus(state, f, false);
                 break;
             }

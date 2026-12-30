@@ -4,17 +4,19 @@ A tiny fishing game for the **Flipper Zero** (128×64, 1-bit), inspired by *Cast
 
 You sit in a boat on the surface and watch a transparent water column: a real
 population of fish swims underneath at different depths. You cast a lure, watch
-it fly out and sink, present it where a fish's habitat is — paying out line
-(**Down**) lets it sink deeper — wait for one of the swimming fish to notice it,
-approach, nibble and bite, strike on the bite, then fight the fish in (hold
-**OK** to reel, let go when it thrashes) managing line tension so the line
-neither snaps nor goes slack. When the line snaps or the hook pops out the lure
-is still out, so it has to be reeled all the way back to the rod before you can
-cast again; landing a fish brings the lure back with it and resets the rod for
-the next cast.
+it fly out, splash in and swing down toward the boat on its fixed length of
+line under gravity, present it where a fish's habitat is — releasing line
+(**Down**) spools more out so it drops deeper — wait for one of the swimming
+fish to notice it, approach, nibble and bite, strike on the bite, then fight
+the fish in (hold **OK** to reel, let go when it thrashes) managing line
+tension so the line neither snaps nor goes slack. When the line snaps or the
+hook pops out the lure is still out, so it has to be reeled all the way back
+to the rod before you can cast again; landing a fish brings the lure back with
+it and resets the rod for the next cast.
 
 ```
-  rows  0..6   status line (CAST n/6, COINS)
+  rows  0..6   play top bar (trip pager, cast meter / bait and reel pips,
+               star badge, coin glyph + count)
   rows  7..17  sky + boat on the waterline
   rows 19..57  transparent water column, fish swimming underneath
   rows 58..63  seabed
@@ -35,19 +37,29 @@ the next cast.
    species, size, depth band and swimming direction. They swim in from the
    screen edges, cruise their habitat depth, and leave off the other edge
    (nothing spawns at the lure). The lure is a little simulated weight: it
-   leaves the rod tip on a ballistic arc, drops into the water with a splash
-   and sinks under gravity to its cast depth. Holding **Down** releases the
-   line so the weight free-spools and drops quickly (accelerating) deeper,
-   stopping where you let go, shifting it into the next habitat (near → mid →
-   far) up to just above the seabed. The fishing line itself is a rope
-   simulation: it trails behind the flying lure, sags when slack, pays out as
-   the lure drops, whips around as the lure / fish moves and pulls straight
-   under tension. Where it is presented matters: the water column has three
-   overlapping habitat boxes — **near/shallow** (close to the boat, e.g.
-   MINNOW/PERCH), **mid-depth** (PERCH/BREAM/PIKE) and **far/deep**
-   (PIKE/CATFISH/GOLDEN CARP). A cast lands in its zone's box; holding
-   **Down** releases line so the lure sinks deeper, shifting it into the next
-   habitat (near → mid → far) up to just above the seabed. Only a fish whose
+   leaves the rod tip on a ballistic arc and drops into the water with a
+   splash. The cast lays out a fixed length of line (the straight rod-tip to
+   landing distance); once in the water the lure hangs on that line (the
+   length stays the same until you reel or release line) — gravity swings it
+   down and toward the boat along a circular arc (its horizontal position
+   moves toward the rod tip as it sinks) until it hangs below the boat or
+   reaches the seabed. Holding
+   **Down** releases the line: more line spools out so the lure free-spools
+   deeper under gravity (accelerating, up to 36 px/s), stopping where you let
+   go, shifting it into the next habitat (near → mid → far) up to just above
+   the seabed. The fishing line itself is a rope simulation: it trails behind
+   the flying lure, is taut at exactly the spooled length while the lure
+   swings, sags when there is slack (e.g. after the lure bottoms out), whips
+   around as the lure / fish moves and pulls straight under tension. Holding
+   **OK** reels in: the line shortens continuously and the lure is pulled back
+   toward the boat on the same rope/line physics (letting go just stops
+   reeling; the lure keeps hanging and swinging on the shorter line), and the
+   cast only resets once the line is fully reeled in to the rod tip. Where it
+   is presented matters: the water column has three habitat boxes —
+   **near/shallow** (close to the boat, e.g. MINNOW/PERCH), **mid-depth**
+   (PERCH/BREAM/PIKE) and **far/deep** (PIKE/CATFISH/GOLDEN CARP) — shaped
+   so a sweet-spot near cast settles in the near box, a mid cast swings into
+   the mid box and a far cast bottoms out in the far box. Only a fish whose
    habitat contains the lure and that is swimming close by (within ~60 px
    horizontally / 16 px vertically) becomes interested: it turns, swims over
    (26 px/s — no teleporting), settles beside the lure, nibbles 0–2 times and
@@ -73,15 +85,15 @@ the next cast.
    at the boat with the lure, so pressing **OK** on a catch result resets the
    cast immediately: the rod is ready for the next cast (or the trip summary
    if that was the sixth cast). On a snap or slack result the lure is still out
-   and pressing **OK** starts the **REEL IN** phase: you must hold **OK** to
-   reel it all the way back to the rod tip before the next cast can start (the
-   status line reads `REEL IN` while the lure rises along the line). Holding
-   **Down** during retrieval releases the line again: the lure sinks back into
-   the water and you return to fishing the same cast. Pressing **OK** during
-   the wait with no fish on the lure reels in early in the same way — the cast
-   was already spent as it left the rod. A trip is 6 casts; the summary
-   appears once the last cast is resolved (after the retrieve if the lure was
-   still out). Back on the summary goes to dock.
+   and pressing **OK** starts the **REEL IN** phase: hold **OK** to shorten
+   the line and pull the lure back to the rod tip; the physics never resets
+   (letting go leaves the lure hanging on the shorter line). Holding **Down**
+   releases the line again: the line runs back out under gravity and you
+   return to fishing the same cast. Pressing **OK** during the wait with no
+   fish on the lure reels in early in the same way — the cast was already
+   spent as it left the rod. A trip is 6 casts; the summary appears once the
+   last cast is resolved (after the retrieve if the lure was still out). Back
+   on the summary goes to dock.
 6. **Dock / Shop** — coins buy Rod (reel speed, strike window), Line (snap
    threshold) and Bait (5 charges: faster bites, +1 luck).
 
@@ -114,22 +126,27 @@ src/
     fish.c          the swimming fish population and species rolls
     fight.c         hooking, tension fight, landing / losing a fish
     util.c          rng, sound cue latch, integer helpers
-    save.c          save format (68 bytes: 'PANG', version, generation, CRC16)
+    save.c          save v2 (catch counts, A/B slots, generation, CRC16)
   render/           pure drawing (Canvas + GameState only)
     render.h        layout constants + shared draw-helper declarations
     render.c        game_draw entry point (clears canvas, dispatches screens)
-    scene.c         background: cloud, water column, seabed
-    entities.c      boat/rod poses, lure, ripple, badge, line rope, fish
-                    sprites + population
-    hud.c           status line and tension gauge
+    scene.c         play top bar, boat/rod poses, water, seabed, lure, ripple,
+                    bite badge, fish sprites + population, line rope, gauge
     play.c          cast, wait, retrieve and fight screens
-    menus.c         title, mode select, result, summary, pause
-    dock.c          dock screen (cast/shop/log tabs)
-    sprites.h       12x5 fish bitmaps (left- and right-facing) - generated
+    menus.c         title, mode select, dock (cast/shop/log), result, summary,
+                    pause
+    shop.c          full-screen shop
+    fx.c / fx.h     shared menu/shop drawing kit (icons, frames, text helpers)
+    bar_art.h       play-bar outlined 7x7 icons + 3x5 coin font subset
+    shop_sprites.h  shop / menu sprite descriptors - generated
+    sprites.h       3-level sprite descriptors + fish lookup tables - generated
+    sprites.c       packed ink/mask sprite data + self-check - generated
 tools/              test harnesses, device mocks, perf/equivalence checks and
-                    gen_sprites.py (see "Tools & test harnesses")
+                    sprite generators (see "Tools & test harnesses")
 emu/                host simulator + browser hot-reload dev loop (dev only)
 docs/               research notes (see below)
+docs/ui-research/01-sprites/  per-species/size fish frame art + manifest
+
 ```
 
 The pure game/render modules (`src/game/*.c`, `src/render/*.c`) have no Flipper
@@ -146,7 +163,7 @@ make dev      # build + run the browser emulator at http://127.0.0.1:5173/
 make smoke    # headless emulator smoke test (60 frames, writes emu/build/smoke.pbm)
 make build    # ufbt build -> dist/pocket_angler.fap
 make launch   # ufbt launch onto a connected Flipper
-make sprites  # regenerate src/render/sprites.h
+make sprites  # regenerate src/render/sprites.{h,c} and shop_sprites.h
 ```
 
 The emulator (see `emu/README.md`) compiles `src/` with the system `clang`
@@ -180,7 +197,7 @@ Run these before landing changes on `dev`:
 make -s -C emu clean
 make -s -C emu sim
 make -s -C emu smoke
-# expect "985 ink pixels" and a 1034-byte emu/build/smoke.pbm
+# expect "1525 ink pixels" (Direction 06 UI) and a 1034-byte emu/build/smoke.pbm
 
 make build        # or .venv/bin/ufbt
 # expect INSTALL dist/pocket_angler.fap and "APPCHK ... Target: 7, API: 88.2";

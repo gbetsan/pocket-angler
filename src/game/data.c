@@ -5,9 +5,9 @@
 
 // Mode selector entries (only the first one is playable for now).
 const ModeInfo MODES[] = {
-    {"OPEN WATER", "CAST SINK STRIKE REEL", true},
-    {"DEEP SEA", "COMING SOON", false},
-    {"RIVER", "COMING SOON", false},
+    {"OPEN WATER", 1, true},
+    {"DEEP SEA", 3, false},
+    {"RIVER", 2, false},
 };
 #define MODE_COUNT ((uint8_t)(sizeof(MODES) / sizeof(MODES[0])))
 
@@ -35,9 +35,9 @@ const uint32_t RARITY_WEIGHT[RarityCount] = {1000, 340, 110, 12};
 const int32_t SWEET_SPOT[3] = {200, 500, 880};
 
 const Habitat HABITATS[3] = {
-    {40, 70, 22, 36}, // near: shallow, close to the boat (MINNOW, PERCH)
-    {54, 92, 34, 51}, // mid: mid-depth (PERCH, BREAM, PIKE)
-    {74, 122, 39, 51}, // far: deep / out from the boat (PIKE, CATFISH, CARP)
+    {30, 70, 22, 36}, // near: shallow, the swung lure hangs close to the boat (MINNOW, PERCH)
+    {30, 62, 34, 51}, // mid: mid-depth (PERCH, BREAM, PIKE)
+    {63, 122, 39, 51}, // far: deep / out from the boat (PIKE, CATFISH, CARP)
 };
 
 // Depth bands (fish center y, px) that cruising fish of each zone swim in.

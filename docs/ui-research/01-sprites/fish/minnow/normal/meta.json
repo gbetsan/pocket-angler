@@ -1,0 +1,12 @@
+{
+  "sprite": "MINNOW",
+  "species": "minnow",
+  "size": "normal",
+  "w": 11,
+  "h": 5,
+  "rb": 2,
+  "bytes_per_frame": 20,
+  "frames": 2,
+  "frame_set_bytes": 40,
+  "rows_per_frame": 5
+}

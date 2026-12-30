@@ -1,24 +1,25 @@
 // Pocket Angler - layout constants and draw helpers shared by the renderer
-// modules (scene.c, entities.c, hud.c, play.c, menus.c, dock.c).
+// modules (render_scene.c, render_play.c, render_menus.c).
 //
 // Pure drawing declarations: Canvas + GameState only, no furi/storage.
 
 #pragma once
 
 #include "../game/game.h"
+#include "sprites.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
 // Playfield (cross-section, 128x64, no bottom hint bar):
-//   rows 0..6   status line (CAST n/6, COINS)
+//   rows 0..6   play top bar (trip pager, cast meter / bait and reel pips,
+//               star badge, coin glyph + count)
 //   rows 7..17  sky with the boat on the waterline (WATER_Y = 18)
 //   rows 19..57 transparent water column with fish swimming underneath
 //   rows 58..63 seabed
 //   rows 52..63 white HUD panel (tension gauge) over the bottom during fights
 
 #define SCREEN_W 128
-#define SCREEN_H 64
 
 #define WATER_BOTTOM 57 // last row of the water column (seabed starts below it)
 #define SEABED_Y 58 // first row of the seabed strip
@@ -29,42 +30,21 @@
 
 // Boat / rod geometry, relative to the waterline.
 #define BOAT_X 8 // left edge of the hull
-#define ROD_ARC 4 // cast arc height (kept under the status line)
+#define ROD_ARC 4 // cast arc height (kept under the top bar)
 
-// Draw a line. Horizontal and vertical segments are emitted as a filled box:
-// the pixels are identical to canvas_draw_line(), but u8g2 routes a 1-px box
-// through the byte-wise HVLine path instead of a per-pixel Bresenham loop.
-static inline void draw_line(
-    Canvas* canvas,
-    int32_t x1,
-    int32_t y1,
-    int32_t x2,
-    int32_t y2) {
-    if(y1 == y2) {
-        if(x1 > x2) {
-            int32_t t = x1;
-            x1 = x2;
-            x2 = t;
-        }
-        canvas_draw_box(canvas, x1, y1, (size_t)(x2 - x1 + 1), 1);
-    } else if(x1 == x2) {
-        if(y1 > y2) {
-            int32_t t = y1;
-            y1 = y2;
-            y2 = t;
-        }
-        canvas_draw_box(canvas, x1, y1, 1, (size_t)(y2 - y1 + 1));
-    } else {
-        canvas_draw_line(canvas, x1, y1, x2, y2);
-    }
-}
+// Sprite blitter flags (draw_spr, render_scene.c)
+#define SPR_FLIP 0x01u // mirror left/right at blit time (no _R copies stored)
+#define SPR_INVERT 0x02u // swap ink and opaque white (selection bars)
+#define SPR_CHECKER 0x04u // 50% ink-only checker silhouette (unseen log rows)
 
-// Scene background (scene.c)
+// Shared scene primitives (render_scene.c)
+void draw_play_bar(Canvas* canvas, const GameState* state);
+void draw_spr(Canvas* canvas, const Spr* spr, int32_t x, int32_t y, uint8_t scale, uint8_t flags);
 void draw_cloud(Canvas* canvas, int32_t x, int32_t y);
+void draw_cloud_near(Canvas* canvas, int32_t x, int32_t y);
+void draw_sky_clouds(Canvas* canvas, const GameState* state);
 void draw_water(Canvas* canvas, const GameState* state, int32_t water_y, int32_t max_y);
 void draw_seabed(Canvas* canvas, const GameState* state, int32_t seabed_y);
-
-// Scene entities (entities.c)
 void boat_tip(int32_t base_x, int32_t water_y, int32_t bend, int32_t* tx, int32_t* ty);
 void boat_tip_pull(int32_t base_x, int32_t water_y, int32_t pull, int32_t* tx, int32_t* ty);
 int32_t arc_offset(int32_t t);
@@ -73,11 +53,26 @@ void draw_boat_pull(Canvas* canvas, int32_t base_x, int32_t water_y, int32_t pul
 void draw_ripple(Canvas* canvas, int32_t x, int32_t water_y, bool big);
 void draw_lure(Canvas* canvas, int32_t x, int32_t y);
 void draw_bang_badge(Canvas* canvas, int32_t x, int32_t y);
-void draw_fish(Canvas* canvas, int32_t x, int32_t y, uint8_t index, uint8_t scale, bool flip);
+// Fish sprite lookup: species index, normal/large size class, frame A/B.
+const Spr* fish_sprite(uint8_t index, bool large, bool frame_b);
+// Normal vs large hand-drawn size class: upper half of the species cm range.
+bool fish_is_large(uint8_t index, uint16_t cm);
+void draw_fish(
+    Canvas* canvas,
+    int32_t x,
+    int32_t y,
+    uint8_t index,
+    bool large,
+    bool frame_b,
+    uint8_t scale,
+    bool flip);
+// Bottom row clamp: the lowest row a fish sprite may touch (WATER_BOTTOM in
+// play, HUD_Y - 1 during fights). `title_water` squeezes the bands into the
+// title screen's shallower water (waterline row 31).
 void draw_fish_population(
     Canvas* canvas,
     const GameState* state,
-    int32_t max_top_y,
+    int32_t max_bottom_y,
     bool title_water);
 void draw_line_rope(
     Canvas* canvas,
@@ -86,23 +81,21 @@ void draw_line_rope(
     int32_t tip_y,
     int32_t end_x,
     int32_t end_y);
-
-// HUD (hud.c)
-void draw_status(Canvas* canvas, const char* left, const char* right);
 void draw_tension_gauge(Canvas* canvas, const GameState* state);
 
-// Play screens (play.c)
+// Play screens (render_play.c)
 void draw_cast(Canvas* canvas, const GameState* state);
 void draw_wait(Canvas* canvas, const GameState* state);
 void draw_retrieve(Canvas* canvas, const GameState* state);
 void draw_fight(Canvas* canvas, const GameState* state);
 
-// Menu / card screens (menus.c)
+// Menu / card screens (render_menus.c)
 void draw_title(Canvas* canvas, const GameState* state);
 void draw_mode_select(Canvas* canvas, const GameState* state);
+void draw_dock(Canvas* canvas, const GameState* state);
+void draw_log(Canvas* canvas, const GameState* state);
+void draw_shop(Canvas* canvas, const GameState* state);
 void draw_result(Canvas* canvas, const GameState* state);
+void draw_log_detail(Canvas* canvas, const GameState* state);
 void draw_summary(Canvas* canvas, const GameState* state);
 void draw_pause(Canvas* canvas, const GameState* state);
-
-// Dock screen (dock.c)
-void draw_dock(Canvas* canvas, const GameState* state);

@@ -11,9 +11,9 @@
 // Tunables
 // ---------------------------------------------------------------------------
 
-#define SAVE_VERSION 1u
+#define SAVE_VERSION 2u
 #define SAVE_BYTES 68u
-#define SAVE_SPECIES_MAX 16u // fixed species slots in the file (table can grow freely)
+#define SAVE_SPECIES_MAX 6u // v2: 6 best sizes + 6 catch counts in 68 bytes
 
 #define TRIP_CASTS 6u
 #define MAX_ROD_LEVEL 3u
@@ -35,9 +35,7 @@
 
 // Playfield anchors shared by the logic and the renderer (pixels).
 #define WATER_Y 18 // waterline row (boat floats on it)
-#define LURE_DEPTH_MIN 30 // shallowest settled lure depth
-#define LURE_DEPTH_SPAN 14 // extra depth for a full-power cast (30..44)
-#define LURE_Y_MAX 51 // deepest the lure can be paid out to (just above the seabed)
+#define LURE_Y_MAX 51 // deepest the lure can sink to (just above the seabed)
 #define CAST_FLIGHT_MS 320 // lure flight time before it hits the water
 #define ROD_TIP_X 34 // rod tip anchor (rest pose), used for the retrieve path
 #define ROD_TIP_Y 8
@@ -47,9 +45,17 @@
 
 #define SPECIES_COUNT 6u
 
+// Menu / shop animation timings (ms).
+#define SHOP_BOUGHT_MS 1200u
+#define SHOP_DENIED_MS 400u
+#define SHOP_FLASH_MS 100u
+#define SHOP_BOUGHT_LOCKOUT_MS 250u
+#define MODE_WIPE_MS 120u
+#define MODE_DENIED_MS 120u
+
 typedef struct {
     const char* name;
-    const char* tagline;
+    uint8_t difficulty; // 1..3 solid bars on the mode card
     bool available;
 } ModeInfo;
 
@@ -95,6 +101,7 @@ typedef struct {
     uint32_t total_catches;
     uint32_t seen_mask; // one bit per species
     uint16_t species_best_cm[SPECIES_COUNT];
+    uint16_t species_caught[SPECIES_COUNT]; // total landings per species
 } SaveData;
 
 // ---------------------------------------------------------------------------
@@ -105,6 +112,9 @@ typedef enum {
     ScreenTitle,
     ScreenModeSelect,
     ScreenDock,
+    ScreenLog,
+    ScreenShop,
+    ScreenLogDetail,
     ScreenCast,
     ScreenWait,
     ScreenFight,
@@ -154,11 +164,17 @@ typedef enum {
 } ResultKind;
 
 typedef enum {
-    DockTabCast = 0,
-    DockTabShop,
-    DockTabLog,
-    DockTabCount,
-} DockTab;
+    DockActionCast = 0,
+    DockActionShop,
+    DockActionLog,
+    DockActionCount,
+} DockAction;
+
+typedef enum {
+    ShopFeedbackNone = 0,
+    ShopFeedbackBought,
+    ShopFeedbackDenied,
+} ShopFeedback;
 
 typedef enum {
     ShopItemRod = 0,
@@ -205,9 +221,14 @@ typedef struct {
     uint8_t pause_cursor;
 
     uint8_t mode_index; // selected game mode on ScreenModeSelect
-    uint8_t dock_tab;
+    uint8_t mode_wipe_from; // previous mode while the 120 ms wipe runs
+    uint16_t mode_wipe_ms; // >0 while the mode-select wipe bar is active
+    uint16_t mode_denied_ms; // >0 while the locked-mode overlay jitter runs
+    uint8_t dock_cursor; // DockAction on the hub
     uint8_t shop_cursor;
     uint8_t log_cursor;
+    ShopFeedback shop_feedback;
+    uint16_t shop_feedback_ms; // ms since the last Bought / Denied cue
 
     // Trip
     uint8_t casts_left; // casts still to resolve in this trip
@@ -232,7 +253,7 @@ typedef struct {
     int32_t lure_y_milli; // current lure depth, px * 1000 (flight / sinking / paid out)
     int32_t lure_vx_milli; // velocity px/s * 1000
     int32_t lure_vy_milli;
-    int32_t lure_floor_milli; // depth (px*1000) the lure currently rests on
+    int32_t lure_line_len_milli; // line out from rod tip to lure, px * 1000 (fixed while hanging)
     bool lure_wet; // the lure has hit the water
     int32_t lure_age_ms; // ms since the cast was locked (flight + sink)
     bool pay_line; // Down held: release the line
@@ -244,10 +265,6 @@ typedef struct {
     bool biting;
     int32_t bite_age_ms;
     int32_t bite_window_ms;
-
-    // Retrieve (reeling the lure back to the rod before the next cast)
-    int32_t ret_x_milli; // lure x on its way back to the rod, px * 1000
-    int32_t ret_y0_milli; // depth where the line-out started, px * 1000
 
     // Fishing line: a simulated rope from the rod tip to the lure / fish
     int32_t line_x_milli[LINE_NODES]; // px * 1000
@@ -261,6 +278,7 @@ typedef struct {
     // Fight
     uint8_t fish_index;
     uint16_t fish_cm;
+    int32_t fight_x; // where the fish was hooked (outer end of the line-out)
     bool holding; // OK is currently held
     int32_t tension_milli; // 0..1000*1000
     int32_t distance_milli; // 1000*1000..0, 0 = landed
@@ -283,7 +301,10 @@ typedef struct {
     uint16_t result_cm;
     uint32_t result_coins;
     bool result_new_species;
+    bool result_new_best; // first catch of the species excluded (NEW! wins)
+    bool result_first_catch; // first catch of this save: FIRST CATCH! band, no chip
     bool result_perfect;
+    uint8_t result_zone; // habitat zone where the fish was hooked: 0 near, 1 mid, 2 far
     int32_t result_age_ms;
 
     // Summary
@@ -333,6 +354,7 @@ int32_t game_sweet_spot(uint8_t zone); // perfect-cast power for near/mid/far
 int32_t game_cast_x(const GameState* state); // landing x for the current power
 int32_t game_cast_sweet_x(uint8_t zone); // waterline x of that zone's sweet spot
 bool game_cast_sweet(const GameState* state); // current power is in the sweet window
+int32_t game_reel_progress(const GameState* state); // 0..1000 reeling progress
 int32_t game_lure_x(const GameState* state); // current lure x in px
 int32_t game_lure_y(const GameState* state); // current lure depth in px
 int32_t game_power(const GameState* state); // 0..POWER_MAX display units

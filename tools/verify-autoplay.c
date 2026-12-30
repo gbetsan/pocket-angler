@@ -25,7 +25,7 @@ static int play_trip(GameState* s, int frame_ms, int hold_ms, int strategy, int 
     s->screen = ScreenTitle;
     tap(s, InputKeyOk); // title -> mode
     tap(s, InputKeyOk); // mode -> dock
-    s->dock_tab = 0;
+    s->dock_cursor = DockActionCast;
     tap(s, InputKeyOk); // dock -> cast
     int caught = 0;
     for(int c = 0; c < 6; c++) {

@@ -3,13 +3,11 @@
 //
 // Pure drawing code: reads GameState and public game accessors, never
 // mutates state and never touches furi/storage.
-//   scene.c     background: cloud, water column, seabed
-//   entities.c  boat/rod poses, lure, ripple, badge, line rope, fish sprites
-//               and the swimming fish population
-//   hud.c       status line and tension gauge
-//   play.c      cast, wait, retrieve, fight screens
-//   menus.c     title, mode select, result, summary, pause overlay
-//   dock.c      dock (cast/shop/log tabs)
+//   render_scene.c  shared primitives (play top bar, sky, water, seabed, boat/rod,
+//                   lure, ripple, badge, fish sprites + population, line, gauge)
+//   render_play.c   cast, wait, retrieve, fight screens
+//   render_menus.c  title, mode select, dock (cast/shop/log), result, summary,
+//                   pause overlay
 
 #include "../game/game.h"
 #include "render.h"
@@ -30,6 +28,15 @@ void game_draw(Canvas* canvas, const GameState* state) {
         break;
     case ScreenDock:
         draw_dock(canvas, state);
+        break;
+    case ScreenLog:
+        draw_log(canvas, state);
+        break;
+    case ScreenShop:
+        draw_shop(canvas, state);
+        break;
+    case ScreenLogDetail:
+        draw_log_detail(canvas, state);
         break;
     case ScreenCast:
         draw_cast(canvas, state);
