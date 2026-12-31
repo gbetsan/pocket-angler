@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host emulator + host checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the host emulator and run the smoke test
+        run: |
+          make -s -C emu clean
+          make -s -C emu sim
+          make -s -C emu smoke
+          make -s -C emu barcheck
+
+      - name: Core game checks
+        run: |
+          clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/hunt-core-checks.c src/game/*.c -o /tmp/hunt-core-checks
+          /tmp/hunt-core-checks
+          clang -std=c11 -O1 -g -Wall -Wextra -I src/game -I emu/include tools/verify-autoplay.c src/game/*.c -o /tmp/verify-autoplay
+          /tmp/verify-autoplay
+          clang -std=c11 -O1 -g -w -I src/game -I src/render -I emu/include -I emu/shim -I emu/shim/u8g2 tools/loot-check.c src/game/*.c src/render/*.c emu/shim/canvas.c emu/shim/input.c emu/build/libu8g2.a -o /tmp/loot-check
+          /tmp/loot-check
+          sh tools/bounty-rng-check.sh
+
+  # The device-glue harnesses (tools/device-furi-sim.sh, tools/device-furi-fw.sh)
+  # are not run here: they build src/main.c from an older commit with `git show`,
+  # so they need full history. Run them locally before touching src/main.c.
+
+  fap:
+    name: Build .fap (ufbt)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build with ufbt
+        id: build-app
+        uses: flipperdevices/flipperzero-ufbt-action@v0.1
+        with:
+          # Official firmware release channel (1.5.1, API 88.2).
+          sdk-channel: release
+
+      - name: Upload the .fap
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket_angler-${{ steps.build-app.outputs.suffix }}
+          path: ${{ steps.build-app.outputs.fap-artifacts }}
+          if-no-files-found: error

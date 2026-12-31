@@ -26,6 +26,13 @@ it and resets the rod for the next cast.
   rows 52..63  white HUD panel (tension gauge) during fights
 ```
 
+<p align="center">
+  <img src="docs/screenshots/title.png" width="176" alt="Title screen">
+  <img src="docs/screenshots/dock.png" width="176" alt="The dock: Cast, Gear, Shop, Log">
+  <img src="docs/screenshots/gameplay.png" width="176" alt="A lure in the water, fish underneath">
+  <img src="docs/screenshots/result.png" width="176" alt="A legendary trinket card">
+</p>
+
 ## Gameplay loop
 
 1. **Title → Mode select → Dock.** Choose a mode (`OPEN WATER` is playable;
@@ -383,6 +390,17 @@ The pure game/render modules (`src/game/*.c`, `src/render/*.c`) have no Flipper
 dependencies - only `Canvas`/`InputKey` from the SDK headers - so the same code
 runs on device and in the host emulator.
 
+## Install
+
+The game is one `.fap` file. Download `pocket_angler.fap` from the
+[Releases](https://github.com/gbetsan/pocket-angler/releases) page, copy it to
+`/ext/apps/Games/` on the Flipper's SD card (qFlipper or the file manager), and
+open **Applications → Games → Pocket Angler**. It is built against the official
+firmware 1.5.1 (API 88.2) and needs only the `gui` and `notification` services.
+
+To install from a checkout instead, run `make build` and copy
+`dist/pocket_angler.fap`, or just `make launch` with the Flipper plugged in.
+
 ## Quickstart
 
 Prerequisites: `ufbt` in `.venv/` (or on `PATH`) for device builds; `clang`,
@@ -505,3 +523,24 @@ The simulation uses a fixed 5 ms step with milli-unit accumulators, so fight
 and cast speeds are identical at any frame rate. Saves are written at real
 save points (catch result, shop purchase, sound toggle, trip end, exit), not
 while a cast is in flight.
+
+## Contributing
+
+Issues and pull requests are welcome - see [CONTRIBUTING.md](CONTRIBUTING.md)
+for the build and verification gates. `CLAUDE.md` describes the source layout
+and coding rules the code base is kept to; `prs/` holds historical
+implementation notes from its development and is not user documentation.
+
+## Credits
+
+- [*Cast n Chill*](https://store.steampowered.com/app/3483740/) (Wombat Brawler) -
+  the cozy fishing game whose cast-and-reel loop inspired this one. Pocket Angler
+  is an unaffiliated fan project; its code and assets are original.
+- [u8g2](https://github.com/olikraus/u8g2) by olikraus - the host emulator
+  vendors the firmware's copy of the library (`emu/shim/u8g2/`, BSD-2-Clause).
+- The Flipper Zero firmware and `ufbt` teams.
+
+## License
+
+[MIT](LICENSE) © 2026 Greg Betsan. The vendored u8g2 files under
+`emu/shim/u8g2/` keep their own BSD-2-Clause headers.
