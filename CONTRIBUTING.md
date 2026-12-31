@@ -30,8 +30,9 @@ make build                  # must print INSTALL dist/pocket_angler.fap and APPC
 `make smoke` should report 1525 ink pixels; `make build` should pass `APPCHK`
 with `API: 88.2` and the compile database should list one entry per
 `src/**/*.c` with nothing from `emu/` or `tools/`. The full list of host
-harnesses under `tools/`, and the extra device-glue checks, are in the README
-section "Tools & test harnesses".
+harnesses under `tools/`, and the extra device-glue checks, are in the
+"Tools & test harnesses" section of
+[docs/design-notes.md](docs/design-notes.md).
 
 Harnesses that write PBMs or other dumps should write them under a temp
 directory (pass the path as an argument), not into the repository.
@@ -45,7 +46,8 @@ directory (pass the path as an argument), not into the repository.
 - Add or update the host check that covers your change, and say in the pull
   request how you verified it.
 - Save-file changes must bump `SAVE_VERSION` and keep reading the previous
-  size (see the "Save data" section of the README).
+  size (see the "Save data" section of
+  [docs/design-notes.md](docs/design-notes.md)).
 - Do not commit build output (`dist/`, `build/`, `emu/build/`, `*.fap`).
 
 ## License

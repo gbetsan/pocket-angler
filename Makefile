@@ -7,7 +7,7 @@
 #   make sprites    regenerate src/render/sprites.{h,c} + shop_sprites.h
 #   make clean      remove build outputs
 #
-# ufbt is looked up in .venv first (see README "Toolchain"), then on PATH.
+# ufbt is looked up in .venv first (see CONTRIBUTING.md), then on PATH.
 
 UFBT ?= $(shell if [ -x .venv/bin/ufbt ]; then echo .venv/bin/ufbt; else echo ufbt; fi)
 
